@@ -1,0 +1,397 @@
+mod ast;
+mod check;
+mod compile;
+mod contracts;
+mod error;
+mod generics;
+mod js;
+mod json_runtime;
+mod lexer;
+mod lsp;
+mod native;
+mod net_runtime;
+mod package;
+mod parser;
+mod rut_api;
+mod test_runner;
+mod verify;
+mod vm;
+
+use std::fs;
+use std::process::ExitCode;
+
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+fn usage() -> String {
+    format!(
+        r#"Rutter {VERSION} — programming language compiler
+
+USAGE
+  rutter run <file.rt>                      Check and run a program
+  rutter check <file.rt>                    Check types and ownership
+  rutter verify <file.rt> <fn> <min> <max>   Check contracts over a range
+  rutter build <file.rt> [output]           Build a native executable
+  rutter build-js <file.rt> [output]         Generate JavaScript
+  rutter build-lib <file.rt> [output]       Build a C ABI library
+  rutter pkg init|init-lib <directory>      Create a project
+  rutter pkg add <path|name@version> [dir]    Add a dependency
+  rutter pkg publish [dir]                 Publish to the local registry
+  rutter pkg run|check|build|test|lock [dir]  Manage a project
+  rutter version                           Show the version
+  rutter help                              Show this help
+"#
+    )
+}
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.is_empty() {
+        print!("{}", usage());
+        return ExitCode::SUCCESS;
+    }
+    if matches!(
+        args[0].as_str(),
+        "init" | "init-lib" | "add" | "install" | "publish" | "lock"
+    ) {
+        let command = args.clone();
+        return package_command(&command);
+    }
+    if matches!(args[0].as_str(), "run" | "check" | "build" | "test")
+        && (args.len() == 1
+            || args.get(1).is_some_and(|p| {
+                p == "--release" || std::path::Path::new(p).join("Rutter.toml").is_file()
+            }))
+    {
+        return package_command(&args);
+    }
+    match args[0].as_str() {
+        "build-js" => {
+            let Some(path) = args.get(1) else {
+                eprintln!("Usage: rutter build-js <file.rt> [output.js]");
+                return ExitCode::FAILURE;
+            };
+            run_pipeline(
+                path,
+                false,
+                Some((args.get(2).map(String::as_str), false, false, 255)),
+                false,
+                None,
+            )
+        }
+        "verify" => {
+            let request = match verify::request(&args[1..]) {
+                Ok(request) => request,
+                Err(error) => {
+                    eprintln!("{}", error);
+                    return ExitCode::FAILURE;
+                }
+            };
+            run_pipeline(&args[1], false, None, false, Some(request))
+        }
+        "lsp" => match lsp::serve() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("LSP: {}", e);
+                ExitCode::FAILURE
+            }
+        },
+        "pkg" => package_command(&args[1..]),
+        "run" | "check" | "build" | "build-lib" | "test" => {
+            let Some(path) = args.get(1) else {
+                eprintln!(
+                    "error: a file path is required (e.g. `rutter {} file.rt`)",
+                    args[0]
+                );
+                return ExitCode::FAILURE;
+            };
+            run_pipeline(
+                path,
+                args[0] == "run" || args[0] == "test",
+                if args[0] == "build" {
+                    Some((args.get(2).map(String::as_str), false, false, 3))
+                } else if args[0] == "build-lib" {
+                    Some((args.get(2).map(String::as_str), true, false, 3))
+                } else {
+                    None
+                },
+                args[0] == "test",
+                None,
+            )
+        }
+        "version" | "--version" | "-V" => {
+            println!("rutter {}", VERSION);
+            ExitCode::SUCCESS
+        }
+        "help" | "--help" | "-h" => {
+            print!("{}", usage());
+            ExitCode::SUCCESS
+        }
+        other => {
+            eprintln!("error: unknown command: `{}`\n", other);
+            eprint!("{}", usage());
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn fail(err: &error::Error, source: &str, path: &str) -> ExitCode {
+    eprint!("{}", error::render_error(err, source, path));
+    ExitCode::FAILURE
+}
+
+fn fail_source(err: &error::Error, source: &package::Source, path: &str) -> ExitCode {
+    if let Some(pos) = err.pos {
+        if let Some((file, line)) = source.origins.get(pos.line.saturating_sub(1)) {
+            if let Ok(original) = fs::read_to_string(file) {
+                let mut mapped = err.clone();
+                mapped.pos = Some(error::Pos::new(*line, pos.col));
+                return fail(
+                    &mapped,
+                    original.trim_start_matches('\u{feff}'),
+                    &file.display().to_string(),
+                );
+            }
+        }
+    }
+    fail(err, &source.text, path)
+}
+
+fn package_command(args: &[String]) -> ExitCode {
+    use std::path::Path;
+    let result = (|| -> Result<ExitCode, String> {
+        let command = args
+            .first()
+            .map(String::as_str)
+            .ok_or("A package command is required")?;
+        match command {
+            "publish" => {
+                let root = Path::new(args.get(1).map(String::as_str).unwrap_or("."));
+                package::publish(root)?;
+            }
+            "init" | "init-lib" => {
+                let root = Path::new(args.get(1).ok_or("A project directory is required")?);
+                if command == "init-lib" && root.join("src/lib.rt").exists() {
+                    return Err("src/lib.rt already exists".into());
+                }
+                package::init(root)?;
+                if command == "init-lib" {
+                    fs::write(
+                        root.join("src/lib.rt"),
+                        "fn add(a: Int, b: Int) -> Int:\n    return a + b\n",
+                    )
+                    .map_err(|e| e.to_string())?;
+                }
+                package::lock(root)?;
+            }
+            "add" | "install" => {
+                let dep = args.get(1).ok_or("A dependency is required")?;
+                let root = Path::new(args.get(2).map(String::as_str).unwrap_or("."));
+                if command == "install" {
+                    package::install(root, dep)?;
+                } else {
+                    package::add(root, dep)?;
+                }
+                package::lock(root)?;
+            }
+            "run" | "check" | "build" | "lock" | "test" => {
+                let release = command == "build" && args.iter().skip(1).any(|a| a == "--release");
+                let root = Path::new(
+                    args.iter()
+                        .skip(1)
+                        .find(|a| a.as_str() != "--release")
+                        .map(String::as_str)
+                        .unwrap_or("."),
+                );
+                package::lock(root)?;
+                if command == "lock" {
+                    return Ok(ExitCode::SUCCESS);
+                }
+                let entry = root.join("src/main.rt");
+                let entry = entry.to_str().ok_or("Invalid file path")?;
+                let manifest = package::manifest(root)?;
+                if manifest.target.as_deref() == Some("browser")
+                    && matches!(command, "run" | "build")
+                {
+                    let output = root.join("rules.js");
+                    let output = output.to_str().ok_or("Invalid output path")?;
+                    let status = run_pipeline(
+                        entry,
+                        false,
+                        Some((Some(output), false, true, 255)),
+                        false,
+                        None,
+                    );
+                    if status == ExitCode::SUCCESS && command == "run" {
+                        let page = root
+                            .join("index.html")
+                            .canonicalize()
+                            .map_err(|e| e.to_string())?;
+                        open_webview(&page, &manifest.name)?;
+                    }
+                    return Ok(status);
+                }
+                let build = if command == "build" {
+                    let m = manifest;
+                    let dir = root
+                        .join("target")
+                        .join(if release { "release" } else { "debug" });
+                    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+                    let out = dir.join(format!("{}{}", m.name, std::env::consts::EXE_SUFFIX));
+                    Some((
+                        Some(out.to_str().ok_or("Invalid output path")?.to_string()),
+                        if release { 3 } else { 0 },
+                    ))
+                } else {
+                    None
+                };
+                return Ok(run_pipeline(
+                    entry,
+                    command == "run" || command == "test",
+                    build
+                        .as_ref()
+                        .map(|(p, opt)| (p.as_deref(), false, true, *opt)),
+                    command == "test",
+                    None,
+                ));
+            }
+            _ => return Err("Unknown package command".into()),
+        }
+        Ok(ExitCode::SUCCESS)
+    })();
+    match result {
+        Ok(code) => code,
+        Err(e) => {
+            eprintln!("Package error: {}", e);
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn open_webview(page: &std::path::Path, title: &str) -> Result<(), String> {
+    #[cfg(target_os = "windows")]
+    let mut command = {
+        let sibling = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(|d| d.join("rutter-webview.exe")));
+        let host = std::env::var_os("RUTTER_WEBVIEW")
+            .map(std::path::PathBuf::from)
+            .or_else(|| sibling.filter(|p| p.is_file()))
+            .unwrap_or_else(|| "rutter-webview.exe".into());
+        std::process::Command::new(host)
+    };
+    #[cfg(target_os = "macos")]
+    let mut command = std::process::Command::new("open");
+    #[cfg(all(unix, not(target_os = "macos")))]
+    let mut command = std::process::Command::new("xdg-open");
+    command.arg(page);
+    #[cfg(target_os = "windows")]
+    command.arg(title);
+    #[cfg(not(target_os = "windows"))]
+    let _ = title;
+    command.spawn().map_err(|e| {
+        format!(
+            "Could not open the WebView window: {}. rutter-webview.exe is required.",
+            e
+        )
+    })?;
+    Ok(())
+}
+
+fn run_pipeline(
+    path: &str,
+    execute: bool,
+    build: Option<(Option<&str>, bool, bool, u8)>,
+    testing: bool,
+    verification: Option<verify::Request>,
+) -> ExitCode {
+    let loaded = match if testing {
+        package::load_tests(std::path::Path::new(path))
+    } else {
+        package::load(std::path::Path::new(path))
+    } {
+        Ok(s) => s,
+        Err(e) => {
+            eprintln!("Error reading file: {}", e);
+            return ExitCode::FAILURE;
+        }
+    };
+    let source = &loaded.text;
+
+    let tokens = match lexer::lex(&source) {
+        Ok(t) => t,
+        Err(e) => return fail_source(&e, &loaded, path),
+    };
+    let mut program = match parser::parse(tokens) {
+        Ok(p) => p,
+        Err(e) => return fail_source(&e, &loaded, path),
+    };
+    if let Some(request) = &verification {
+        if let Err(e) = verify::prepare(&mut program, request) {
+            return fail_source(&e, &loaded, path);
+        }
+    }
+    if testing {
+        if let Err(e) = test_runner::prepare(&mut program) {
+            return fail_source(&e, &loaded, path);
+        }
+    }
+    if let Err(e) = generics::expand(&mut program) {
+        return fail_source(&e, &loaded, path);
+    }
+    if let Err(e) = contracts::lower(&mut program) {
+        return fail_source(&e, &loaded, path);
+    }
+    if let Err(e) = check::check_program(&program) {
+        return fail_source(&e, &loaded, path);
+    }
+    if execute && build.is_none() && program.fns.iter().any(|f| f.external.is_some()) {
+        return match native::run_external(&program, path) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("Runtime error: {}", e);
+                ExitCode::FAILURE
+            }
+        };
+    }
+    if let Some((output, library, overwrite, opt)) = build {
+        if opt == 255 {
+            return match js::build(&program, path, output) {
+                Ok(path) => {
+                    println!("Created: {}", path.display());
+                    ExitCode::SUCCESS
+                }
+                Err(msg) => {
+                    eprintln!("JavaScript compilation error: {}", msg);
+                    ExitCode::FAILURE
+                }
+            };
+        }
+        return match native::build(&program, path, output, library, overwrite, opt) {
+            Ok(path) => {
+                println!("Created: {}", path.display());
+                ExitCode::SUCCESS
+            }
+            Err(msg) => {
+                eprintln!("Compilation error: {}", msg);
+                ExitCode::FAILURE
+            }
+        };
+    }
+    let compiled = match compile::compile(&program) {
+        Ok(c) => c,
+        Err(e) => return fail_source(&e, &loaded, path),
+    };
+    if let Some(request) = verification {
+        return verify::run(&compiled, &request);
+    }
+
+    if execute {
+        if let Err(msg) = vm::run(&compiled) {
+            eprintln!("Runtime error: {}", msg);
+            return ExitCode::FAILURE;
+        }
+    } else {
+        println!("Type and ownership checks passed: `{}`", path);
+    }
+    ExitCode::SUCCESS
+}
