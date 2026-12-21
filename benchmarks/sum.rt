@@ -1,0 +1,8 @@
+fn calculate(n: Int) -> Int:
+    let mut x = 1
+    for i in 0..n:
+        x = (x * 1664525 + 1013904223) % 1000000007
+    return x
+
+fn main():
+    print(calculate(1000000))
