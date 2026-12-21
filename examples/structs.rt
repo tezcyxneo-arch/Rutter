@@ -1,0 +1,23 @@
+struct Point:
+    x: Int
+    y: Int
+
+enum Movement:
+    Right(Int)
+    Stop
+
+fn shift(self: &mut Point, amount: Int):
+    self.x += amount
+
+fn main():
+    let mut point = Point { x: 1, y: 2 }
+    let previous = point
+    let movement = Movement.Right(3)
+    match movement:
+        Movement.Right(step):
+            point.shift(step)
+        Movement.Stop:
+            pass
+    print("Previous:", previous.x, "New:", point.x)
+    for number in [1, 2, 3]:
+        print(number)

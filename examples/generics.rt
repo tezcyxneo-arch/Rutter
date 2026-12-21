@@ -1,0 +1,27 @@
+fn identity[T](x: T) -> T:
+    return x
+
+fn divide(a: Int, b: Int) -> Result[Int, Str]:
+    if b == 0:
+        return Result[Int, Str].Err("Division by zero")
+    return Result[Int, Str].Ok(a / b)
+
+fn main():
+    print(identity[Int](42), identity[Str]("Welcome"))
+    let value = divide(20, 4)
+    match value:
+        Result[Int, Str].Ok(n):
+            print(n)
+        Result[Int, Str].Err(message):
+            print(message)
+
+test "generic identity":
+    assert(identity[Int](7) == 7)
+
+test "option":
+    let value = Option[Int].Some(3)
+    match value:
+        Option[Int].Some(n):
+            assert(n == 3)
+        Option[Int].None:
+            assert(false)

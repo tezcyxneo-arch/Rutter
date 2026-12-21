@@ -1,0 +1,5 @@
+# Welcome to Rutter!
+# Run with: rutter run examples/hello.rt
+
+fn main():
+    print("Hello, Rutter!")
