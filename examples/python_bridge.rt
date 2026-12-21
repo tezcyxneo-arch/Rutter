@@ -1,0 +1,4 @@
+extern "python:math" fn gcd(a: Int, b: Int) -> Int
+
+fn main():
+    print(gcd(48, 18))
