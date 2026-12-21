@@ -1,0 +1,1003 @@
+use std::fs;
+use std::path::PathBuf;
+use std::process::{Command, Output};
+
+fn rutter() -> Command {
+    Command::new(env!("CARGO_BIN_EXE_rutter"))
+}
+
+fn example(name: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("examples")
+        .join(name)
+}
+
+fn run_example(name: &str) -> Output {
+    rutter()
+        .arg("run")
+        .arg(example(name))
+        .output()
+        .expect("rutter calistirilamadi")
+}
+
+fn run_source(test_name: &str, source: &str) -> Output {
+    let dir =
+        std::env::temp_dir().join(format!("rutter_test_{}_{}", std::process::id(), test_name));
+    fs::create_dir_all(&dir).expect("gecici dizin olusturulamadi");
+    let path = dir.join("test.rt");
+    fs::write(&path, source).expect("test dosyasi yazilamadi");
+    rutter()
+        .arg("run")
+        .arg(&path)
+        .output()
+        .expect("rutter calistirilamadi")
+}
+
+fn stdout(o: &Output) -> String {
+    String::from_utf8_lossy(&o.stdout).replace("\r\n", "\n")
+}
+
+#[test]
+fn javascript_backend_builds_rutter_game() {
+    let dir = std::env::temp_dir().join(format!("rutter_js_test_{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let output = dir.join("rules.js");
+    let build = rutter()
+        .arg("build-js")
+        .arg(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("Projects/Snake/src/main.rt"))
+        .arg(&output)
+        .output()
+        .unwrap();
+    assert!(build.status.success(), "{}", stderr(&build));
+    let code = fs::read_to_string(output).unwrap();
+    assert!(code.contains("snake_step: f_snake_step"));
+    assert!(code.contains("BigInt"));
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn bounded_contract_verification() {
+    let dir = std::env::temp_dir().join(format!("rutter_verify_test_{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let source = dir.join("main.rt");
+    fs::write(
+        &source,
+        r#"
+fn square(n: Int) -> Int:
+    requires(n >= 0)
+    ensures(result >= 0)
+    return n * n
+
+fn wrong(n: Int) -> Int:
+    ensures(result >= 0)
+    return n - 3
+
+fn effect(n: Int) -> Int:
+    ensures(result >= 0)
+    print(n)
+    return n
+
+fn main():
+    pass
+"#,
+    )
+    .unwrap();
+    let verify = |name: &str, min: &str, max: &str| {
+        rutter()
+            .arg("verify")
+            .arg(&source)
+            .args([name, min, max])
+            .output()
+            .unwrap()
+    };
+    let good = verify("square", "-2", "4");
+    assert!(good.status.success(), "{}", stderr(&good));
+    let report: serde_json::Value = serde_json::from_str(&stdout(&good)).unwrap();
+    assert_eq!(report["status"], "passed");
+    assert_eq!(report["checked"], 5);
+    assert_eq!(report["skipped"], 2);
+    let bad = verify("wrong", "0", "5");
+    assert!(!bad.status.success());
+    let report: serde_json::Value = serde_json::from_str(&stdout(&bad)).unwrap();
+    assert_eq!(report["status"], "failed");
+    assert_eq!(report["input"], 0);
+    let skipped = verify("square", "-4", "-1");
+    assert!(!skipped.status.success());
+    let report: serde_json::Value = serde_json::from_str(&stdout(&skipped)).unwrap();
+    assert_eq!(report["status"], "incomplete");
+    let effect = verify("effect", "0", "1");
+    assert!(!effect.status.success());
+    let report: serde_json::Value = serde_json::from_str(&stdout(&effect)).unwrap();
+    assert_eq!(report["status"], "incomplete");
+    assert!(!verify("square", "0", "10000").status.success());
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn http_get_vm_and_native() {
+    use std::io::{Read, Write};
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let address = listener.local_addr().unwrap();
+    let server = std::thread::spawn(move || {
+        for _ in 0..2 {
+            let (mut stream, _) = listener.accept().unwrap();
+            stream
+                .set_read_timeout(Some(std::time::Duration::from_secs(5)))
+                .unwrap();
+            let mut request = Vec::new();
+            let mut byte = [0u8; 1];
+            while !request.ends_with(b"\r\n\r\n") {
+                assert_eq!(stream.read(&mut byte).unwrap(), 1);
+                request.push(byte[0]);
+                assert!(request.len() < 8192);
+            }
+            assert!(std::str::from_utf8(&request)
+                .unwrap()
+                .starts_with("GET /hello "));
+            stream
+                .write_all(b"HTTP/1.0 200 OK\r\nContent-Length: 5\r\n\r\nhello")
+                .unwrap();
+        }
+    });
+    let dir = std::env::temp_dir().join(format!("rutter_http_test_{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let source = dir.join("main.rt");
+    let exe = dir.join(format!("app{}", std::env::consts::EXE_SUFFIX));
+    fs::write(
+        &source,
+        format!(
+            "use net\nfn main():\n    print(http_get(\"http://{}/hello\"))\n",
+            address
+        ),
+    )
+    .unwrap();
+    let output = rutter().arg("run").arg(&source).output().unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(stdout(&output), "hello\n");
+    let build = rutter()
+        .arg("build")
+        .arg(&source)
+        .arg(&exe)
+        .output()
+        .unwrap();
+    assert!(build.status.success(), "{}", stderr(&build));
+    let output = Command::new(&exe).output().unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(stdout(&output), "hello\n");
+    server.join().unwrap();
+    fs::remove_dir_all(dir).unwrap();
+}
+
+fn stderr(o: &Output) -> String {
+    String::from_utf8_lossy(&o.stderr).replace("\r\n", "\n")
+}
+
+fn remove_build_artifacts(path: &std::path::Path) {
+    let _ = fs::remove_file(path);
+    let _ = fs::remove_file(path.with_extension("pdb"));
+    for suffix in [".lib", ".exp"] {
+        let mut companion = path.as_os_str().to_os_string();
+        companion.push(suffix);
+        let _ = fs::remove_file(PathBuf::from(companion));
+    }
+}
+
+// ---------------------------------------------------------------------------
+// Example programs
+// ---------------------------------------------------------------------------
+
+#[test]
+fn example_hello() {
+    let o = run_example("hello.rt");
+    assert!(o.status.success(), "stderr: {}", stderr(&o));
+    assert_eq!(stdout(&o), "Hello, Rutter!\n");
+}
+
+#[test]
+fn example_fibonacci() {
+    let o = run_example("fibonacci.rt");
+    assert!(o.status.success(), "stderr: {}", stderr(&o));
+    let out = stdout(&o);
+    assert!(out.contains("fib( 9 ) = 34"), "cikti: {}", out);
+    assert!(out.contains("fib( 0 ) = 0"));
+    assert_eq!(out.lines().count(), 10);
+}
+
+#[test]
+fn example_lists() {
+    let o = run_example("lists.rt");
+    assert!(o.status.success(), "stderr: {}", stderr(&o));
+    let out = stdout(&o);
+    for expected in [
+        "list: [0, 1, 4, 9, 16, 25]",
+        "length: 6",
+        "sum: 55",
+        "updated: [100, 6, 4, 9, 16, 25]",
+        "last element: 25 | now: [100, 6, 4, 9, 16]",
+        "equality works",
+    ] {
+        assert!(
+            out.contains(expected),
+            "eksik satir: {}\ncikti:\n{}",
+            expected,
+            out
+        );
+    }
+}
+
+#[test]
+fn example_ownership() {
+    let o = run_example("ownership.rt");
+    assert!(o.status.success(), "stderr: {}", stderr(&o));
+    let out = stdout(&o);
+    assert!(out.contains("ys: [1, 2, 3]"));
+    assert!(out.contains("xs: [4, 5] | ys: [1, 2, 3]"));
+    assert!(out.contains("hello 5"));
+    assert!(out.contains("42 true 3.5"));
+}
+
+#[test]
+fn example_average() {
+    let o = run_example("average.rt");
+    assert!(o.status.success(), "stderr: {}", stderr(&o));
+    assert!(stdout(&o).starts_with("average: 2.333"));
+}
+
+// ---------------------------------------------------------------------------
+// Language features
+// ---------------------------------------------------------------------------
+
+const LANGUAGE_PROGRAM: &str = r#"fn is_even(x: Int) -> Bool:
+    return x % 2 == 0
+
+fn maximum(a: Int, b: Int) -> Int:
+    if a > b:
+        return a
+    elif a == b:
+        return a
+    else:
+        return b
+
+fn first(xs: &List[Int]) -> Int:
+    return xs[0]
+
+fn add_two(xs: &mut List[Int], ys: &List[Int]) -> Int:
+    push(xs, len(ys))
+    return xs[len(xs) - 1] + ys[0]
+
+fn main():
+    let mut i = 0
+    let mut sum = 0
+    while i < 10:
+        i += 1
+        if i % 2 == 0:
+            continue
+        if i > 7:
+            break
+        sum += i
+    print("odd sum:", sum)
+
+    let mut square = 0
+    for j in 0..6:
+        if j == 2:
+            continue
+        square += j * j
+    print("square:", square)
+
+    let x = 5
+    let x = x + 1
+    print("x:", x, "maximum:", maximum(3, 9), "even:", is_even(4))
+
+    let mut xs = [1, 2]
+    if false and pop(xs) == 1:
+        print("unreachable")
+    if true or pop(xs) == 2:
+        print("short circuit:", xs)
+
+    print(len("hello world"), "a" < "b", "abc" >= "abb")
+    print(3.0, 1.0 / 4.0, -2.5)
+    print("len+1:", len([10, 20, 30]) + 1, "first:", first(&xs))
+
+    let mut ys: List[Int] = []
+    let r = add_two(&mut ys, &xs)
+    print("r:", r, "ys:", ys)
+"#;
+
+#[test]
+fn language_features() {
+    let o = run_source("dil", LANGUAGE_PROGRAM);
+    assert!(o.status.success(), "stderr: {}", stderr(&o));
+    let expected = "\
+odd sum: 16
+square: 51
+x: 6 maximum: 9 even: true
+short circuit: [1, 2]
+11 true true
+3.0 0.25 -2.5
+len+1: 4 first: 1
+r: 3 ys: [2]
+";
+    assert_eq!(stdout(&o), expected);
+}
+
+#[test]
+fn division_and_modulo_zero_and_negative() {
+    let o = run_source(
+        "neg",
+        "fn main():\n    let a = -7\n    print(a / 2, a % 2, -a)\n",
+    );
+    assert!(o.status.success(), "stderr: {}", stderr(&o));
+    assert_eq!(stdout(&o), "-3 -1 7\n");
+}
+
+#[test]
+fn check_command_succeeds() {
+    let o = rutter()
+        .arg("check")
+        .arg(example("lists.rt"))
+        .output()
+        .unwrap();
+    assert!(o.status.success(), "stderr: {}", stderr(&o));
+    assert!(stdout(&o).contains("checks passed"));
+}
+
+// ---------------------------------------------------------------------------
+// Compile-time errors (types, ownership, and borrowing)
+// ---------------------------------------------------------------------------
+
+fn assert_compile_error(test_name: &str, source: &str, expected: &str) {
+    let o = run_source(test_name, source);
+    assert!(
+        !o.status.success(),
+        "program beklenmedik sekilde calisti:\n{}",
+        stdout(&o)
+    );
+    let err = stderr(&o);
+    assert!(err.contains("error:"), "Missing error prefix: {}", err);
+    assert!(
+        err.contains(expected),
+        "expected mesaj `{}` bulunamadi:\n{}",
+        expected,
+        err
+    );
+}
+
+#[test]
+fn error_use_after_move() {
+    assert_compile_error(
+        "move_use",
+        "fn main():\n    let xs = [1, 2]\n    let ys = xs\n    print(xs)\n",
+        "was moved",
+    );
+}
+
+#[test]
+fn error_pass_after_move() {
+    assert_compile_error(
+        "move_call",
+        "fn ye(xs: List[Int]):\n    print(xs)\n\nfn main():\n    let xs = [1]\n    ye(xs)\n    print(xs)\n",
+        "was moved",
+    );
+}
+
+#[test]
+fn error_push_immutable_list() {
+    assert_compile_error(
+        "immut_push",
+        "fn main():\n    let xs = [1]\n    push(xs, 2)\n",
+        "immutable",
+    );
+}
+
+#[test]
+fn error_assign_immutable_variable() {
+    assert_compile_error(
+        "immut_assign",
+        "fn main():\n    let x = 1\n    x = 2\n",
+        "immutable",
+    );
+}
+
+#[test]
+fn error_type_mismatch() {
+    assert_compile_error(
+        "type_mismatch",
+        "fn main():\n    let x: Int = \"a\"\n",
+        "Type mismatch",
+    );
+}
+
+#[test]
+fn error_wrong_argument_type() {
+    assert_compile_error(
+        "arg_type",
+        "fn square(x: Int) -> Int:\n    return x * x\n\nfn main():\n    print(square(\"uc\"))\n",
+        "expects `Int`",
+    );
+}
+
+#[test]
+fn error_wrong_variable_type() {
+    assert_compile_error(
+        "var_type",
+        "fn main():\n    let mut x = 1\n    x = true\n",
+        "Type mismatch",
+    );
+}
+
+#[test]
+fn error_missing_return() {
+    assert_compile_error(
+        "missing_return",
+        "fn f(x: Int) -> Int:\n    if x > 0:\n        return 1\n\nfn main():\n    print(f(2))\n",
+        "return",
+    );
+}
+
+#[test]
+fn error_untyped_empty_list() {
+    assert_compile_error(
+        "empty_list",
+        "fn main():\n    let xs = []\n",
+        "element type",
+    );
+}
+
+#[test]
+fn error_mutable_and_shared_borrow() {
+    assert_compile_error(
+        "alias",
+        "fn iki(xs: &mut List[Int], ys: &List[Int]):\n    push(xs, 1)\n    print(ys)\n\nfn main():\n    let mut xs = [1]\n    iki(&mut xs, &xs)\n",
+        "cannot be borrowed multiple times",
+    );
+}
+
+#[test]
+fn error_double_mutable_borrow() {
+    assert_compile_error(
+        "double_mut",
+        "fn iki(xs: &mut List[Int], ys: &mut List[Int]):\n    push(xs, 1)\n    push(ys, 2)\n\nfn main():\n    let mut xs = [1]\n    iki(&mut xs, &mut xs)\n",
+        "cannot be borrowed multiple times",
+    );
+}
+
+#[test]
+fn error_mutable_borrow_of_immutable() {
+    assert_compile_error(
+        "immut_borrow",
+        "fn fill(xs: &mut List[Int]):\n    push(xs, 1)\n\nfn main():\n    let xs = [1]\n    fill(&mut xs)\n",
+        "must be mutable",
+    );
+}
+
+#[test]
+fn error_move_borrowed_value() {
+    assert_compile_error(
+        "borrow_move",
+        "fn kullan(xs: &List[Int], ys: List[Int]):\n    print(xs, ys)\n\nfn main():\n    let xs = [1]\n    kullan(&xs, xs)\n",
+        "cannot be moved",
+    );
+}
+
+#[test]
+fn error_mutate_shared_borrow() {
+    assert_compile_error(
+        "shared_borrow_mut",
+        "fn f(xs: &List[Int]):\n    push(xs, 1)\n\nfn main():\n    let mut xs = [1]\n    f(&xs)\n",
+        "mutable",
+    );
+}
+
+#[test]
+fn error_unknown_function() {
+    assert_compile_error(
+        "unknown_fn",
+        "fn main():\n    yok(1)\n",
+        "Undefined function",
+    );
+}
+
+#[test]
+fn error_unknown_variable() {
+    assert_compile_error(
+        "unknown_var",
+        "fn main():\n    print(yok)\n",
+        "Undefined variable",
+    );
+}
+
+#[test]
+fn error_break_outside_loop() {
+    assert_compile_error("break", "fn main():\n    break\n", "break");
+}
+
+#[test]
+fn error_missing_main() {
+    assert_compile_error("no_main", "fn yardimci():\n    pass\n", "main");
+}
+
+#[test]
+fn error_bad_indentation() {
+    assert_compile_error(
+        "indent",
+        "fn main():\n    let x = 1\n  let y = 2\n",
+        "Indentation error",
+    );
+}
+
+#[test]
+fn error_unterminated_string() {
+    assert_compile_error(
+        "string",
+        "fn main():\n    print(\"abc)\n",
+        "Unterminated string",
+    );
+}
+
+#[test]
+fn error_missing_newline() {
+    assert_compile_error(
+        "newline",
+        "fn main():\n    let x = 1\n    print(x) print(x)\n",
+        "end of line",
+    );
+}
+
+// ---------------------------------------------------------------------------
+// Runtime errors
+// ---------------------------------------------------------------------------
+
+fn assert_runtime_error(test_name: &str, source: &str, expected: &str) {
+    let o = run_source(test_name, source);
+    assert!(
+        !o.status.success(),
+        "program beklenmedik sekilde basarili oldu"
+    );
+    let err = stderr(&o);
+    assert!(
+        err.contains("Runtime error"),
+        "calisma zamani hata formati yok: {}",
+        err
+    );
+    assert!(
+        err.contains(expected),
+        "expected mesaj `{}` bulunamadi:\n{}",
+        expected,
+        err
+    );
+}
+
+#[test]
+fn runtime_index_out_of_bounds() {
+    assert_runtime_error(
+        "rt_bounds",
+        "fn main():\n    let xs = [1]\n    print(xs[3])\n",
+        "out of bounds",
+    );
+}
+
+#[test]
+fn runtime_negative_index() {
+    assert_runtime_error(
+        "rt_neg_idx",
+        "fn main():\n    let xs = [1]\n    print(xs[-1])\n",
+        "out of bounds",
+    );
+}
+
+#[test]
+fn runtime_division_by_zero() {
+    assert_runtime_error(
+        "rt_div",
+        "fn main():\n    let z = 0\n    print(10 / z)\n",
+        "Division by zero",
+    );
+}
+
+#[test]
+fn runtime_pop_empty_list() {
+    assert_runtime_error(
+        "rt_pop",
+        "fn main():\n    let mut xs: List[Int] = []\n    print(pop(xs))\n",
+        "pop from an empty list",
+    );
+}
+
+#[test]
+fn runtime_integer_overflow() {
+    assert_runtime_error(
+        "rt_ovf",
+        "fn main():\n    let x = 9223372036854775807\n    print(x + 1)\n",
+        "Integer overflow",
+    );
+}
+
+#[test]
+fn runtime_deep_recursion() {
+    assert_runtime_error(
+        "rt_rec",
+        "fn f(n: Int) -> Int:\n    return f(n + 1)\n\nfn main():\n    print(f(0))\n",
+        "Stack overflow",
+    );
+}
+
+// ---------------------------------------------------------------------------
+// CLI
+// ---------------------------------------------------------------------------
+
+#[test]
+fn cli_help_and_version() {
+    let h = rutter().arg("help").output().unwrap();
+    assert!(h.status.success());
+    assert!(stdout(&h).contains("USAGE"));
+
+    let v = rutter().arg("version").output().unwrap();
+    assert!(v.status.success());
+    assert!(stdout(&v).starts_with("rutter "));
+}
+
+#[test]
+fn cli_missing_file() {
+    let o = rutter()
+        .arg("run")
+        .arg("olmayan_dosya.rt")
+        .output()
+        .unwrap();
+    assert!(!o.status.success());
+    assert!(stderr(&o).contains("Error reading file"));
+}
+
+#[test]
+fn iterate_list() {
+    let o = run_source("for_in", "fn main():\n    let mut sum = 0\n    for x in [1, 2, 3, 4]:\n        if x == 2:\n            continue\n        if x == 4:\n            break\n        sum += x\n    print(sum)\n");
+    assert!(o.status.success(), "{}", stderr(&o));
+    assert_eq!(stdout(&o).trim(), "4");
+}
+
+#[test]
+fn struct_fields_and_methods() {
+    let o = run_source("struct_run", "struct Point:\n    x: Int\n    y: Int\n\nfn increment(self: &mut Point):\n    self.x += 1\n\nfn main():\n    let mut p = Point { x: 2, y: 3 }\n    p.increment()\n    print(p.x, p.y)\n");
+    assert!(o.status.success(), "{}", stderr(&o));
+    assert_eq!(stdout(&o).trim(), "3 3");
+}
+
+#[test]
+fn enum_matching() {
+    let o = run_source("enum_run", "enum Outcome:\n    Value(Int)\n    Empty\n\nfn main():\n    let s = Outcome.Value(42)\n    match s:\n        Outcome.Value(n):\n            print(n)\n        Outcome.Empty:\n            print(0)\n");
+    assert!(o.status.success(), "{}", stderr(&o));
+    assert_eq!(stdout(&o).trim(), "42");
+}
+
+#[test]
+fn numeric_builtins() {
+    let o = run_source(
+        "numeric_builtins",
+        "fn main():\n    print(to_int(\"42\"), to_float(2), abs(-3), sqrt(9.0))\n",
+    );
+    assert!(o.status.success(), "{}", stderr(&o));
+    assert_eq!(stdout(&o).trim(), "42 2.0 3 3.0");
+}
+
+#[test]
+fn native_matches_vm() {
+    let dir = std::env::temp_dir().join(format!("rutter_native_test_{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let source = dir.join("program.rt");
+    let binary = dir.join(format!("program{}", std::env::consts::EXE_SUFFIX));
+    fs::write(&source, "fn square(n: Int) -> Int:\n    return n * n\n\nfn main():\n    let mut xs: List[Int] = [1, 2, 3]\n    push(xs, 4)\n    xs[0] += 2\n    let mut sum = 0\n    for x in xs:\n        sum += square(x)\n    print(sum)\n").unwrap();
+    let vm = rutter().arg("run").arg(&source).output().unwrap();
+    assert!(vm.status.success(), "{}", stderr(&vm));
+    let build = rutter()
+        .arg("build")
+        .arg(&source)
+        .arg(&binary)
+        .output()
+        .unwrap();
+    assert!(build.status.success(), "{}", stderr(&build));
+    let native = Command::new(&binary).output().unwrap();
+    assert!(native.status.success(), "{}", stderr(&native));
+    assert_eq!(stdout(&vm), stdout(&native));
+    remove_build_artifacts(&binary);
+    fs::remove_file(source).unwrap();
+    let _ = fs::remove_dir(dir);
+}
+
+#[test]
+fn native_struct_enum_methods_match_vm() {
+    let dir = std::env::temp_dir().join(format!("rutter_native_types_{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let source = dir.join("program.rt");
+    let binary = dir.join(format!("program{}", std::env::consts::EXE_SUFFIX));
+    fs::write(&source, "struct Point:\n    x: Int\n\nenum Outcome:\n    Value(Int)\n    Empty\n\nfn increment(self: &mut Point):\n    self.x += 1\n\nfn main():\n    let mut p = Point { x: 2 }\n    p.increment()\n    let s = Outcome.Value(p.x)\n    print(p, s)\n    match s:\n        Outcome.Value(n):\n            print(n)\n        Outcome.Empty:\n            pass\n").unwrap();
+    let vm = rutter().arg("run").arg(&source).output().unwrap();
+    assert!(vm.status.success(), "{}", stderr(&vm));
+    let build = rutter()
+        .arg("build")
+        .arg(&source)
+        .arg(&binary)
+        .output()
+        .unwrap();
+    assert!(build.status.success(), "{}", stderr(&build));
+    let native = Command::new(&binary).output().unwrap();
+    assert!(native.status.success(), "{}", stderr(&native));
+    assert_eq!(stdout(&vm), stdout(&native));
+    remove_build_artifacts(&binary);
+    fs::remove_file(source).unwrap();
+    let _ = fs::remove_dir(dir);
+}
+
+#[test]
+fn shared_library_builds() {
+    let dir = std::env::temp_dir().join(format!("rutter_native_lib_{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let library = dir.join(format!(
+        "{}test{}",
+        std::env::consts::DLL_PREFIX,
+        std::env::consts::DLL_SUFFIX
+    ));
+    let build = rutter()
+        .arg("build-lib")
+        .arg(example("library.rt"))
+        .arg(&library)
+        .output()
+        .unwrap();
+    assert!(build.status.success(), "{}", stderr(&build));
+    assert!(library.is_file());
+    remove_build_artifacts(&library);
+    let _ = fs::remove_dir(dir);
+}
+
+#[test]
+fn publish_and_use_package() {
+    let root = std::env::temp_dir().join(format!("rutter_pkg_test_{}", std::process::id()));
+    let lib = root.join("math_utils");
+    let app = root.join("app");
+    let home = root.join("home");
+    let invoke = |args: &[&str]| {
+        rutter()
+            .env("RUTTER_HOME", &home)
+            .arg("pkg")
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let lib_s = lib.to_str().unwrap();
+    let app_s = app.to_str().unwrap();
+    for args in [
+        vec!["init-lib", lib_s],
+        vec!["init", app_s],
+        vec!["publish", lib_s],
+        vec!["add", "math_utils@0.1.0", app_s],
+    ] {
+        let out = invoke(&args);
+        assert!(out.status.success(), "{}", stderr(&out));
+    }
+    fs::write(
+        app.join("src/main.rt"),
+        "use math_utils\n\nfn main():\n    print(add(20, 22))\n",
+    )
+    .unwrap();
+    let out = invoke(&["run", app_s]);
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert_eq!(stdout(&out).trim(), "42");
+    assert!(app.join("Rutter.lock").is_file());
+    for i in 0..2 {
+        let build = invoke(&["build", app_s]);
+        assert!(build.status.success(), "{}", stderr(&build));
+        if i == 1 {
+            assert!(stdout(&build).contains("Cached"));
+        }
+    }
+    let release = invoke(&["build", app_s, "--release"]);
+    assert!(release.status.success(), "{}", stderr(&release));
+    fs::write(
+        app.join("src/main.rt"),
+        "use math_utils\nfn main():\n    print(add(1, 2))\n",
+    )
+    .unwrap();
+    let rebuilt = invoke(&["build", app_s]);
+    assert!(rebuilt.status.success(), "{}", stderr(&rebuilt));
+    assert!(!stdout(&rebuilt).contains("Cached"));
+    let duplicate = invoke(&["publish", lib_s]);
+    assert!(!duplicate.status.success());
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn reject_module_cycle() {
+    let root = std::env::temp_dir().join(format!("rutter_module_test_{}", std::process::id()));
+    fs::create_dir_all(&root).unwrap();
+    fs::write(root.join("a.rt"), "use b\nfn main():\n    pass\n").unwrap();
+    fs::write(root.join("b.rt"), "use a\n").unwrap();
+    let out = rutter()
+        .arg("check")
+        .arg(root.join("a.rt"))
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    assert!(stderr(&out).contains("Module cycle"));
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
+fn standard_modules() {
+    let out = run_source("std_modules", "use math\nuse stats\n\nfn main():\n    let xs = [2, 4, 6]\n    print(pow_int(2, 5), clamp_int(12, 0, 10), sum_int(&xs), mean_int(&xs))\n");
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert_eq!(stdout(&out).trim(), "32 10 12 4.0");
+}
+
+#[test]
+fn contracts_and_violations() {
+    let ok = run_example("contracts.rt");
+    assert!(ok.status.success(), "{}", stderr(&ok));
+    assert_eq!(stdout(&ok).trim(), "144 5");
+    for (name, source, expected) in [
+        ("pre", "fn f(n: Int) -> Int:\n    requires(n > 0)\n    return n\nfn main():\n    print(f(0))\n", "requires contract violated"),
+        ("post", "fn f(n: Int) -> Int:\n    ensures(result > 0)\n    if n == 0:\n        return 0\n    return n\nfn main():\n    print(f(0))\n", "ensures contract violated"),
+    ] {
+        assert_runtime_error(name, source, expected);
+    }
+    assert_compile_error(
+        "contract_type",
+        "fn f(n: Int) -> Int:\n    requires(n)\n    return n\nfn main():\n    print(f(1))\n",
+        "Bool",
+    );
+    assert_compile_error(
+        "contract_effect",
+        "fn main():\n    requires(print(1))\n    pass\n",
+        "side-effect-free",
+    );
+}
+
+#[test]
+fn native_contracts() {
+    let dir = std::env::temp_dir().join(format!("rutter_contract_native_{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let binary = dir.join(format!("program{}", std::env::consts::EXE_SUFFIX));
+    let build = rutter()
+        .arg("build")
+        .arg(example("contracts.rt"))
+        .arg(&binary)
+        .output()
+        .unwrap();
+    assert!(build.status.success(), "{}", stderr(&build));
+    let native = Command::new(&binary).output().unwrap();
+    let vm = run_example("contracts.rt");
+    assert!(native.status.success(), "{}", stderr(&native));
+    assert_eq!(stdout(&native), stdout(&vm));
+    remove_build_artifacts(&binary);
+    let _ = fs::remove_dir(dir);
+}
+
+#[test]
+fn generics_and_result() {
+    let run = run_example("generics.rt");
+    assert!(run.status.success(), "{}", stderr(&run));
+    assert_eq!(stdout(&run), "42 Welcome\n5\n");
+    let test = rutter()
+        .arg("test")
+        .arg(example("generics.rt"))
+        .output()
+        .unwrap();
+    assert!(test.status.success(), "{}", stderr(&test));
+    assert!(stdout(&test).contains("2 tests passed"));
+}
+
+#[test]
+fn generics_native_build() {
+    let dir = std::env::temp_dir().join(format!("rutter_generic_native_{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let binary = dir.join(format!("program{}", std::env::consts::EXE_SUFFIX));
+    let build = rutter()
+        .arg("build")
+        .arg(example("generics.rt"))
+        .arg(&binary)
+        .output()
+        .unwrap();
+    assert!(build.status.success(), "{}", stderr(&build));
+    let native = Command::new(&binary).output().unwrap();
+    let vm = run_example("generics.rt");
+    assert!(native.status.success(), "{}", stderr(&native));
+    assert_eq!(stdout(&native), stdout(&vm));
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn python_bridge_builds() {
+    let dir = std::env::temp_dir().join(format!("rutter_python_native_{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let binary = dir.join(format!("program{}", std::env::consts::EXE_SUFFIX));
+    let build = rutter()
+        .arg("build")
+        .arg(example("python_bridge.rt"))
+        .arg(&binary)
+        .output()
+        .unwrap();
+    assert!(build.status.success(), "{}", stderr(&build));
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn external_c_abi_function() {
+    let dir = std::env::temp_dir().join(format!("rutter_ffi_test_{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let library = dir.join(format!(
+        "{}sample{}",
+        std::env::consts::DLL_PREFIX,
+        std::env::consts::DLL_SUFFIX
+    ));
+    let build = rutter()
+        .arg("build-lib")
+        .arg(example("library.rt"))
+        .arg(&library)
+        .output()
+        .unwrap();
+    assert!(build.status.success(), "{}", stderr(&build));
+    let source = dir.join("program.rt");
+    let lib_path = library.to_str().unwrap().replace('\\', "/");
+    fs::write(&source, format!("extern \"{}\" fn rutter_add(a: Int, b: Int) -> Int\nfn main():\n    print(rutter_add(20, 22))\n", lib_path)).unwrap();
+    let run = rutter().arg("run").arg(&source).output().unwrap();
+    assert!(run.status.success(), "{}", stderr(&run));
+    assert_eq!(stdout(&run).trim(), "42");
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[cfg(all(windows, target_pointer_width = "64"))]
+#[test]
+fn c_string_transfer() {
+    let out = run_source("ffi_cstr", "extern \"msvcrt.dll\" fn strlen(text: CStr) -> Int\nfn main():\n    print(strlen(\"Welcome\"))\n");
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert_eq!(stdout(&out).trim(), "7");
+}
+
+#[test]
+fn json_and_file_builtins() {
+    let out = run_source("json_field", "fn main():\n    print(json_field(\"{\\\"name\\\":\\\"Ali\\\",\\\"n\\\":42}\", \"name\"), json_field(\"{\\\"n\\\":42}\", \"n\"))\n");
+    assert!(out.status.success(), "{}", stderr(&out));
+    assert_eq!(stdout(&out).trim(), "Ali 42");
+    let dir = std::env::temp_dir().join(format!("rutter_json_native_{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let src = dir.join("program.rt");
+    let exe = dir.join(format!("program{}", std::env::consts::EXE_SUFFIX));
+    fs::write(
+        &src,
+        "fn main():\n    print(json_field(\"{\\\"n\\\":42}\", \"n\"), unix_ms() > 0)\n",
+    )
+    .unwrap();
+    let build = rutter().arg("build").arg(&src).arg(&exe).output().unwrap();
+    assert!(build.status.success(), "{}", stderr(&build));
+    let native = Command::new(&exe).output().unwrap();
+    assert_eq!(stdout(&native).trim(), "42 true");
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
+fn lsp_startup_and_diagnostics() {
+    use std::io::Write;
+    use std::process::Stdio;
+    let mut child = rutter()
+        .arg("lsp")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let messages = [
+        serde_json::json!({"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}),
+        serde_json::json!({"jsonrpc":"2.0","method":"textDocument/didOpen","params":{"textDocument":{"uri":"file:///test.rt","text":"fn main():\n    print(yok)\n"}}}),
+        serde_json::json!({"jsonrpc":"2.0","id":2,"method":"shutdown"}),
+        serde_json::json!({"jsonrpc":"2.0","method":"exit"}),
+    ];
+    {
+        let mut input = child.stdin.take().unwrap();
+        for message in messages {
+            let bytes = serde_json::to_vec(&message).unwrap();
+            write!(input, "Content-Length: {}\r\n\r\n", bytes.len()).unwrap();
+            input.write_all(&bytes).unwrap();
+        }
+    }
+    let out = child.wait_with_output().unwrap();
+    assert!(out.status.success());
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert!(text.contains("publishDiagnostics"));
+    assert!(text.contains("Undefined variable"));
+}
