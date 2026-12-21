@@ -1,0 +1,1 @@
+# http_get(url) is a runtime builtin. Currently supports HTTP text responses.

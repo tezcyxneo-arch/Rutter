@@ -1,0 +1,28 @@
+fn min_int(a: Int, b: Int) -> Int:
+    if a < b:
+        return a
+    return b
+
+fn max_int(a: Int, b: Int) -> Int:
+    if a > b:
+        return a
+    return b
+
+fn clamp_int(x: Int, low: Int, high: Int) -> Int:
+    if low > high:
+        panic("alt sinir ust sinirdan buyuk")
+    return min_int(max_int(x, low), high)
+
+fn pow_int(base: Int, exponent: Int) -> Int:
+    if exponent < 0:
+        panic("us negatif olamaz")
+    let mut result = 1
+    let mut factor = base
+    let mut n = exponent
+    while n > 0:
+        if n % 2 == 1:
+            result *= factor
+        n = n / 2
+        if n > 0:
+            factor *= factor
+    return result

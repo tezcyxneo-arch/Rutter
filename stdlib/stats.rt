@@ -1,0 +1,10 @@
+fn sum_int(xs: &List[Int]) -> Int:
+    let mut total = 0
+    for i in 0..len(xs):
+        total += xs[i]
+    return total
+
+fn mean_int(xs: &List[Int]) -> Float:
+    if len(xs) == 0:
+        panic("bos listenin ortalamasi yok")
+    return to_float(sum_int(xs)) / to_float(len(xs))
