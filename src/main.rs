@@ -1,4 +1,5 @@
 mod ast;
+mod c_backend;
 mod check;
 mod compile;
 mod contracts;
@@ -31,6 +32,8 @@ USAGE
   rutter check <file.rt>                    Check types and ownership
   rutter verify <file.rt> <fn> <min> <max>   Check contracts over a range
   rutter build <file.rt> [output]           Build a native executable
+  rutter emit-c <file.rt> [output.c]         Generate standalone C11 source
+  rutter build-c <file.rt> [output]         Build with a C11 compiler
   rutter build-js <file.rt> [output]         Generate JavaScript
   rutter build-lib <file.rt> [output]       Build a C ABI library
   rutter pkg init|init-lib <directory>      Create a project
@@ -65,6 +68,24 @@ fn main() -> ExitCode {
         return package_command(&args);
     }
     match args[0].as_str() {
+        "emit-c" | "build-c" => {
+            let Some(path) = args.get(1) else {
+                eprintln!("Usage: rutter {} <file.rt> [output]", args[0]);
+                return ExitCode::FAILURE;
+            };
+            run_pipeline(
+                path,
+                false,
+                Some((
+                    args.get(2).map(String::as_str),
+                    args[0] == "emit-c",
+                    false,
+                    254,
+                )),
+                false,
+                None,
+            )
+        }
         "build-js" => {
             let Some(path) = args.get(1) else {
                 eprintln!("Usage: rutter build-js <file.rt> [output.js]");
@@ -354,6 +375,18 @@ fn run_pipeline(
         };
     }
     if let Some((output, library, overwrite, opt)) = build {
+        if opt == 254 {
+            return match c_backend::build(&program, path, output, library) {
+                Ok(path) => {
+                    println!("Created: {}", path.display());
+                    ExitCode::SUCCESS
+                }
+                Err(message) => {
+                    eprintln!("C compilation error: {message}");
+                    ExitCode::FAILURE
+                }
+            };
+        }
         if opt == 255 {
             return match js::build(&program, path, output) {
                 Ok(path) => {
