@@ -1,0 +1,11 @@
+[package]
+name = "rutter-webview"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+
+[target.'cfg(windows)'.dependencies]
+tao = "0.31.1"
+wry = { version = "0.47.2", default-features = false }
+
+[workspace]
