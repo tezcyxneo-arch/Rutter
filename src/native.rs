@@ -1,0 +1,890 @@
+//! Native backend. Rust performs machine-code generation.
+use crate::ast::*;
+use std::collections::HashSet;
+use std::fs;
+
+struct Context {
+    enums: HashSet<String>,
+}
+use std::path::{Path, PathBuf};
+use std::process::Command;
+use std::time::{SystemTime, UNIX_EPOCH};
+
+const RUNTIME: &str = r#"
+#![allow(unused, unused_mut, unreachable_code)]
+trait Show { fn show(&self) -> String; }
+impl Show for i64 { fn show(&self) -> String { self.to_string() } }
+impl Show for f64 { fn show(&self) -> String { format!("{:?}", self) } }
+impl Show for bool { fn show(&self) -> String { self.to_string() } }
+impl Show for String { fn show(&self) -> String { self.clone() } }
+impl Show for () { fn show(&self) -> String { "()".into() } }
+impl<T: Show> Show for Vec<T> { fn show(&self) -> String {
+    format!("[{}]", self.iter().map(|v| v.show()).collect::<Vec<_>>().join(", "))
+} }
+trait Length { fn length(&self) -> i64; }
+impl Length for String { fn length(&self) -> i64 { self.chars().count() as i64 } }
+impl<T> Length for Vec<T> { fn length(&self) -> i64 { self.len() as i64 } }
+trait ToInt { fn convert(self) -> i64; }
+impl ToInt for i64 { fn convert(self) -> i64 { self } }
+impl ToInt for f64 { fn convert(self) -> i64 {
+    assert!(self.is_finite() && self >= i64::MIN as f64 && self < -(i64::MIN as f64), "Int conversion out of range");
+    self as i64
+} }
+impl ToInt for String { fn convert(self) -> i64 { self.parse().expect("Invalid Int") } }
+trait ToFloat { fn convert_float(self) -> f64; }
+impl ToFloat for i64 { fn convert_float(self) -> f64 { self as f64 } }
+impl ToFloat for f64 { fn convert_float(self) -> f64 { self } }
+impl ToFloat for String { fn convert_float(self) -> f64 { self.parse().expect("Invalid Float") } }
+trait Absolute { fn absolute(self) -> Self; }
+impl Absolute for i64 { fn absolute(self) -> Self { self.checked_abs().expect("Integer overflow") } }
+impl Absolute for f64 { fn absolute(self) -> Self { self.abs() } }
+trait RAdd { fn radd(self, rhs: Self) -> Self; }
+impl RAdd for i64 { fn radd(self, rhs: Self) -> Self { self + rhs } }
+impl RAdd for f64 { fn radd(self, rhs: Self) -> Self { self + rhs } }
+impl RAdd for String { fn radd(mut self, rhs: Self) -> Self { self.push_str(&rhs); self } }
+"#;
+
+const FFI_RUNTIME: &str = r#"
+fn python_call(module: &str, symbol: &str, args: &str) -> String {
+    let script = "import sys,json,importlib,contextlib\nwith contextlib.redirect_stdout(sys.stderr):\n m=importlib.import_module(sys.argv[1]); r=getattr(m,sys.argv[2])(*json.loads(sys.argv[3]))\nprint(json.dumps(r))";
+    let executable = std::env::var("RUTTER_PYTHON").unwrap_or_else(|_| if cfg!(windows) { "python".into() } else { "python3".into() });
+    let output = std::process::Command::new(executable).args(["-c", script, module, symbol, args])
+        .output().expect("Could not start Python");
+    assert!(output.status.success(), "Python call failed: {}", String::from_utf8_lossy(&output.stderr));
+    String::from_utf8(output.stdout).expect("Invalid Python response").trim().to_string()
+}
+#[cfg(windows)]
+fn load_symbol(library: &str, symbol: &str) -> usize {
+    use std::ffi::{c_void, CString};
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn LoadLibraryW(name: *const u16) -> *mut c_void;
+        fn GetProcAddress(module: *mut c_void, name: *const i8) -> *mut c_void;
+    }
+    let path: Vec<u16> = library.encode_utf16().chain(Some(0)).collect();
+    let symbol = CString::new(symbol).expect("Invalid symbol");
+    unsafe {
+        let handle = LoadLibraryW(path.as_ptr());
+        assert!(!handle.is_null(), "Could not load library: {}", library);
+        let address = GetProcAddress(handle, symbol.as_ptr());
+        assert!(!address.is_null(), "Symbol not found: {:?}", symbol);
+        address as usize
+    }
+}
+#[cfg(unix)]
+fn load_symbol(library: &str, symbol: &str) -> usize {
+    use std::ffi::{c_void, CString};
+    #[cfg_attr(target_os = "linux", link(name = "dl"))]
+    extern "C" {
+        fn dlopen(name: *const i8, flags: i32) -> *mut c_void;
+        fn dlsym(handle: *mut c_void, name: *const i8) -> *mut c_void;
+    }
+    let path = CString::new(library).expect("Invalid library path");
+    let symbol = CString::new(symbol).expect("Invalid symbol");
+    unsafe {
+        let handle = dlopen(path.as_ptr(), 2);
+        assert!(!handle.is_null(), "Could not load library: {}", library);
+        let address = dlsym(handle, symbol.as_ptr());
+        assert!(!address.is_null(), "Symbol not found: {:?}", symbol);
+        address as usize
+    }
+}
+"#;
+
+fn ty(t: &Type) -> Result<String, String> {
+    match t {
+        Type::Int => Ok("i64".into()),
+        Type::Float => Ok("f64".into()),
+        Type::Bool => Ok("bool".into()),
+        Type::Str => Ok("String".into()),
+        Type::Unit => Ok("()".into()),
+        Type::Named(n) => Ok(format!("t_{}", n)),
+        Type::List(inner) => Ok(format!("Vec<{}>", ty(inner)?)),
+        Type::Ref(inner) => Ok(format!("&{}", ty(inner)?)),
+        Type::RefMut(inner) => Ok(format!("&mut {}", ty(inner)?)),
+    }
+}
+
+// Read a variable in place when the operation only needs to borrow it.
+fn read_expr(ctx: &Context, e: &Expr) -> Result<String, String> {
+    match e {
+        Expr::Var(n, _) => Ok(format!("v_{}", n)),
+        _ => expr(ctx, e),
+    }
+}
+
+fn expr(ctx: &Context, e: &Expr) -> Result<String, String> {
+    Ok(match e {
+        Expr::Int(n, _) => format!("({}i64)", n),
+        Expr::Float(n, _) => format!("({:?}f64)", n),
+        Expr::Bool(b, _) => b.to_string(),
+        Expr::Str(s, _) => format!("String::from({:?})", s),
+        Expr::Var(n, _) => format!("v_{}.clone()", n),
+        Expr::Ref {
+            mutable, target, ..
+        } => {
+            let Expr::Var(name, _) = &**target else {
+                return Err("Borrowing requires a variable".into());
+            };
+            format!("&{}v_{}", if *mutable { "mut " } else { "" }, name)
+        }
+        Expr::StructLit { name, fields, .. } => format!(
+            "t_{} {{ {} }}",
+            name,
+            fields
+                .iter()
+                .map(|(n, e, _)| Ok(format!("f_{}: {}", n, expr(ctx, e)?)))
+                .collect::<Result<Vec<_>, String>>()?
+                .join(", ")
+        ),
+        Expr::Dot {
+            target, name, args, ..
+        } => {
+            if let Expr::Var(en, _) = &**target {
+                if ctx.enums.contains(en) {
+                    let values = args
+                        .as_deref()
+                        .unwrap_or(&[])
+                        .iter()
+                        .map(|e| expr(ctx, e))
+                        .collect::<Result<Vec<_>, _>>()?;
+                    return Ok(if values.is_empty() {
+                        format!("t_{}::v_{}", en, name)
+                    } else {
+                        format!("t_{}::v_{}({})", en, name, values.join(","))
+                    });
+                }
+            }
+            if let Some(args) = args {
+                format!(
+                    "({}).m_{}({})",
+                    read_expr(ctx, target)?,
+                    name,
+                    args.iter()
+                        .map(|e| expr(ctx, e))
+                        .collect::<Result<Vec<_>, _>>()?
+                        .join(",")
+                )
+            } else {
+                format!("({}).f_{}.clone()", read_expr(ctx, target)?, name)
+            }
+        }
+        Expr::List(items, _) => format!(
+            "vec![{}]",
+            items
+                .iter()
+                .map(|e| expr(ctx, e))
+                .collect::<Result<Vec<_>, _>>()?
+                .join(",")
+        ),
+        Expr::Index { target, index, .. } => format!(
+            "({})[usize::try_from({}).expect(\"negatif indeks\")].clone()",
+            read_expr(ctx, target)?,
+            expr(ctx, index)?
+        ),
+        Expr::Unary {
+            op, expr: inner, ..
+        } => {
+            let op = match op {
+                UnOp::Neg => "-",
+                UnOp::Not => "!",
+            };
+            format!("({}({}))", op, expr(ctx, inner)?)
+        }
+        Expr::Binary {
+            op, left, right, ..
+        } => {
+            let (l, r) = if matches!(
+                op,
+                BinOp::Eq | BinOp::NotEq | BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge
+            ) {
+                (read_expr(ctx, left)?, read_expr(ctx, right)?)
+            } else {
+                (expr(ctx, left)?, expr(ctx, right)?)
+            };
+            match op {
+                BinOp::Add => format!("({}).radd({})", l, r),
+                _ => {
+                    let op = match op {
+                        BinOp::And => "&&",
+                        BinOp::Or => "||",
+                        _ => op.symbol(),
+                    };
+                    format!("(({}) {} ({}))", l, op, r)
+                }
+            }
+        }
+        Expr::Call { name, args, .. } => {
+            if name == "push" || name == "pop" {
+                let Some(Expr::Var(var, _)) = args.first() else {
+                    return Err("List operation requires a variable".into());
+                };
+                return if name == "push" {
+                    Ok(format!("v_{}.push({})", var, expr(ctx, &args[1])?))
+                } else {
+                    Ok(format!(
+                        "v_{}.pop().expect(\"pop from an empty list\")",
+                        var
+                    ))
+                };
+            }
+            let args: Vec<String> = if matches!(name.as_str(), "print" | "len" | "str") {
+                args.iter()
+                    .map(|e| read_expr(ctx, e))
+                    .collect::<Result<_, _>>()?
+            } else {
+                args.iter()
+                    .map(|e| expr(ctx, e))
+                    .collect::<Result<_, _>>()?
+            };
+            match name.as_str() {
+                "assert" => format!("{{ assert!({}); }}", args[0]),
+                "read_text" => format!("std::fs::read_to_string({}).expect(\"Failed to read file\")", args[0]),
+                "json_field" => format!("json_field(&({}), &({})).expect(\"JSON error\")", args[0], args[1]),
+                "http_get" => format!("http_get(&({})).expect(\"HTTP error\")", args[0]),
+                "write_text" => format!("{{ std::fs::write({}, {}).expect(\"Failed to write file\"); }}", args[0], args[1]),
+                "unix_ms" => "i64::try_from(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).expect(\"Clock error\").as_millis()).expect(\"Time out of range\")".into(),
+                "print" => {
+                    let parts = args
+                        .iter()
+                        .map(|a| format!("({}).show()", a))
+                        .collect::<Vec<_>>()
+                        .join(",");
+                    format!("{{ println!(\"{{}}\", vec![{}].join(\" \")); }}", parts)
+                }
+                "str" => format!("({}).show()", args[0]),
+                "len" => format!("({}).length()", args[0]),
+                "to_int" => format!("({}).convert()", args[0]),
+                "to_float" => format!("({}).convert_float()", args[0]),
+                "abs" => format!("({}).absolute()", args[0]),
+                "sqrt" => format!(
+                    "{{ let x = {}; assert!(x >= 0.0, \"Invalid sqrt\"); x.sqrt() }}",
+                    args[0]
+                ),
+                "panic" => format!("panic!(\"{{}}\", {})", args[0]),
+                _ => format!("f_{}({})", name, args.join(",")),
+            }
+        }
+    })
+}
+
+fn stmts(ctx: &Context, body: &[Stmt], out: &mut String) -> Result<(), String> {
+    for s in body {
+        match s {
+            Stmt::Let {
+                name,
+                ty: annotation,
+                init,
+                ..
+            } => {
+                let t = match annotation {
+                    Some(t) => format!(": {}", ty(t)?),
+                    None => String::new(),
+                };
+                let name = if name == "_" {
+                    "_".to_string()
+                } else {
+                    format!("v_{}", name)
+                };
+                out.push_str(&format!("let mut {}{} = {};\n", name, t, expr(ctx, init)?));
+            }
+            Stmt::Assign {
+                target: LValue::Var { name },
+                op,
+                value,
+                ..
+            } => {
+                let value = expr(ctx, value)?;
+                if *op == AssignOp::Add {
+                    out.push_str(&format!(
+                        "v_{} = v_{}.clone().radd({});\n",
+                        name, name, value
+                    ));
+                } else {
+                    let op = match op {
+                        AssignOp::Set => "=",
+                        AssignOp::Sub => "-=",
+                        AssignOp::Mul => "*=",
+                        AssignOp::Div => "/=",
+                        AssignOp::Add => unreachable!(),
+                    };
+                    out.push_str(&format!("v_{} {} {};\n", name, op, value));
+                }
+            }
+            Stmt::Assign {
+                target: LValue::Field { name, field },
+                op,
+                value,
+                ..
+            } => {
+                let value = expr(ctx, value)?;
+                if *op == AssignOp::Add {
+                    out.push_str(&format!(
+                        "v_{}.f_{} = v_{}.f_{}.clone().radd({});\n",
+                        name, field, name, field, value
+                    ));
+                } else {
+                    let op = match op {
+                        AssignOp::Set => "=",
+                        AssignOp::Sub => "-=",
+                        AssignOp::Mul => "*=",
+                        AssignOp::Div => "/=",
+                        _ => unreachable!(),
+                    };
+                    out.push_str(&format!("v_{}.f_{} {} {};\n", name, field, op, value));
+                }
+            }
+            Stmt::Assign {
+                target: LValue::Index { name, index },
+                op,
+                value,
+                ..
+            } => {
+                out.push_str(&format!(
+                    "{{ let idx = usize::try_from({}).expect(\"negatif indeks\"); let val = {}; ",
+                    expr(ctx, index)?,
+                    expr(ctx, value)?
+                ));
+                match op {
+                    AssignOp::Set => out.push_str(&format!("v_{}[idx] = val;", name)),
+                    AssignOp::Add => out.push_str(&format!(
+                        "v_{}[idx] = v_{}[idx].clone().radd(val);",
+                        name, name
+                    )),
+                    _ => {
+                        let op = match op {
+                            AssignOp::Sub => "-=",
+                            AssignOp::Mul => "*=",
+                            AssignOp::Div => "/=",
+                            _ => unreachable!(),
+                        };
+                        out.push_str(&format!("v_{}[idx] {} val;", name, op));
+                    }
+                }
+                out.push_str(" }\n");
+            }
+            Stmt::Expr(e) => out.push_str(&format!("{};\n", expr(ctx, e)?)),
+            Stmt::If {
+                cond,
+                then_body,
+                elifs,
+                else_body,
+                ..
+            } => {
+                out.push_str(&format!("if {} {{\n", expr(ctx, cond)?));
+                stmts(ctx, then_body, out)?;
+                out.push('}');
+                for (cond, body) in elifs {
+                    out.push_str(&format!(" else if {} {{\n", expr(ctx, cond)?));
+                    stmts(ctx, body, out)?;
+                    out.push('}');
+                }
+                if let Some(body) = else_body {
+                    out.push_str(" else {\n");
+                    stmts(ctx, body, out)?;
+                    out.push('}');
+                }
+                out.push('\n');
+            }
+            Stmt::While { cond, body, .. } => {
+                out.push_str(&format!("while {} {{\n", expr(ctx, cond)?));
+                stmts(ctx, body, out)?;
+                out.push_str("}\n");
+            }
+            Stmt::For {
+                var,
+                start,
+                end,
+                body,
+                ..
+            } => {
+                out.push_str(&format!(
+                    "for v_{} in ({})..({}) {{\n",
+                    var,
+                    expr(ctx, start)?,
+                    expr(ctx, end)?
+                ));
+                stmts(ctx, body, out)?;
+                out.push_str("}\n");
+            }
+            Stmt::ForIn {
+                var, iter, body, ..
+            } => {
+                out.push_str(&format!(
+                    "for v_{} in ({}).iter().cloned() {{\n",
+                    var,
+                    read_expr(ctx, iter)?
+                ));
+                stmts(ctx, body, out)?;
+                out.push_str("}\n");
+            }
+            Stmt::Match {
+                scrutinee, arms, ..
+            } => {
+                out.push_str(&format!("match {} {{\n", expr(ctx, scrutinee)?));
+                for arm in arms {
+                    let pattern = match &arm.pattern {
+                        Pattern::Wildcard { .. } => "_".to_string(),
+                        Pattern::Variant {
+                            enum_name,
+                            variant,
+                            bindings,
+                            ..
+                        } => {
+                            let base = format!("t_{}::v_{}", enum_name, variant);
+                            if bindings.is_empty() {
+                                base
+                            } else {
+                                format!(
+                                    "{}({})",
+                                    base,
+                                    bindings
+                                        .iter()
+                                        .map(|n| if n == "_" {
+                                            "_".into()
+                                        } else {
+                                            format!("v_{}", n)
+                                        })
+                                        .collect::<Vec<_>>()
+                                        .join(",")
+                                )
+                            }
+                        }
+                    };
+                    out.push_str(&format!("{} => {{\n", pattern));
+                    stmts(ctx, &arm.body, out)?;
+                    out.push_str("},\n");
+                }
+                out.push_str("}\n");
+            }
+            Stmt::Return { value, .. } => {
+                out.push_str(&format!(
+                    "return {};\n",
+                    match value {
+                        Some(e) => expr(ctx, e)?,
+                        None => "()".into(),
+                    }
+                ));
+            }
+            Stmt::Break { .. } => out.push_str("break;\n"),
+            Stmt::Continue { .. } => out.push_str("continue;\n"),
+            Stmt::Pass { .. } => (),
+        }
+    }
+    Ok(())
+}
+
+fn generate(program: &Program) -> Result<String, String> {
+    let ctx = &Context {
+        enums: program.enums.iter().map(|e| e.name.clone()).collect(),
+    };
+    let mut out = RUNTIME.to_string();
+    out.push_str(include_str!("json_runtime.rs"));
+    out.push_str(include_str!("net_runtime.rs"));
+    out.push('\n');
+    if program.fns.iter().any(|f| f.external.is_some()) {
+        out.push_str(FFI_RUNTIME);
+    }
+    for st in &program.structs {
+        out.push_str(&format!(
+            "#[derive(Clone, Debug, PartialEq, PartialOrd)] struct t_{} {{",
+            st.name
+        ));
+        for field in &st.fields {
+            out.push_str(&format!("f_{}: {},", field.name, ty(&field.ty)?));
+        }
+        out.push_str("}\n");
+        out.push_str(&format!("impl Show for t_{} {{ fn show(&self) -> String {{ let mut parts: Vec<String> = Vec::new();", st.name));
+        let mut fields: Vec<_> = st.fields.iter().collect();
+        fields.sort_by(|a, b| a.name.cmp(&b.name));
+        for field in fields {
+            out.push_str(&format!(
+                "parts.push(format!(\"{}: {{}}\", self.f_{}.show()));",
+                field.name, field.name
+            ));
+        }
+        out.push_str("format!(\"{} {{ {} }}\", ");
+        out.push_str(&format!("{:?}, parts.join(\", \")) }} }}\n", st.name));
+    }
+    for en in &program.enums {
+        out.push_str(&format!(
+            "#[derive(Clone, Debug, PartialEq, PartialOrd)] enum t_{} {{",
+            en.name
+        ));
+        for v in &en.variants {
+            if v.fields.is_empty() {
+                out.push_str(&format!("v_{},", v.name));
+            } else {
+                let fields = v.fields.iter().map(ty).collect::<Result<Vec<_>, _>>()?;
+                out.push_str(&format!("v_{}({}),", v.name, fields.join(",")));
+            }
+        }
+        out.push_str("}\n");
+        out.push_str(&format!(
+            "impl Show for t_{} {{ fn show(&self) -> String {{ match self {{",
+            en.name
+        ));
+        for v in &en.variants {
+            if v.fields.is_empty() {
+                out.push_str(&format!(
+                    "Self::v_{} => String::from({:?}),",
+                    v.name,
+                    format!("{}.{}", en.name, v.name)
+                ));
+            } else {
+                let names = (0..v.fields.len())
+                    .map(|i| format!("a{}", i))
+                    .collect::<Vec<_>>();
+                let parts = names
+                    .iter()
+                    .map(|n| format!("{}.show()", n))
+                    .collect::<Vec<_>>()
+                    .join(",");
+                out.push_str(&format!(
+                    "Self::v_{}({}) => format!(\"{}.{}({{}})\", vec![{}].join(\", \")),",
+                    v.name,
+                    names.join(","),
+                    en.name,
+                    v.name,
+                    parts
+                ));
+            }
+        }
+        out.push_str("} } }\n");
+    }
+    for f in &program.fns {
+        let params = f
+            .params
+            .iter()
+            .map(|p| Ok(format!("mut v_{}: {}", p.name, ty(&p.ty)?)))
+            .collect::<Result<Vec<_>, String>>()?;
+        let ret = ty(f.ret.as_ref().unwrap_or(&Type::Unit))?;
+        out.push_str(&format!(
+            "fn f_{}({}) -> {} {{\n",
+            f.name,
+            params.join(","),
+            ret
+        ));
+        if let Some(ext) = &f.external {
+            if let Some(module) = ext.library.strip_prefix("python:") {
+                let args = f
+                    .params
+                    .iter()
+                    .map(|p| format!("format!(\"{{:?}}\", v_{})", p.name))
+                    .collect::<Vec<_>>()
+                    .join(",");
+                out.push_str(&format!(
+                    "let args: Vec<String> = vec![{}]; let response = python_call({:?}, {:?}, &format!(\"[{{}}]\", args.join(\",\")));\n",
+                    args, module, f.name
+                ));
+                out.push_str(match f.ret.as_ref().unwrap_or(&Type::Unit) {
+                    Type::Int => "response.parse::<i64>().expect(\"Invalid Python Int\")\n",
+                    Type::Float => "response.parse::<f64>().expect(\"Invalid Python Float\")\n",
+                    Type::Bool => "response.parse::<bool>().expect(\"Invalid Python Bool\")\n",
+                    Type::Unit => "()\n",
+                    _ => return Err("Unsupported Python return type".into()),
+                });
+                out.push_str("}\n");
+                continue;
+            }
+            let abi_args = ext.params.join(",");
+            for (i, (p, abi)) in f.params.iter().zip(&ext.params).enumerate() {
+                if abi == "*const i8" {
+                    out.push_str(&format!("let c_arg_{} = std::ffi::CString::new(v_{}.as_str()).expect(\"C metninde NUL\");\n", i, p.name));
+                }
+            }
+            let args = f
+                .params
+                .iter()
+                .zip(&ext.params)
+                .enumerate()
+                .map(|(i, (p, abi))| {
+                    let name = format!("v_{}", p.name);
+                    match abi.as_str() {
+                        "i32" | "u32" => format!(
+                            "{}::try_from({}).expect(\"C integer out of range\")",
+                            abi, name
+                        ),
+                        "u8" => format!("({} as u8)", name),
+                        "f32" => format!("({} as f32)", name),
+                        "*const i8" => format!("c_arg_{}.as_ptr()", i),
+                        _ => name,
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join(",");
+            out.push_str(&format!(
+                "static ADDRESS: std::sync::OnceLock<usize> = std::sync::OnceLock::new();\nlet address = *ADDRESS.get_or_init(|| load_symbol({:?}, {:?}));\nlet call: unsafe extern \"C\" fn({}) -> {} = unsafe {{ std::mem::transmute(address) }};\nlet value = unsafe {{ call({}) }};\n",
+                ext.library, f.name, abi_args, ext.ret, args
+            ));
+            out.push_str(match ext.ret.as_str() {
+                "i32" | "u32" => "value as i64\n",
+                "f32" => "value as f64\n",
+                "u8" => "value != 0\n",
+                "*const i8" => "assert!(!value.is_null(), \"C string is null\"); unsafe { std::ffi::CStr::from_ptr(value) }.to_str().expect(\"C string is not UTF-8\").to_string()\n",
+                _ => "value\n",
+            });
+        } else {
+            stmts(ctx, &f.body, &mut out)?;
+        }
+        out.push_str("}\n");
+    }
+    for f in &program.fns {
+        if let Some(p) = f.params.first().filter(|p| p.name == "self") {
+            let Type::Named(name) = p.ty.deref() else {
+                return Err("Invalid self".into());
+            };
+            let recv = if matches!(p.ty, Type::RefMut(_)) {
+                "&mut self"
+            } else {
+                "&self"
+            };
+            let params = f
+                .params
+                .iter()
+                .skip(1)
+                .map(|p| Ok(format!("v_{}: {}", p.name, ty(&p.ty)?)))
+                .collect::<Result<Vec<_>, String>>()?;
+            let args = f
+                .params
+                .iter()
+                .skip(1)
+                .map(|p| format!("v_{}", p.name))
+                .collect::<Vec<_>>();
+            let suffix = if params.is_empty() {
+                String::new()
+            } else {
+                format!(",{}", params.join(","))
+            };
+            let arg_suffix = if args.is_empty() {
+                String::new()
+            } else {
+                format!(",{}", args.join(","))
+            };
+            out.push_str(&format!(
+                "impl t_{} {{ fn m_{}({}{}) -> {} {{ f_{}(self{}) }} }}\n",
+                name,
+                f.name,
+                recv,
+                suffix,
+                ty(f.ret.as_ref().unwrap_or(&Type::Unit))?,
+                f.name,
+                arg_suffix
+            ));
+        }
+    }
+    out.push_str("fn main() { f_main(); }\n");
+    Ok(out)
+}
+
+pub fn run_external(program: &Program, source: &str) -> Result<(), String> {
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|e| e.to_string())?
+        .as_nanos();
+    let dir = std::env::temp_dir().join(format!("rutter-run-{}-{}", std::process::id(), stamp));
+    fs::create_dir(&dir).map_err(|e| e.to_string())?;
+    let temp = TempDir(dir);
+    let binary = temp
+        .0
+        .join(format!("program{}", std::env::consts::EXE_SUFFIX));
+    build(
+        program,
+        source,
+        Some(binary.to_str().ok_or("Invalid path")?),
+        false,
+        false,
+        3,
+    )?;
+    let status = Command::new(binary).status().map_err(|e| e.to_string())?;
+    if status.success() {
+        Ok(())
+    } else {
+        Err(format!("Program failed: {}", status))
+    }
+}
+
+struct TempDir(PathBuf);
+impl Drop for TempDir {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn abi_type(t: &Type) -> Option<&'static str> {
+    match t {
+        Type::Int => Some("i64"),
+        Type::Float => Some("f64"),
+        Type::Bool => Some("u8"),
+        Type::Unit => Some("()"),
+        _ => None,
+    }
+}
+
+fn add_exports(program: &Program, code: &mut String) -> Result<(), String> {
+    let mut count = 0;
+    for f in &program.fns {
+        if f.name == "main" || f.params.iter().any(|p| p.name == "self") {
+            continue;
+        }
+        let ret = f.ret.as_ref().unwrap_or(&Type::Unit);
+        let Some(ret_abi) = abi_type(ret) else {
+            continue;
+        };
+        if f.params
+            .iter()
+            .any(|p| abi_type(&p.ty).is_none() || p.ty == Type::Unit)
+        {
+            continue;
+        }
+        let params = f
+            .params
+            .iter()
+            .enumerate()
+            .map(|(i, p)| format!("a{}: {}", i, abi_type(&p.ty).unwrap()))
+            .collect::<Vec<_>>()
+            .join(",");
+        let args = f
+            .params
+            .iter()
+            .enumerate()
+            .map(|(i, p)| {
+                if p.ty == Type::Bool {
+                    format!("a{} != 0", i)
+                } else {
+                    format!("a{}", i)
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(",");
+        let call = format!("f_{}({})", f.name, args);
+        let result = if *ret == Type::Bool {
+            format!("({} as u8)", call)
+        } else {
+            call
+        };
+        code.push_str(&format!(
+            "#[no_mangle] pub extern \"C\" fn rutter_{}({}) -> {} {{ {} }}\n",
+            f.name, params, ret_abi, result
+        ));
+        count += 1;
+    }
+    if count == 0 {
+        return Err(
+            "disari aktarilabilir Int, Float, Bool veya Unit imzali Function not found".into(),
+        );
+    }
+    Ok(())
+}
+
+fn fingerprint(data: &[u8]) -> u64 {
+    use std::hash::{Hash, Hasher};
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    data.hash(&mut hasher);
+    hasher.finish()
+}
+
+pub fn build(
+    program: &Program,
+    source: &str,
+    output: Option<&str>,
+    library: bool,
+    overwrite: bool,
+    opt_level: u8,
+) -> Result<PathBuf, String> {
+    let mut code = generate(program)?;
+    if library {
+        add_exports(program, &mut code)?;
+    }
+    let output = output.map(PathBuf::from).unwrap_or_else(|| {
+        if library {
+            let stem = Path::new(source)
+                .file_stem()
+                .unwrap_or_default()
+                .to_string_lossy();
+            return Path::new(source).with_file_name(format!(
+                "{}{}{}",
+                std::env::consts::DLL_PREFIX,
+                stem,
+                std::env::consts::DLL_SUFFIX
+            ));
+        }
+        let path = Path::new(source).with_extension(std::env::consts::EXE_EXTENSION);
+        if path == Path::new(source) {
+            path.with_extension("out")
+        } else {
+            path
+        }
+    });
+    if output.exists() && !overwrite {
+        return Err(format!("cikti zaten var: {}", output.display()));
+    }
+    // Project builds reuse the executable when generated code and toolchain match.
+    let cache = if overwrite && !library {
+        let version = Command::new("rustc")
+            .arg("-vV")
+            .output()
+            .map_err(|e| format!("Could not start rustc: {}", e))?;
+        if !version.status.success() {
+            return Err("Could not read rustc version".into());
+        }
+        let mut inputs = code.as_bytes().to_vec();
+        inputs.extend_from_slice(&version.stdout);
+        inputs.extend_from_slice(b"rutter-native-overflow-debug-v2");
+        inputs.push(opt_level);
+        let key = fingerprint(&inputs);
+        let stamp = output.with_extension("rutter-stamp");
+        if let (Ok(saved), Ok(binary)) = (fs::read_to_string(&stamp), fs::read(&output)) {
+            if saved == format!("{}:{}", key, fingerprint(&binary))
+                && (opt_level != 0 || output.with_extension("rutter.rs").is_file())
+            {
+                println!("Cached: {}", output.display());
+                return Ok(output);
+            }
+        }
+        Some((stamp, key))
+    } else {
+        None
+    };
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|e| e.to_string())?
+        .as_nanos();
+    let dir = std::env::temp_dir().join(format!("rutter-native-{}-{}", std::process::id(), stamp));
+    fs::create_dir(&dir).map_err(|e| e.to_string())?;
+    let temp = TempDir(dir);
+    let rs = if opt_level == 0 && overwrite {
+        output.with_extension("rutter.rs")
+    } else {
+        temp.0.join("program.rs")
+    };
+    fs::write(&rs, code).map_err(|e| e.to_string())?;
+    let mut command = Command::new("rustc");
+    if opt_level == 0 {
+        command.arg("-C").arg("debuginfo=2");
+    }
+    if library {
+        command.arg("--crate-type=cdylib");
+    }
+    let result = command
+        .arg("--edition=2021")
+        .arg("-C")
+        .arg(format!("opt-level={}", opt_level))
+        .arg("-C")
+        .arg("overflow-checks=yes")
+        .arg("--crate-name")
+        .arg("rutter_program")
+        .arg(&rs)
+        .arg("-o")
+        .arg(&output)
+        .output()
+        .map_err(|e| format!("Could not start rustc: {}", e))?;
+    if !result.status.success() {
+        return Err(String::from_utf8_lossy(&result.stderr).into_owned());
+    }
+    if let Some((stamp, key)) = cache {
+        let binary = fs::read(&output).map_err(|e| e.to_string())?;
+        fs::write(stamp, format!("{}:{}", key, fingerprint(&binary))).map_err(|e| e.to_string())?;
+    }
+    Ok(output)
+}

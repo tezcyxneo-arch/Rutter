@@ -1,0 +1,734 @@
+use std::collections::HashMap;
+
+use crate::ast::*;
+use crate::error::{Error, Pos};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Builtin {
+    Assert,
+    ReadText,
+    WriteText,
+    UnixMs,
+    JsonField,
+    HttpGet,
+    Print,
+    Len,
+    Push,
+    Pop,
+    Str,
+    ToInt,
+    ToFloat,
+    Abs,
+    Sqrt,
+    Panic,
+}
+
+#[derive(Debug, Clone)]
+pub enum Op {
+    ConstInt(i64),
+    ConstFloat(f64),
+    ConstBool(bool),
+    ConstStr(String),
+    Unit,
+    Load(usize),
+    Store(usize),
+    Pop,
+    Dup,
+    Add,
+    Sub,
+    Mul,
+    Div,
+    Mod,
+    Neg,
+    Not,
+    Eq,
+    NotEq,
+    Lt,
+    Le,
+    Gt,
+    Ge,
+    Jump(usize),
+    JumpIfFalse(usize),
+    JumpIfTrue(usize),
+    MakeList(usize),
+    Index,
+    SetIndex,
+    MakeStruct(String, Vec<String>),
+    GetField(String),
+    SetField(String),
+    MakeVariant(String, String, usize),
+    IsVariant(String, String),
+    VariantField(usize),
+    CallMethod(usize, Vec<(String, usize)>),
+    Call(usize, usize),
+    CallBuiltin(Builtin, usize),
+    Return,
+}
+
+pub struct Chunk {
+    pub name: String,
+    pub code: Vec<Op>,
+    pub nlocals: usize,
+    pub nparams: usize,
+    pub param_refs: Vec<bool>,
+}
+
+pub struct Compiled {
+    pub chunks: Vec<Chunk>,
+    pub main: usize,
+}
+
+pub fn compile(prog: &Program) -> Result<Compiled, Error> {
+    let mut fns: HashMap<String, usize> = HashMap::new();
+    for (i, f) in prog.fns.iter().enumerate() {
+        fns.insert(f.name.clone(), i);
+    }
+    let main = *fns
+        .get("main")
+        .ok_or_else(|| Error::global("Missing `main` function"))?;
+    let mut chunks = Vec::with_capacity(prog.fns.len());
+    let enums = prog.enums.iter().map(|e| e.name.clone()).collect();
+    let mut methods: HashMap<String, Vec<(String, usize)>> = HashMap::new();
+    for (i, f) in prog.fns.iter().enumerate() {
+        if let Some(p) = f.params.first().filter(|p| p.name == "self") {
+            if let Type::Named(name) = p.ty.deref() {
+                methods
+                    .entry(f.name.clone())
+                    .or_default()
+                    .push((name.clone(), i));
+            }
+        }
+    }
+    for f in &prog.fns {
+        chunks.push(compile_fn(f, &fns, &enums, &methods)?);
+    }
+    Ok(Compiled { chunks, main })
+}
+
+fn assign_binop(op: AssignOp) -> Op {
+    match op {
+        AssignOp::Add => Op::Add,
+        AssignOp::Sub => Op::Sub,
+        AssignOp::Mul => Op::Mul,
+        AssignOp::Div => Op::Div,
+        AssignOp::Set => unreachable!("No binary operation for Set"),
+    }
+}
+
+struct LoopCtx {
+    break_jumps: Vec<usize>,
+    continue_jumps: Vec<usize>,
+}
+
+struct FnCompiler<'a> {
+    fns: &'a HashMap<String, usize>,
+    enums: &'a std::collections::HashSet<String>,
+    methods: &'a HashMap<String, Vec<(String, usize)>>,
+    code: Vec<Op>,
+    scopes: Vec<HashMap<String, usize>>,
+    next_slot: usize,
+    max_slots: usize,
+    loops: Vec<LoopCtx>,
+}
+
+fn compile_fn(
+    f: &FnDecl,
+    fns: &HashMap<String, usize>,
+    enums: &std::collections::HashSet<String>,
+    methods: &HashMap<String, Vec<(String, usize)>>,
+) -> Result<Chunk, Error> {
+    let mut c = FnCompiler {
+        fns,
+        enums,
+        methods,
+        code: Vec::new(),
+        scopes: vec![HashMap::new()],
+        next_slot: 0,
+        max_slots: 0,
+        loops: Vec::new(),
+    };
+    for p in &f.params {
+        let slot = c.alloc_slot();
+        c.define(&p.name, slot);
+    }
+    c.compile_stmts(&f.body)?;
+    c.emit(Op::Unit);
+    c.emit(Op::Return);
+    Ok(Chunk {
+        name: f.name.clone(),
+        code: c.code,
+        nlocals: c.max_slots,
+        nparams: f.params.len(),
+        param_refs: f.params.iter().map(|p| p.ty.is_ref()).collect(),
+    })
+}
+
+impl<'a> FnCompiler<'a> {
+    fn alloc_slot(&mut self) -> usize {
+        let s = self.next_slot;
+        self.next_slot += 1;
+        if self.next_slot > self.max_slots {
+            self.max_slots = self.next_slot;
+        }
+        s
+    }
+
+    fn define(&mut self, name: &str, slot: usize) {
+        self.scopes
+            .last_mut()
+            .unwrap()
+            .insert(name.to_string(), slot);
+    }
+
+    fn push_scope(&mut self) {
+        self.scopes.push(HashMap::new());
+    }
+
+    fn pop_scope(&mut self) {
+        self.scopes.pop();
+    }
+
+    fn resolve(&self, name: &str) -> Option<usize> {
+        for s in self.scopes.iter().rev() {
+            if let Some(slot) = s.get(name) {
+                return Some(*slot);
+            }
+        }
+        None
+    }
+
+    fn require_slot(&self, name: &str, pos: Pos) -> Result<usize, Error> {
+        self.resolve(name).ok_or_else(|| {
+            Error::at(
+                format!("Internal compiler error: no slot for `{}`", name),
+                pos,
+            )
+        })
+    }
+
+    fn emit(&mut self, op: Op) -> usize {
+        let i = self.code.len();
+        self.code.push(op);
+        i
+    }
+
+    fn here(&self) -> usize {
+        self.code.len()
+    }
+
+    fn patch(&mut self, at: usize, target: usize) {
+        match &mut self.code[at] {
+            Op::Jump(t) | Op::JumpIfFalse(t) | Op::JumpIfTrue(t) => *t = target,
+            _ => unreachable!("patch is only called on jump instructions"),
+        }
+    }
+
+    fn compile_stmts(&mut self, stmts: &[Stmt]) -> Result<(), Error> {
+        for s in stmts {
+            self.compile_stmt(s)?;
+        }
+        Ok(())
+    }
+
+    fn compile_stmt(&mut self, stmt: &Stmt) -> Result<(), Error> {
+        match stmt {
+            Stmt::Let { name, init, .. } => {
+                self.compile_expr(init)?;
+                if name == "_" {
+                    self.emit(Op::Pop);
+                    return Ok(());
+                }
+                let slot = self.alloc_slot();
+                self.define(name, slot);
+                self.emit(Op::Store(slot));
+                Ok(())
+            }
+
+            Stmt::Assign {
+                target,
+                op,
+                value,
+                pos,
+            } => match target {
+                LValue::Var { name } => {
+                    let slot = self.require_slot(name, *pos)?;
+                    match op {
+                        AssignOp::Set => {
+                            self.compile_expr(value)?;
+                            self.emit(Op::Store(slot));
+                        }
+                        other => {
+                            self.emit(Op::Load(slot));
+                            self.compile_expr(value)?;
+                            self.emit(assign_binop(*other));
+                            self.emit(Op::Store(slot));
+                        }
+                    }
+                    Ok(())
+                }
+                LValue::Field { name, field } => {
+                    let slot = self.require_slot(name, *pos)?;
+                    self.emit(Op::Load(slot));
+                    if *op != AssignOp::Set {
+                        self.emit(Op::Dup);
+                        self.emit(Op::GetField(field.clone()));
+                    }
+                    self.compile_expr(value)?;
+                    if *op != AssignOp::Set {
+                        self.emit(assign_binop(*op));
+                    }
+                    self.emit(Op::SetField(field.clone()));
+                    Ok(())
+                }
+                LValue::Index { name, index } => {
+                    let slot = self.require_slot(name, *pos)?;
+                    match op {
+                        AssignOp::Set => {
+                            self.emit(Op::Load(slot));
+                            self.compile_expr(index)?;
+                            self.compile_expr(value)?;
+                            self.emit(Op::SetIndex);
+                        }
+                        other => {
+                            // xs[i] op= v  ==>  xs[i] = xs[i] op v
+                            let idx_slot = self.alloc_slot();
+                            let val_slot = self.alloc_slot();
+                            self.compile_expr(index)?;
+                            self.emit(Op::Store(idx_slot));
+                            self.compile_expr(value)?;
+                            self.emit(Op::Store(val_slot));
+                            // new value
+                            self.emit(Op::Load(slot));
+                            self.emit(Op::Load(idx_slot));
+                            self.emit(Op::Index);
+                            self.emit(Op::Load(val_slot));
+                            self.emit(assign_binop(*other));
+                            self.emit(Op::Store(val_slot));
+                            // write back
+                            self.emit(Op::Load(slot));
+                            self.emit(Op::Load(idx_slot));
+                            self.emit(Op::Load(val_slot));
+                            self.emit(Op::SetIndex);
+                        }
+                    }
+                    Ok(())
+                }
+            },
+
+            Stmt::Expr(e) => {
+                self.compile_expr(e)?;
+                self.emit(Op::Pop);
+                Ok(())
+            }
+
+            Stmt::If {
+                cond,
+                then_body,
+                elifs,
+                else_body,
+                ..
+            } => {
+                let mut end_jumps: Vec<usize> = Vec::new();
+                self.compile_expr(cond)?;
+                let mut jf = self.emit(Op::JumpIfFalse(0));
+                self.push_scope();
+                self.compile_stmts(then_body)?;
+                self.pop_scope();
+                end_jumps.push(self.emit(Op::Jump(0)));
+                self.patch(jf, self.here());
+                for (c, b) in elifs {
+                    self.compile_expr(c)?;
+                    jf = self.emit(Op::JumpIfFalse(0));
+                    self.push_scope();
+                    self.compile_stmts(b)?;
+                    self.pop_scope();
+                    end_jumps.push(self.emit(Op::Jump(0)));
+                    self.patch(jf, self.here());
+                }
+                if let Some(eb) = else_body {
+                    self.push_scope();
+                    self.compile_stmts(eb)?;
+                    self.pop_scope();
+                }
+                let end = self.here();
+                for j in end_jumps {
+                    self.patch(j, end);
+                }
+                Ok(())
+            }
+
+            Stmt::While { cond, body, .. } => {
+                let start = self.here();
+                self.compile_expr(cond)?;
+                let jf = self.emit(Op::JumpIfFalse(0));
+                self.loops.push(LoopCtx {
+                    break_jumps: Vec::new(),
+                    continue_jumps: Vec::new(),
+                });
+                self.push_scope();
+                self.compile_stmts(body)?;
+                self.pop_scope();
+                self.emit(Op::Jump(start));
+                let end = self.here();
+                self.patch(jf, end);
+                let ctx = self.loops.pop().unwrap();
+                for j in ctx.break_jumps {
+                    self.patch(j, end);
+                }
+                for j in ctx.continue_jumps {
+                    self.patch(j, start);
+                }
+                Ok(())
+            }
+
+            Stmt::For {
+                var,
+                start,
+                end,
+                body,
+                ..
+            } => {
+                self.push_scope();
+                let var_slot = self.alloc_slot();
+                let end_slot = self.alloc_slot();
+
+                self.compile_expr(start)?;
+                self.emit(Op::Store(var_slot));
+                self.compile_expr(end)?;
+                self.emit(Op::Store(end_slot));
+                self.define(var, var_slot);
+
+                let cond_ip = self.here();
+                self.emit(Op::Load(var_slot));
+                self.emit(Op::Load(end_slot));
+                self.emit(Op::Lt);
+                let jf = self.emit(Op::JumpIfFalse(0));
+
+                self.loops.push(LoopCtx {
+                    break_jumps: Vec::new(),
+                    continue_jumps: Vec::new(),
+                });
+                self.compile_stmts(body)?;
+
+                // continue jumps here: i = i + 1
+                let inc_ip = self.here();
+                self.emit(Op::Load(var_slot));
+                self.emit(Op::ConstInt(1));
+                self.emit(Op::Add);
+                self.emit(Op::Store(var_slot));
+                self.emit(Op::Jump(cond_ip));
+
+                let after = self.here();
+                self.patch(jf, after);
+                let ctx = self.loops.pop().unwrap();
+                for j in ctx.break_jumps {
+                    self.patch(j, after);
+                }
+                for j in ctx.continue_jumps {
+                    self.patch(j, inc_ip);
+                }
+                self.pop_scope();
+                Ok(())
+            }
+
+            Stmt::ForIn {
+                var, iter, body, ..
+            } => {
+                self.push_scope();
+                let list = self.alloc_slot();
+                let idx = self.alloc_slot();
+                let item = self.alloc_slot();
+                self.compile_expr(iter)?;
+                self.emit(Op::Store(list));
+                self.emit(Op::ConstInt(0));
+                self.emit(Op::Store(idx));
+                self.define(var, item);
+                let start = self.here();
+                self.emit(Op::Load(idx));
+                self.emit(Op::Load(list));
+                self.emit(Op::CallBuiltin(Builtin::Len, 1));
+                self.emit(Op::Lt);
+                let exit = self.emit(Op::JumpIfFalse(0));
+                self.emit(Op::Load(list));
+                self.emit(Op::Load(idx));
+                self.emit(Op::Index);
+                self.emit(Op::Store(item));
+                self.loops.push(LoopCtx {
+                    break_jumps: vec![],
+                    continue_jumps: vec![],
+                });
+                self.push_scope();
+                self.compile_stmts(body)?;
+                self.pop_scope();
+                let inc = self.here();
+                self.emit(Op::Load(idx));
+                self.emit(Op::ConstInt(1));
+                self.emit(Op::Add);
+                self.emit(Op::Store(idx));
+                self.emit(Op::Jump(start));
+                let end = self.here();
+                self.patch(exit, end);
+                let ctx = self.loops.pop().unwrap();
+                for j in ctx.break_jumps {
+                    self.patch(j, end);
+                }
+                for j in ctx.continue_jumps {
+                    self.patch(j, inc);
+                }
+                self.pop_scope();
+                Ok(())
+            }
+            Stmt::Match {
+                scrutinee, arms, ..
+            } => {
+                let slot = self.alloc_slot();
+                self.compile_expr(scrutinee)?;
+                self.emit(Op::Store(slot));
+                let mut ends = Vec::new();
+                for arm in arms {
+                    self.push_scope();
+                    let skip = match &arm.pattern {
+                        Pattern::Wildcard { .. } => None,
+                        Pattern::Variant {
+                            enum_name,
+                            variant,
+                            bindings,
+                            ..
+                        } => {
+                            self.emit(Op::Load(slot));
+                            self.emit(Op::IsVariant(enum_name.clone(), variant.clone()));
+                            let skip = self.emit(Op::JumpIfFalse(0));
+                            for (i, name) in bindings.iter().enumerate() {
+                                let local = self.alloc_slot();
+                                self.emit(Op::Load(slot));
+                                self.emit(Op::VariantField(i));
+                                self.emit(Op::Store(local));
+                                if name != "_" {
+                                    self.define(name, local);
+                                }
+                            }
+                            Some(skip)
+                        }
+                    };
+                    self.compile_stmts(&arm.body)?;
+                    ends.push(self.emit(Op::Jump(0)));
+                    if let Some(j) = skip {
+                        self.patch(j, self.here());
+                    }
+                    self.pop_scope();
+                }
+                let end = self.here();
+                for j in ends {
+                    self.patch(j, end);
+                }
+                Ok(())
+            }
+            Stmt::Return { value, .. } => {
+                match value {
+                    Some(e) => self.compile_expr(e)?,
+                    None => {
+                        self.emit(Op::Unit);
+                    }
+                }
+                self.emit(Op::Return);
+                Ok(())
+            }
+
+            Stmt::Break { pos } => {
+                let j = self.emit(Op::Jump(0));
+                match self.loops.last_mut() {
+                    Some(ctx) => {
+                        ctx.break_jumps.push(j);
+                        Ok(())
+                    }
+                    None => Err(Error::at("`break` outside a loop", *pos)),
+                }
+            }
+
+            Stmt::Continue { pos } => {
+                let j = self.emit(Op::Jump(0));
+                match self.loops.last_mut() {
+                    Some(ctx) => {
+                        ctx.continue_jumps.push(j);
+                        Ok(())
+                    }
+                    None => Err(Error::at("`continue` outside a loop", *pos)),
+                }
+            }
+
+            Stmt::Pass { .. } => Ok(()),
+        }
+    }
+
+    /// Pushes call arguments onto the stack. For `&x` / `&mut x`, loads
+    /// the variable itself (the Rc handle) instead of the referenced value.
+    fn compile_arg(&mut self, arg: &Expr) -> Result<(), Error> {
+        match arg {
+            Expr::Ref { target, .. } => self.compile_expr(target),
+            other => self.compile_expr(other),
+        }
+    }
+
+    fn compile_expr(&mut self, expr: &Expr) -> Result<(), Error> {
+        match expr {
+            Expr::Int(v, _) => {
+                self.emit(Op::ConstInt(*v));
+            }
+            Expr::Float(v, _) => {
+                self.emit(Op::ConstFloat(*v));
+            }
+            Expr::Bool(v, _) => {
+                self.emit(Op::ConstBool(*v));
+            }
+            Expr::Str(s, _) => {
+                self.emit(Op::ConstStr(s.clone()));
+            }
+            Expr::Var(name, pos) => {
+                let slot = self.require_slot(name, *pos)?;
+                self.emit(Op::Load(slot));
+            }
+            Expr::Ref { target, .. } => {
+                self.compile_expr(target)?;
+            }
+            Expr::List(items, _) => {
+                for it in items {
+                    self.compile_expr(it)?;
+                }
+                self.emit(Op::MakeList(items.len()));
+            }
+            Expr::Unary {
+                op, expr: inner, ..
+            } => {
+                self.compile_expr(inner)?;
+                match op {
+                    UnOp::Neg => {
+                        self.emit(Op::Neg);
+                    }
+                    UnOp::Not => {
+                        self.emit(Op::Not);
+                    }
+                }
+            }
+            Expr::Binary {
+                op, left, right, ..
+            } => match op {
+                BinOp::And => {
+                    self.compile_expr(left)?;
+                    self.emit(Op::Dup);
+                    let jf = self.emit(Op::JumpIfFalse(0));
+                    self.emit(Op::Pop);
+                    self.compile_expr(right)?;
+                    self.patch(jf, self.here());
+                }
+                BinOp::Or => {
+                    self.compile_expr(left)?;
+                    self.emit(Op::Dup);
+                    let jt = self.emit(Op::JumpIfTrue(0));
+                    self.emit(Op::Pop);
+                    self.compile_expr(right)?;
+                    self.patch(jt, self.here());
+                }
+                other => {
+                    self.compile_expr(left)?;
+                    self.compile_expr(right)?;
+                    let op_code = match other {
+                        BinOp::Add => Op::Add,
+                        BinOp::Sub => Op::Sub,
+                        BinOp::Mul => Op::Mul,
+                        BinOp::Div => Op::Div,
+                        BinOp::Mod => Op::Mod,
+                        BinOp::Eq => Op::Eq,
+                        BinOp::NotEq => Op::NotEq,
+                        BinOp::Lt => Op::Lt,
+                        BinOp::Le => Op::Le,
+                        BinOp::Gt => Op::Gt,
+                        BinOp::Ge => Op::Ge,
+                        BinOp::And | BinOp::Or => unreachable!(),
+                    };
+                    self.emit(op_code);
+                }
+            },
+            Expr::Call { name, args, pos } => {
+                for a in args {
+                    self.compile_arg(a)?;
+                }
+                let builtin = match name.as_str() {
+                    "assert" => Some(Builtin::Assert),
+                    "read_text" => Some(Builtin::ReadText),
+                    "write_text" => Some(Builtin::WriteText),
+                    "unix_ms" => Some(Builtin::UnixMs),
+                    "json_field" => Some(Builtin::JsonField),
+                    "http_get" => Some(Builtin::HttpGet),
+                    "print" => Some(Builtin::Print),
+                    "len" => Some(Builtin::Len),
+                    "push" => Some(Builtin::Push),
+                    "pop" => Some(Builtin::Pop),
+                    "str" => Some(Builtin::Str),
+                    "to_int" => Some(Builtin::ToInt),
+                    "to_float" => Some(Builtin::ToFloat),
+                    "abs" => Some(Builtin::Abs),
+                    "sqrt" => Some(Builtin::Sqrt),
+                    "panic" => Some(Builtin::Panic),
+                    _ => None,
+                };
+                if let Some(b) = builtin {
+                    self.emit(Op::CallBuiltin(b, args.len()));
+                } else {
+                    let Some(idx) = self.fns.get(name) else {
+                        return Err(Error::at(
+                            format!("Internal compiler error: function `{}` not found", name),
+                            *pos,
+                        ));
+                    };
+                    self.emit(Op::Call(*idx, args.len()));
+                }
+            }
+            Expr::StructLit { name, fields, .. } => {
+                for (_, value, _) in fields {
+                    self.compile_expr(value)?;
+                }
+                self.emit(Op::MakeStruct(
+                    name.clone(),
+                    fields.iter().map(|(n, _, _)| n.clone()).collect(),
+                ));
+            }
+            Expr::Dot {
+                target,
+                name,
+                args,
+                pos,
+            } => {
+                if let Expr::Var(ename, _) = &**target {
+                    if self.resolve(ename).is_none() && self.enums.contains(ename) {
+                        let values = args.as_deref().unwrap_or(&[]);
+                        for a in values {
+                            self.compile_expr(a)?;
+                        }
+                        self.emit(Op::MakeVariant(ename.clone(), name.clone(), values.len()));
+                        return Ok(());
+                    }
+                }
+                self.compile_expr(target)?;
+                if let Some(args) = args {
+                    for a in args {
+                        self.compile_arg(a)?;
+                    }
+                    let candidates = self
+                        .methods
+                        .get(name)
+                        .cloned()
+                        .ok_or_else(|| Error::at("Method not found", *pos))?;
+                    self.emit(Op::CallMethod(args.len(), candidates));
+                } else {
+                    self.emit(Op::GetField(name.clone()));
+                }
+            }
+            Expr::Index { target, index, .. } => {
+                self.compile_expr(target)?;
+                self.compile_expr(index)?;
+                self.emit(Op::Index);
+            }
+        }
+        Ok(())
+    }
+}
