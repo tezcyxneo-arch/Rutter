@@ -1,0 +1,61 @@
+# Snake cells are stored from tail to head.
+# Directions are 0 up, 1 right, 2 down, 3 left.
+fn can_turn(current: Int, proposed: Int) -> Bool:
+    if proposed < 0 or proposed > 3 or current < 0 or current > 3:
+        return false
+    return proposed != current and (current + 2) % 4 != proposed
+
+fn snake_step(snake: &mut List[Int], direction: Int, food: Int, width: Int, height: Int) -> Int:
+    if len(snake) == 0 or width <= 0 or height <= 0:
+        return -1
+    let head = snake[len(snake) - 1]
+    let mut x = head % width
+    let mut y = head / width
+    if direction == 0:
+        y -= 1
+    elif direction == 1:
+        x += 1
+    elif direction == 2:
+        y += 1
+    elif direction == 3:
+        x -= 1
+    else:
+        return -1
+    if x < 0 or y < 0 or x >= width or y >= height:
+        return -1
+    let next = y * width + x
+    let eating = next == food
+    let mut i = 0
+    if not eating:
+        i = 1
+    while i < len(snake):
+        if snake[i] == next:
+            return -1
+        i += 1
+    if eating:
+        push(snake, next)
+        return 1
+    i = 0
+    while i + 1 < len(snake):
+        snake[i] = snake[i + 1]
+        i += 1
+    snake[len(snake) - 1] = next
+    return 0
+
+fn main():
+    pass
+
+test "movement and growth":
+    let mut snake = [18, 19, 20]
+    assert(snake_step(&mut snake, 1, 21, 17, 15) == 1)
+    assert(len(snake) == 4)
+    assert(snake[3] == 21)
+    assert(snake_step(&mut snake, 1, -1, 17, 15) == 0)
+    assert(snake[0] == 19)
+    assert(snake[3] == 22)
+
+test "wall and turns":
+    let mut snake = [0, 1, 2]
+    assert(snake_step(&mut snake, 0, -1, 17, 15) == -1)
+    assert(can_turn(0, 1))
+    assert(not can_turn(0, 2))
