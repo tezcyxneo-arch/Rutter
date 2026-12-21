@@ -1,0 +1,28 @@
+# Lists, shared borrows (&), and mutable borrows (&mut)
+
+fn sum(xs: &List[Int]) -> Int:
+    let mut t = 0
+    for i in 0..len(xs):
+        t += xs[i]
+    return t
+
+fn fill(xs: &mut List[Int], n: Int):
+    for i in 0..n:
+        push(xs, i * i)
+
+fn main():
+    let mut xs: List[Int] = []
+    fill(&mut xs, 6)
+    print("list:", xs)
+    print("length:", len(xs))
+    print("sum:", sum(&xs))
+
+    xs[0] = 100
+    xs[1] += 5
+    print("updated:", xs)
+
+    let last = pop(xs)
+    print("last element:", last, "| now:", xs)
+
+    if xs == [100, 6, 4, 9, 16]:
+        print("equality works")

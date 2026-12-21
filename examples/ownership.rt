@@ -1,0 +1,15 @@
+# Ownership: lists are moved, never copied.
+
+fn main():
+    let mut xs = [1, 2, 3]
+    let ys = xs        # ownership of xs moves to ys here
+    print("ys:", ys)
+    # print(xs)        # ERROR: xs was moved and cannot be used here
+
+    xs = [4, 5]        # can be reassigned because it is mutable
+    print("xs:", xs, "| ys:", ys)
+
+    # Strings are copyable immutable values
+    let a = "hel" + "lo"
+    print(a, len(a))
+    print(str(42), str(true), str(3.5))

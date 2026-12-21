@@ -1,0 +1,14 @@
+fn divide(a: Int, b: Int) -> Int:
+    requires(a >= 0 and b > 0)
+    ensures(result >= 0)
+    return a / b
+
+fn square(n: Int) -> Int:
+    requires(n >= 0 and n <= 1000)
+    ensures(result >= 0)
+    if n == 0:
+        return 0
+    return n * n
+
+fn main():
+    print(square(12), divide(20, 4))

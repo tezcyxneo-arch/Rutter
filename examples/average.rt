@@ -1,0 +1,9 @@
+fn average(xs: &List[Float]) -> Float:
+    let mut t = 0.0
+    for i in 0..len(xs):
+        t += xs[i]
+    return t / 3.0
+
+fn main():
+    let xs: List[Float] = [1.5, 2.5, 3.0]
+    print("average:", average(&xs))
