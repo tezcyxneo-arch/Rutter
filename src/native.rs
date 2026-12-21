@@ -817,7 +817,7 @@ pub fn build(
         }
     });
     if output.exists() && !overwrite {
-        return Err(format!("cikti zaten var: {}", output.display()));
+        return Err(format!("Output already exists: {}", output.display()));
     }
     // Project builds reuse the executable when generated code and toolchain match.
     let cache = if overwrite && !library {
