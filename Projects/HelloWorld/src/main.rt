@@ -1,0 +1,5 @@
+fn greeting() -> Str:
+    return "Hello World!"
+
+fn main():
+    pass
