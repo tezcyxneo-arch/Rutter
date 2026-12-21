@@ -1,10 +1,22 @@
 # Rutter
 
-Rutter is a general-purpose, statically typed programming language with indentation-based syntax, ownership and borrowing checks, a bytecode VM, and native builds through generated Rust.
+<p align="center">
+  <strong>A statically typed language with ownership checks, a bytecode VM, and native compilation.</strong>
+</p>
+
+<p align="center">
+  <a href="#quick-start">Quick start</a> ·
+  <a href="#language-tour">Language tour</a> ·
+  <a href="#compilation">Compilation</a> ·
+  <a href="#package-management">Packages</a> ·
+  <a href="#development">Development</a>
+</p>
+
+Rutter is a programming language with indentation-based syntax, explicit types, ownership and borrowing checks, and executable contracts. The compiler supports a bytecode VM, a Rust-based native build path, and a C11 backend for a scalar subset of the language.
 
 ## Quick start
 
-Install Rust and Cargo, then build the compiler from this repository.
+Install Rust and Cargo to build the compiler from source.
 
 ```powershell
 cargo build --release --locked
@@ -12,15 +24,9 @@ cargo build --release --locked
 .\target\release\rutter.exe check examples/ownership.rt
 ```
 
-On Unix, use `./target/release/rutter`. Native builds currently require `rustc` on PATH.
+On Linux and macOS, use `./target/release/rutter` in place of the Windows executable.
 
-```powershell
-.\target\release\rutter.exe build examples/hello.rt
-.\target\release\rutter.exe test examples/generics.rt
-.\target\release\rutter.exe verify examples/contracts.rt square -2 20
-```
-
-## Language example
+## Language tour
 
 ```rutter
 fn square(n: Int) -> Int:
@@ -32,30 +38,67 @@ fn main():
     print(square(12))
 ```
 
-Examples cover lists, ownership, structs, enums, generics, contracts and external functions. See [examples](examples/) and [Projects](Projects/).
-
-## Package manager
-
-`rut` is maintained as a separate Rust project. Build it from its own repository or from the `rut/` directory in the development workspace.
+The compiler checks types and ownership before execution. Contracts can be checked at runtime and explored over a bounded integer range with `verify`.
 
 ```powershell
-cargo build --manifest-path rut/Cargo.toml --release --locked
-$env:RUTTER_COMPILER = (Resolve-Path .\target\release\rutter.exe).Path
-.\rut\target\release\rut.exe init my-app
-.\rut\target\release\rut.exe run my-app
+.\target\release\rutter.exe test examples/generics.rt
+.\target\release\rutter.exe verify examples/contracts.rt square -2 20
 ```
 
-With both executables on PATH, use `rut run`, `rut install <name>`, or `rut build --release` in a project directory. The current registry is local, under `.rutter/registry` in the user's home directory. Set `RUTTER_HOME` to change its location. See [repository separation](docs/REPO_SEPARATION.md).
+Browse [language examples](examples/) for functions, collections, ownership, structs, enums, generics, modules and foreign calls.
+
+## Compilation
+
+| Command | Output | Requirements |
+| --- | --- | --- |
+| `rutter run file.rt` | Runs bytecode in the VM | Compiler executable |
+| `rutter build file.rt` | Native executable through generated Rust | `rustc` |
+| `rutter emit-c file.rt output.c` | Standalone C11 source | Compiler executable |
+| `rutter build-c file.rt output.exe` | Native executable through C11 | C compiler and linker |
+
+For example, from a Windows Developer Command Prompt with MSVC available:
+
+```powershell
+.\target\release\rutter.exe emit-c examples/hello.rt target/hello.c
+.\target\release\rutter.exe build-c examples/hello.rt target/hello-c.exe
+.\target\hello-c.exe
+```
+
+The C backend supports integer, Boolean and string values, functions, conditionals, loops, assertions and contracts within its supported subset. Unsupported constructs produce a compilation error. Set `CC` to select a C compiler such as `clang`, `gcc` or `cl`. See [C backend](docs/C_BACKEND.md) for details.
+
+## Package management
+
+[`rut`](https://github.com/tezcyxneo-arch/rut) is the separately maintained Rutter package manager. It provides project creation, dependency installation, locking and compiler commands.
+
+After installing `rut` and `rutter` on your PATH:
+
+```powershell
+rut init my-app
+Set-Location my-app
+rut run
+rut install package-name
+```
+
+The current registry is local, under `.rutter/registry` in the user's home directory. Use `RUTTER_HOME` to select another location. A public registry and automatic conversion of arbitrary Python or Rust packages are not available yet. See [repository separation](docs/REPO_SEPARATION.md).
 
 ## Desktop projects
 
-On Windows, install the WebView2 Runtime and build the desktop host with `cargo build --manifest-path desktop-host/Cargo.toml --release --locked`. The Snake and HelloWorld projects compile their Rutter rules to JavaScript for display in the host. See [Projects](Projects/README.md) for usage.
+The Windows desktop host displays Rutter projects using WebView2. Build the host with:
 
-## Current limits
+```powershell
+cargo build --manifest-path desktop-host/Cargo.toml --release --locked
+```
 
-Native compilation uses Rust source generation and `rustc`. The Python bridge requires Python and starts a process per call. C ABI support covers selected scalar and string types. Rust libraries need C-compatible exports. The HTTP runtime currently supports plain HTTP text responses. A shared online package registry and automatic conversion of arbitrary Python or Rust packages are not implemented.
+See [Projects](Projects/README.md) for the Snake and HelloWorld applications and their launch instructions.
 
-Contract verification exhaustively checks a bounded integer range in the VM. It does not establish a mathematical proof of the compiler. See [verification](docs/VERIFICATION.md) and [production goals](docs/PRODUCTION_GOALS.md).
+## Current capabilities and limits
+
+- The Rust native backend requires `rustc`. The C backend covers a smaller scalar subset.
+- C ABI calls support selected types. Rust libraries need compatible C exports. The Python bridge requires Python and launches a process per call.
+- HTTP support currently covers plain HTTP text responses. HTTPS and a hosted package registry remain future work.
+- Verification checks a bounded range in the VM. It does not prove compiler correctness.
+
+Read [verification](docs/VERIFICATION.md) and [production goals](docs/PRODUCTION_GOALS.md) for the current scope.
 
 ## Development
 
@@ -65,8 +108,8 @@ cargo test --locked
 cargo test --manifest-path rut/Cargo.toml --locked
 ```
 
-The compiler and `rut` each have their own Cargo manifest. Keep the compiler's API snapshot synchronized when changing `rut/src/lib.rs`. See [AGENTS.md](AGENTS.md) and [CONTRIBUTORS.md](CONTRIBUTORS.md).
+The compiler and `rut` have separate Cargo manifests. When changing the shared package API, keep the compiler snapshot synchronized with `rut/src/lib.rs`. See [contributors](CONTRIBUTORS.md).
 
 ## License
 
-MIT. See [LICENSE](LICENSE).
+[MIT](LICENSE)
