@@ -11,8 +11,12 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
+      - uses: ilammy/msvc-dev-cmd@v1
+        if: runner.os == 'Windows'
       - run: cargo fmt --check
       - run: cargo test --locked
+        env:
+          RUTTER_TEST_C_COMPILER: ${{ runner.os == 'Windows' && 'cl' || 'cc' }}
       - run: cargo build --release --locked
       - run: cargo build --manifest-path desktop-host/Cargo.toml --release --locked
         if: runner.os == 'Windows'
