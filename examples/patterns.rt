@@ -1,0 +1,27 @@
+fn classify(n: Int) -> Str:
+    match n:
+        0:
+            return "zero"
+        1:
+            return "one"
+        other:
+            return str(other)
+
+fn greet(name: Str) -> Str:
+    match name:
+        "Ada":
+            return "Hello, Ada"
+        other:
+            return "Hello, " + other
+
+fn toggle(flag: Bool) -> Bool:
+    match flag:
+        true:
+            return false
+        false:
+            return true
+
+fn main():
+    print(classify(0), classify(1), classify(9))
+    print(greet("Ada"), greet("Rust"))
+    print(toggle(true), toggle(false))

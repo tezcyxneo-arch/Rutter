@@ -39,15 +39,30 @@ fn load_builtin(name: &str, source: &str, seen: &mut HashSet<PathBuf>, result: &
     }
 }
 
+/// Canonicalize for module identity while keeping paths readable in diagnostics.
+fn normalize(path: &Path) -> Result<PathBuf, std::io::Error> {
+    let canonical = path.canonicalize()?;
+    #[cfg(windows)]
+    {
+        if let Some(s) = canonical.to_str() {
+            if let Some(rest) = s.strip_prefix(r"\\?\UNC\") {
+                return Ok(PathBuf::from(format!(r"\\{}", rest)));
+            }
+            if let Some(rest) = s.strip_prefix(r"\\?\") {
+                return Ok(PathBuf::from(rest));
+            }
+        }
+    }
+    Ok(canonical)
+}
+
 fn load_file(
     path: &Path,
     active: &mut HashSet<PathBuf>,
     seen: &mut HashSet<PathBuf>,
     result: &mut Source,
 ) -> Result<(), String> {
-    let path = path
-        .canonicalize()
-        .map_err(|e| format!("{}: {}", path.display(), e))?;
+    let path = normalize(path).map_err(|e| format!("{}: {}", path.display(), e))?;
     if active.contains(&path) {
         return Err(format!("Module cycle: {}", path.display()));
     }

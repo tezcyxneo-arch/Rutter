@@ -23,6 +23,34 @@ pub enum Builtin {
     Panic,
 }
 
+/// A numeric constant embedded in an optimized superinstruction.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Const {
+    Int(i64),
+    Float(f64),
+}
+
+/// One step of a fused straight-line local update chain.
+#[derive(Debug, Clone, PartialEq)]
+pub enum ChainStep {
+    Const(BinOp, Const),
+    Local(BinOp, usize),
+}
+
+/// A straight-line operation inside a fused counted loop.
+#[derive(Debug, Clone, PartialEq)]
+pub enum LoopBodyOp {
+    Chain(usize, Vec<ChainStep>),
+    /// Applies a chain starting from `base` and stores into `dst`.
+    SetChain(usize, usize, Vec<ChainStep>),
+    /// `locals[dst] = locals[src]`.
+    Copy(usize, usize),
+    /// `locals[dst] = locals[src] <op> k`.
+    SetConst(usize, usize, BinOp, Const),
+    /// `locals[dst] = locals[a] <op> locals[b]`.
+    SetLocal(usize, BinOp, usize, usize),
+}
+
 #[derive(Debug, Clone)]
 pub enum Op {
     ConstInt(i64),
@@ -32,6 +60,26 @@ pub enum Op {
     Unit,
     Load(usize),
     Store(usize),
+    /// `locals[slot] = locals[slot] <op> k` (fused load/const/op/store).
+    LocalAssignConst(usize, BinOp, Const),
+    /// `locals[slot] = locals[slot] <op> locals[src]`.
+    LocalAssignLocal(usize, BinOp, usize),
+    /// `locals[dst] = locals[src] <op> k`.
+    LocalSetConst(usize, usize, BinOp, Const),
+    /// `locals[dst] = locals[a] <op> locals[b]`.
+    LocalSetLocal(usize, BinOp, usize, usize),
+    /// `locals[dst] = locals[src]`.
+    LocalCopy(usize, usize),
+    /// Applies a straight-line chain of operations to a local and stores it.
+    LocalChain(usize, Vec<ChainStep>),
+    /// Applies a chain starting from a different local and stores the result.
+    LocalSetChain(usize, usize, Vec<ChainStep>),
+    /// Pushes `locals[slot] <op> k`.
+    LocalConstOp(usize, BinOp, Const),
+    /// Pushes `top <op> k`.
+    ConstOp(BinOp, Const),
+    /// Pushes `locals[a] <op> locals[b]`.
+    LocalLocalOp(usize, BinOp, usize),
     Pop,
     Dup,
     Add,
@@ -50,6 +98,12 @@ pub enum Op {
     Jump(usize),
     JumpIfFalse(usize),
     JumpIfTrue(usize),
+    /// Fused comparison and branch: jump when `locals[a] <op> locals[b]` is false.
+    JumpIfCmpFalseLocal(usize, BinOp, usize, usize),
+    /// Fused comparison and branch: jump when `locals[a] <op> k` is false.
+    JumpIfCmpFalseConst(usize, BinOp, Const, usize),
+    /// A canonical counted `for` loop: `while iv < end { body; iv += 1 }`.
+    LocalCountedLoop(usize, usize, Vec<LoopBodyOp>),
     MakeList(usize),
     Index,
     SetIndex,
@@ -154,9 +208,11 @@ fn compile_fn(
     c.compile_stmts(&f.body)?;
     c.emit(Op::Unit);
     c.emit(Op::Return);
+    let mut code = c.code;
+    crate::optimize::optimize(&mut code);
     Ok(Chunk {
         name: f.name.clone(),
-        code: c.code,
+        code,
         nlocals: c.max_slots,
         nparams: f.params.len(),
         param_refs: f.params.iter().map(|p| p.ty.is_ref()).collect(),
@@ -488,7 +544,27 @@ impl<'a> FnCompiler<'a> {
                 for arm in arms {
                     self.push_scope();
                     let skip = match &arm.pattern {
-                        Pattern::Wildcard { .. } => None,
+                        Pattern::Wildcard => None,
+                        Pattern::Binding(name, _) => {
+                            if name != "_" {
+                                let local = self.alloc_slot();
+                                self.emit(Op::Load(slot));
+                                self.emit(Op::Store(local));
+                                self.define(name, local);
+                            }
+                            None
+                        }
+                        Pattern::Literal(lit, _) => {
+                            self.emit(Op::Load(slot));
+                            match lit {
+                                PatternLit::Int(v) => self.emit(Op::ConstInt(*v)),
+                                PatternLit::Float(v) => self.emit(Op::ConstFloat(*v)),
+                                PatternLit::Bool(v) => self.emit(Op::ConstBool(*v)),
+                                PatternLit::Str(v) => self.emit(Op::ConstStr(v.clone())),
+                            };
+                            self.emit(Op::Eq);
+                            Some(self.emit(Op::JumpIfFalse(0)))
+                        }
                         Pattern::Variant {
                             enum_name,
                             variant,

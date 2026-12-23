@@ -1,0 +1,35 @@
+# Loop fusion examples: counted loops whose bodies read the counter,
+# update several locals, create locals, and copy locals.
+
+fn chain_from_counter(n: Int) -> Int:
+    let mut total = 0
+    for i in 0..n:
+        total = total + i
+    return total
+
+fn multi_local(n: Int) -> Int:
+    let mut x = 1
+    let mut y = 5
+    for i in 0..n:
+        x = x * 2 + x
+        y = (y * 3 + i) % 1000000007
+    return x + y
+
+fn local_then_sum(n: Int) -> Int:
+    let mut out = 0
+    for i in 0..n:
+        let t = i * 3 + 1
+        out = out + t
+    return out
+
+fn copy_loop(n: Int) -> Int:
+    let mut a = 1
+    let mut b = 2
+    for i in 0..n:
+        let t = a + b
+        b = a
+        a = t
+    return a
+
+fn main():
+    print(chain_from_counter(10), multi_local(10), local_then_sum(10), copy_loop(10))

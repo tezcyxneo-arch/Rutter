@@ -421,41 +421,116 @@ fn stmts(ctx: &Context, body: &[Stmt], out: &mut String) -> Result<(), String> {
             Stmt::Match {
                 scrutinee, arms, ..
             } => {
-                out.push_str(&format!("match {} {{\n", expr(ctx, scrutinee)?));
-                for arm in arms {
-                    let pattern = match &arm.pattern {
-                        Pattern::Wildcard { .. } => "_".to_string(),
-                        Pattern::Variant {
-                            enum_name,
-                            variant,
-                            bindings,
-                            ..
-                        } => {
-                            let base = format!("t_{}::v_{}", enum_name, variant);
-                            if bindings.is_empty() {
-                                base
-                            } else {
-                                format!(
-                                    "{}({})",
-                                    base,
-                                    bindings
-                                        .iter()
-                                        .map(|n| if n == "_" {
-                                            "_".into()
-                                        } else {
-                                            format!("v_{}", n)
-                                        })
-                                        .collect::<Vec<_>>()
-                                        .join(",")
-                                )
+                let has_literal = arms
+                    .iter()
+                    .any(|a| matches!(a.pattern, Pattern::Literal(..)));
+                if has_literal {
+                    // Scalar match: emit an if/else chain so string scrutinees can be
+                    // compared without needing type information in the Rust backend.
+                    let tmp = format!(
+                        "__rutter_match_{}_{}",
+                        scrutinee.pos().line,
+                        scrutinee.pos().col
+                    );
+                    out.push_str(&format!("{{ let {tmp} = {};\n", expr(ctx, scrutinee)?));
+                    let mut first = true;
+                    let mut closed = false;
+                    for arm in arms {
+                        if closed {
+                            break;
+                        }
+                        match &arm.pattern {
+                            Pattern::Literal(lit, _) => {
+                                let lit = match lit {
+                                    PatternLit::Int(v) => format!("{}i64", v),
+                                    PatternLit::Float(v) => format!("{:?}f64", v),
+                                    PatternLit::Bool(v) => v.to_string(),
+                                    PatternLit::Str(v) => {
+                                        format!("{:?}", v)
+                                    }
+                                };
+                                if first {
+                                    out.push_str(&format!("if {tmp} == {lit} {{\n"));
+                                    first = false;
+                                } else {
+                                    out.push_str(&format!("else if {tmp} == {lit} {{\n"));
+                                }
+                                stmts(ctx, &arm.body, out)?;
+                                out.push_str("}\n");
+                            }
+                            Pattern::Binding(name, _) => {
+                                if first {
+                                    out.push_str("if true {\n");
+                                    first = false;
+                                } else {
+                                    out.push_str("else {\n");
+                                }
+                                out.push_str(&format!("let v_{name} = {tmp}.clone();\n"));
+                                stmts(ctx, &arm.body, out)?;
+                                out.push_str("}\n");
+                                closed = true;
+                            }
+                            Pattern::Wildcard => {
+                                if first {
+                                    out.push_str("if true {\n");
+                                    first = false;
+                                } else {
+                                    out.push_str("else {\n");
+                                }
+                                stmts(ctx, &arm.body, out)?;
+                                out.push_str("}\n");
+                                closed = true;
+                            }
+                            Pattern::Variant { .. } => {
+                                return Err("Mixed enum and literal match arms".into())
                             }
                         }
-                    };
-                    out.push_str(&format!("{} => {{\n", pattern));
-                    stmts(ctx, &arm.body, out)?;
-                    out.push_str("},\n");
+                    }
+                    if !closed {
+                        out.push_str("else { unreachable!(); }\n");
+                    }
+                    out.push_str("}\n");
+                } else {
+                    out.push_str(&format!("match {} {{\n", expr(ctx, scrutinee)?));
+                    for arm in arms {
+                        let pattern = match &arm.pattern {
+                            Pattern::Wildcard => "_".to_string(),
+                            Pattern::Binding(name, _) => format!("v_{}", name),
+                            Pattern::Literal(..) => {
+                                return Err("Literal pattern in enum match".into())
+                            }
+                            Pattern::Variant {
+                                enum_name,
+                                variant,
+                                bindings,
+                                ..
+                            } => {
+                                let base = format!("t_{}::v_{}", enum_name, variant);
+                                if bindings.is_empty() {
+                                    base
+                                } else {
+                                    format!(
+                                        "{}({})",
+                                        base,
+                                        bindings
+                                            .iter()
+                                            .map(|n| if n == "_" {
+                                                "_".into()
+                                            } else {
+                                                format!("v_{}", n)
+                                            })
+                                            .collect::<Vec<_>>()
+                                            .join(",")
+                                    )
+                                }
+                            }
+                        };
+                        out.push_str(&format!("{} => {{\n", pattern));
+                        stmts(ctx, &arm.body, out)?;
+                        out.push_str("},\n");
+                    }
+                    out.push_str("}\n");
                 }
-                out.push_str("}\n");
             }
             Stmt::Return { value, .. } => {
                 out.push_str(&format!(

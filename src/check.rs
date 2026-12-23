@@ -63,20 +63,6 @@ impl ProgramInfo {
         }
     }
 
-    pub fn is_copy(&self, t: &Type) -> bool {
-        match t {
-            Type::Int | Type::Float | Type::Bool | Type::Str => true,
-            Type::Named(n) => {
-                if self.enums.contains_key(n) {
-                    true
-                } else {
-                    self.structs.get(n).map(|s| s.copy).unwrap_or(false)
-                }
-            }
-            _ => false,
-        }
-    }
-
     /// Owned types: List and structs containing a List field.
     pub fn is_move(&self, t: &Type) -> bool {
         match t {
@@ -89,15 +75,6 @@ impl ProgramInfo {
     pub fn struct_of(&self, t: &Type) -> Option<String> {
         if let Type::Named(n) = self.deref(t) {
             if self.structs.contains_key(n) {
-                return Some(n.clone());
-            }
-        }
-        None
-    }
-
-    pub fn enum_of(&self, t: &Type) -> Option<String> {
-        if let Type::Named(n) = self.deref(t) {
-            if self.enums.contains_key(n) {
                 return Some(n.clone());
             }
         }
@@ -643,7 +620,6 @@ enum RefKind {
 #[derive(Debug, Clone)]
 struct ActiveBorrow {
     id: u64,
-    name: String,
     kind: RefKind,
 }
 
@@ -700,22 +676,6 @@ impl<'a> FnChecker<'a> {
                 self.loop_borrows.remove(&id);
             }
         }
-    }
-
-    fn not_loop_borrowed(
-        &self,
-        info: &VarInfo,
-        name: &str,
-        pos: Pos,
-        action: &str,
-    ) -> Result<(), Error> {
-        if self.loop_borrows.contains_key(&info.id) {
-            return Err(Error::at(
-                format!("`{}` is borrowed during the loop; cannot {}", name, action),
-                pos,
-            ));
-        }
-        Ok(())
     }
 
     fn check_fn(&mut self, f: &FnDecl) -> Result<(), Error> {
@@ -1029,11 +989,7 @@ impl<'a> FnChecker<'a> {
                 ));
             }
         }
-        self.active_borrows.push(ActiveBorrow {
-            id,
-            name: name.to_string(),
-            kind,
-        });
+        self.active_borrows.push(ActiveBorrow { id, kind });
         Ok(())
     }
 
@@ -1328,26 +1284,80 @@ impl<'a> FnChecker<'a> {
     fn check_match(&mut self, scrutinee: &Expr, arms: &[MatchArm], pos: Pos) -> Result<(), Error> {
         let st = self.check_borrow_expr(scrutinee, None)?;
         let sty = self.info.deref(&st).clone();
-        let ename = match &sty {
-            Type::Named(n) if self.info.enums.contains_key(n) => n.clone(),
+        let enum_info: Option<(String, EnumDef)> = match &sty {
+            Type::Named(n) if self.info.enums.contains_key(n) => {
+                Some((n.clone(), self.info.enums[n].clone()))
+            }
+            Type::Int | Type::Float | Type::Bool | Type::Str => None,
             other => {
                 return Err(Error::at(
-                    format!("`match` requires an enum value, got `{}`", other),
+                    format!(
+                        "`match` requires an enum or scalar value (Int/Float/Bool/Str), got `{}`",
+                        other
+                    ),
                     scrutinee.pos(),
                 ))
             }
         };
-        let def = self.info.enums[&ename].clone();
         let base = self.scopes.clone();
         let mut outcomes: Vec<Scopes> = Vec::new();
         let mut covered: HashSet<String> = HashSet::new();
-        let mut has_wildcard = false;
+        let mut seen_literals: Vec<&PatternLit> = Vec::new();
+        let mut bool_seen = [false; 2];
+        let mut has_catchall = false;
         for arm in arms {
             self.scopes = base.clone();
             self.push_scope();
             match &arm.pattern {
-                Pattern::Wildcard { .. } => {
-                    has_wildcard = true;
+                Pattern::Wildcard => {
+                    has_catchall = true;
+                }
+                Pattern::Binding(name, bpos) => {
+                    if self.scopes.last().unwrap().contains_key(name) {
+                        return Err(Error::at(
+                            format!(
+                                "Binding `{}` is used more than once in the same pattern",
+                                name
+                            ),
+                            *bpos,
+                        ));
+                    }
+                    self.insert_var(name.clone(), sty.clone(), false);
+                    has_catchall = true;
+                }
+                Pattern::Literal(lit, lpos) => {
+                    if seen_literals.iter().any(|seen| *seen == lit) {
+                        return Err(Error::at(
+                            "The same literal pattern is matched more than once",
+                            *lpos,
+                        ));
+                    }
+                    seen_literals.push(lit);
+                    if let PatternLit::Bool(value) = lit {
+                        bool_seen[usize::from(*value)] = true;
+                    }
+                    let (what, lt) = match lit {
+                        PatternLit::Int(_) => ("integer", Type::Int),
+                        PatternLit::Float(_) => ("float", Type::Float),
+                        PatternLit::Bool(_) => ("bool", Type::Bool),
+                        PatternLit::Str(_) => ("string", Type::Str),
+                    };
+                    if enum_info.is_some() {
+                        return Err(Error::at(
+                            format!(
+                                "A {what} literal pattern cannot match enum type `{sty}`; use `Enum.Variant`"
+                            ),
+                            *lpos,
+                        ));
+                    }
+                    if lt != sty {
+                        return Err(Error::at(
+                            format!(
+                                "Literal pattern has type `{lt}`, but the matched value has type `{sty}`"
+                            ),
+                            *lpos,
+                        ));
+                    }
                 }
                 Pattern::Variant {
                     enum_name,
@@ -1355,7 +1365,15 @@ impl<'a> FnChecker<'a> {
                     bindings,
                     pos: ppos,
                 } => {
-                    if enum_name != &ename {
+                    let Some((ename, def)) = &enum_info else {
+                        return Err(Error::at(
+                            format!(
+                                "Variant pattern `{enum_name}.{variant}` requires an enum value, but the matched value has type `{sty}`"
+                            ),
+                            *ppos,
+                        ));
+                    };
+                    if enum_name != ename {
                         return Err(Error::at(
                             format!(
                                 "`{}.{}` pattern `{}` does not match the enum value",
@@ -1408,19 +1426,45 @@ impl<'a> FnChecker<'a> {
             outcomes.push(self.scopes.clone());
         }
         self.scopes = base.clone();
-        if !has_wildcard {
-            let missing: Vec<&str> = def
-                .variants
-                .iter()
-                .filter(|(n, _)| !covered.contains(n))
-                .map(|(n, _)| n.as_str())
-                .collect();
-            if !missing.is_empty() {
+        if !has_catchall {
+            if let Some((ename, def)) = &enum_info {
+                let missing: Vec<&str> = def
+                    .variants
+                    .iter()
+                    .filter(|(n, _)| !covered.contains(n))
+                    .map(|(n, _)| n.as_str())
+                    .collect();
+                if !missing.is_empty() {
+                    return Err(Error::at(
+                        format!(
+                            "Non-exhaustive `match`: enum `{}` is missing variants: {} (or add `_`)",
+                            ename,
+                            missing.join(", ")
+                        ),
+                        pos,
+                    ));
+                }
+            } else if sty == Type::Bool {
+                let mut missing = Vec::new();
+                if !bool_seen[0] {
+                    missing.push("false");
+                }
+                if !bool_seen[1] {
+                    missing.push("true");
+                }
+                if !missing.is_empty() {
+                    return Err(Error::at(
+                        format!(
+                            "Non-exhaustive `match` on `Bool`: missing literal patterns {} (or add `_`)",
+                            missing.join(", ")
+                        ),
+                        pos,
+                    ));
+                }
+            } else {
                 return Err(Error::at(
                     format!(
-                        "Non-exhaustive `match`: enum `{}` is missing variants: {} (or add `_`)",
-                        ename,
-                        missing.join(", ")
+                        "Non-exhaustive `match` on `{sty}`: add a `_` or binding pattern to cover remaining values"
                     ),
                     pos,
                 ));
