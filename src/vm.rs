@@ -2,7 +2,21 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 use std::rc::Rc;
 
-use crate::compile::{Builtin, Compiled, Op};
+use crate::ast::BinOp;
+use crate::compile::{Builtin, ChainStep, Compiled, Const, LoopBodyOp, Op};
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct StructValue {
+    pub name: String,
+    pub fields: Rc<RefCell<HashMap<String, Value>>>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct VariantValue {
+    pub enum_name: String,
+    pub variant: String,
+    pub fields: Vec<Value>,
+}
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum Value {
@@ -11,8 +25,8 @@ pub enum Value {
     Bool(bool),
     Str(Rc<String>),
     List(Rc<RefCell<Vec<Value>>>),
-    Struct(String, Rc<RefCell<HashMap<String, Value>>>),
-    Variant(String, String, Vec<Value>),
+    Struct(Rc<StructValue>),
+    Variant(Rc<VariantValue>),
     Unit,
 }
 
@@ -20,19 +34,403 @@ pub enum Value {
 fn copy_value(value: &Value) -> Option<Value> {
     match value {
         Value::List(_) => None,
-        Value::Struct(name, fields) => {
-            let copied: Option<HashMap<_, _>> = fields
+        Value::Struct(s) => {
+            let copied: Option<HashMap<_, _>> = s
+                .fields
                 .borrow()
                 .iter()
                 .map(|(key, value)| Some((key.clone(), copy_value(value)?)))
                 .collect();
-            Some(Value::Struct(name.clone(), Rc::new(RefCell::new(copied?))))
+            Some(Value::Struct(Rc::new(StructValue {
+                name: s.name.clone(),
+                fields: Rc::new(RefCell::new(copied?)),
+            })))
         }
-        Value::Variant(name, variant, fields) => {
-            let copied: Option<Vec<_>> = fields.iter().map(copy_value).collect();
-            Some(Value::Variant(name.clone(), variant.clone(), copied?))
+        Value::Variant(v) => {
+            let copied: Option<Vec<_>> = v.fields.iter().map(copy_value).collect();
+            Some(Value::Variant(Rc::new(VariantValue {
+                enum_name: v.enum_name.clone(),
+                variant: v.variant.clone(),
+                fields: copied?,
+            })))
         }
         other => Some(other.clone()),
+    }
+}
+
+/// Copy value-semantics payloads; scalars and lists pass through unchanged.
+fn copy_if_owned(value: Value) -> Value {
+    match value {
+        Value::List(_) | Value::Struct(_) | Value::Variant(_) => {
+            copy_value(&value).unwrap_or(value)
+        }
+        other => other,
+    }
+}
+
+#[inline]
+fn const_value(k: Const) -> Value {
+    match k {
+        Const::Int(i) => Value::Int(i),
+        Const::Float(f) => Value::Float(f),
+    }
+}
+
+#[inline]
+fn const_int(k: Const) -> Option<i64> {
+    match k {
+        Const::Int(i) => Some(i),
+        Const::Float(_) => None,
+    }
+}
+
+#[derive(Clone, Copy)]
+enum FastOperand {
+    Const(i64),
+    Slot(usize),
+}
+
+#[derive(Clone, Copy)]
+struct FastChainStep {
+    op: BinOp,
+    rhs: FastOperand,
+}
+
+#[derive(Clone, Copy)]
+enum SingleOperand {
+    /// Value of the target slot before this iteration's chain starts.
+    Prev,
+    /// Intermediate result of the current chain.
+    Cur,
+    /// Current loop counter (`iv`) whenever the body reads it.
+    Iter,
+    Const(i64),
+}
+
+impl SingleOperand {
+    #[inline(always)]
+    fn value(self, prev: i64, cur: i64, i: i64) -> i64 {
+        match self {
+            SingleOperand::Prev => prev,
+            SingleOperand::Cur => cur,
+            SingleOperand::Iter => i,
+            SingleOperand::Const(v) => v,
+        }
+    }
+}
+
+#[derive(Clone, Copy)]
+struct SingleStep {
+    op: BinOp,
+    lhs: SingleOperand,
+    rhs: SingleOperand,
+}
+
+#[inline(always)]
+fn run_single_binary<F>(
+    lhs: SingleOperand,
+    rhs: SingleOperand,
+    mut acc: i64,
+    start: i64,
+    stop: i64,
+    step: F,
+) -> Result<(i64, i64), &'static str>
+where
+    F: Fn(i64, i64) -> Result<i64, &'static str>,
+{
+    let mut i = start;
+    while i < stop {
+        let a = lhs.value(acc, acc, i);
+        let b = rhs.value(acc, acc, i);
+        acc = step(a, b)?;
+        i += 1;
+    }
+    Ok((acc, i))
+}
+
+enum FastLoopOp {
+    Binary {
+        target: usize,
+        op: BinOp,
+        lhs: FastOperand,
+        rhs: FastOperand,
+    },
+    Chain {
+        target: usize,
+        base: usize,
+        steps: Vec<FastChainStep>,
+    },
+}
+
+fn parse_fast_chain(
+    builder: &mut FastLoopBuilder<'_>,
+    steps: &[ChainStep],
+) -> Option<Vec<FastChainStep>> {
+    if steps.is_empty() {
+        return None;
+    }
+    let mut out = Vec::with_capacity(steps.len());
+    for step in steps {
+        match step {
+            ChainStep::Const(op, k) => {
+                if !is_arith(*op) {
+                    return None;
+                }
+                let value = const_int(*k)?;
+                out.push(FastChainStep {
+                    op: *op,
+                    rhs: FastOperand::Const(value),
+                });
+            }
+            ChainStep::Local(op, src) => {
+                if !is_arith(*op) {
+                    return None;
+                }
+                let pos = builder.int_source(*src)?;
+                out.push(FastChainStep {
+                    op: *op,
+                    rhs: FastOperand::Slot(pos),
+                });
+            }
+        }
+    }
+    Some(out)
+}
+
+/// Compacts the locals used by a counted loop into a small dense vector so
+/// the hot loop only touches primitive `i64`s instead of boxed `Value`s.
+#[inline(always)]
+fn apply_fast_loop_ops(ops: &[FastLoopOp], values: &mut [i64]) -> Result<(), String> {
+    // Every slot index stored in `ops` was assigned by `FastLoopBuilder`
+    // from `slots`, whose length matches `values.len()`.
+    for op in ops {
+        match op {
+            FastLoopOp::Binary {
+                target,
+                op,
+                lhs,
+                rhs,
+            } => {
+                let a = match *lhs {
+                    FastOperand::Const(v) => v,
+                    FastOperand::Slot(pos) => unsafe { *values.get_unchecked(pos) },
+                };
+                let b = match *rhs {
+                    FastOperand::Const(v) => v,
+                    FastOperand::Slot(pos) => unsafe { *values.get_unchecked(pos) },
+                };
+                let result = checked_int_bin_fast(*op, a, b)?;
+                unsafe { *values.get_unchecked_mut(*target) = result };
+            }
+            FastLoopOp::Chain {
+                target,
+                base,
+                steps,
+            } => {
+                let mut cur = unsafe { *values.get_unchecked(*base) };
+                for step in steps {
+                    let rhs = match step.rhs {
+                        FastOperand::Const(v) => v,
+                        FastOperand::Slot(pos) => unsafe { *values.get_unchecked(pos) },
+                    };
+                    cur = checked_int_bin_fast(step.op, cur, rhs)?;
+                }
+                unsafe { *values.get_unchecked_mut(*target) = cur };
+            }
+        }
+    }
+    Ok(())
+}
+
+struct FastLoopBuilder<'a> {
+    stack: &'a [Value],
+    base: usize,
+    slots: Vec<usize>,
+    values: Vec<i64>,
+    initial_int: Vec<bool>,
+    targets: Vec<bool>,
+}
+
+impl<'a> FastLoopBuilder<'a> {
+    fn position(&mut self, slot: usize) -> usize {
+        if let Some(pos) = self.slots.iter().position(|&s| s == slot) {
+            return pos;
+        }
+        let initial_int = match self.stack.get(self.base + slot) {
+            Some(Value::Int(value)) => {
+                self.values.push(*value);
+                true
+            }
+            _ => {
+                self.values.push(0);
+                false
+            }
+        };
+        self.initial_int.push(initial_int);
+        self.targets.push(false);
+        self.slots.push(slot);
+        self.slots.len() - 1
+    }
+
+    fn int_source(&mut self, slot: usize) -> Option<usize> {
+        let pos = self.position(slot);
+        (self.initial_int[pos] || self.targets[pos]).then_some(pos)
+    }
+
+    fn target(&mut self, slot: usize) -> usize {
+        let pos = self.position(slot);
+        self.targets[pos] = true;
+        pos
+    }
+}
+
+#[inline]
+fn compare_refs(op: BinOp, a: &Value, b: &Value) -> Result<bool, String> {
+    if let (Value::Int(x), Value::Int(y)) = (a, b) {
+        return Ok(match op {
+            BinOp::Eq => x == y,
+            BinOp::NotEq => x != y,
+            BinOp::Lt => x < y,
+            BinOp::Le => x <= y,
+            BinOp::Gt => x > y,
+            BinOp::Ge => x >= y,
+            _ => return Err("Internal error: expected comparison operator".into()),
+        });
+    }
+    match apply_binop(op, a.clone(), b.clone())? {
+        Value::Bool(v) => Ok(v),
+        _ => Err("Internal error: invalid comparison result".into()),
+    }
+}
+
+#[inline]
+fn is_arith(op: BinOp) -> bool {
+    matches!(
+        op,
+        BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Mod
+    )
+}
+
+#[inline(always)]
+fn checked_int_bin_fast(op: BinOp, x: i64, y: i64) -> Result<i64, &'static str> {
+    match op {
+        BinOp::Add => x.checked_add(y).ok_or("Integer overflow (+)"),
+        BinOp::Sub => x.checked_sub(y).ok_or("Integer overflow (-)"),
+        BinOp::Mul => x.checked_mul(y).ok_or("Integer overflow (*)"),
+        BinOp::Div => {
+            if y == 0 {
+                return Err("Division by zero");
+            }
+            x.checked_div(y).ok_or("Integer overflow (/)")
+        }
+        BinOp::Mod => {
+            if y == 0 {
+                return Err("Division by zero (%)");
+            }
+            x.checked_rem(y).ok_or("Integer overflow (%)")
+        }
+        _ => Err("Internal error: invalid integer arithmetic op"),
+    }
+}
+
+#[inline]
+fn checked_int_bin(op: BinOp, x: i64, y: i64) -> Result<i64, String> {
+    checked_int_bin_fast(op, x, y).map_err(str::to_string)
+}
+
+#[inline]
+fn int_arith(op: BinOp, x: i64, y: i64) -> Result<Value, String> {
+    checked_int_bin(op, x, y).map(Value::Int)
+}
+
+#[inline]
+fn apply_binop(op: BinOp, a: Value, b: Value) -> Result<Value, String> {
+    match op {
+        BinOp::Add => match (a, b) {
+            (Value::Int(x), Value::Int(y)) => Ok(Value::Int(
+                x.checked_add(y)
+                    .ok_or_else(|| "Integer overflow (+)".to_string())?,
+            )),
+            (Value::Float(x), Value::Float(y)) => Ok(Value::Float(x + y)),
+            (Value::Str(x), Value::Str(y)) => {
+                Ok(Value::Str(Rc::new(format!("{}{}", x.as_str(), y.as_str()))))
+            }
+            _ => Err("Internal error: invalid `+` operation".to_string()),
+        },
+        BinOp::Sub => match (a, b) {
+            (Value::Int(x), Value::Int(y)) => Ok(Value::Int(
+                x.checked_sub(y)
+                    .ok_or_else(|| "Integer overflow (-)".to_string())?,
+            )),
+            (Value::Float(x), Value::Float(y)) => Ok(Value::Float(x - y)),
+            _ => Err("Internal error: invalid `-` operation".to_string()),
+        },
+        BinOp::Mul => match (a, b) {
+            (Value::Int(x), Value::Int(y)) => Ok(Value::Int(
+                x.checked_mul(y)
+                    .ok_or_else(|| "Integer overflow (*)".to_string())?,
+            )),
+            (Value::Float(x), Value::Float(y)) => Ok(Value::Float(x * y)),
+            _ => Err("Internal error: invalid `*` operation".to_string()),
+        },
+        BinOp::Div => match (a, b) {
+            (Value::Int(x), Value::Int(y)) => {
+                if y == 0 {
+                    return Err("Division by zero".to_string());
+                }
+                x.checked_div(y)
+                    .map(Value::Int)
+                    .ok_or_else(|| "Integer overflow (/)".to_string())
+            }
+            (Value::Float(x), Value::Float(y)) => {
+                if y == 0.0 {
+                    return Err("Division by zero".to_string());
+                }
+                Ok(Value::Float(x / y))
+            }
+            _ => Err("Internal error: invalid `/` operation".to_string()),
+        },
+        BinOp::Mod => match (a, b) {
+            (Value::Int(x), Value::Int(y)) => {
+                if y == 0 {
+                    return Err("Division by zero (%)".to_string());
+                }
+                x.checked_rem(y)
+                    .map(Value::Int)
+                    .ok_or_else(|| "Integer overflow (%)".to_string())
+            }
+            _ => Err("Internal error: expected Int".to_string()),
+        },
+        BinOp::Eq => Ok(Value::Bool(a == b)),
+        BinOp::NotEq => Ok(Value::Bool(a != b)),
+        BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge => {
+            let res = match (&a, &b) {
+                (Value::Int(x), Value::Int(y)) => match op {
+                    BinOp::Lt => x < y,
+                    BinOp::Le => x <= y,
+                    BinOp::Gt => x > y,
+                    _ => x >= y,
+                },
+                (Value::Float(x), Value::Float(y)) => match op {
+                    BinOp::Lt => x < y,
+                    BinOp::Le => x <= y,
+                    BinOp::Gt => x > y,
+                    _ => x >= y,
+                },
+                (Value::Str(x), Value::Str(y)) => {
+                    let (x, y) = (x.as_str(), y.as_str());
+                    match op {
+                        BinOp::Lt => x < y,
+                        BinOp::Le => x <= y,
+                        BinOp::Gt => x > y,
+                        _ => x >= y,
+                    }
+                }
+                _ => return Err("Internal error: invalid comparison".to_string()),
+            };
+            Ok(Value::Bool(res))
+        }
+        BinOp::And | BinOp::Or => unreachable!("short-circuit operators are not bytecode ops"),
     }
 }
 
@@ -75,13 +473,13 @@ fn fmt_nested(v: &Value) -> String {
             format!("[{}]", parts.join(", "))
         }
         Value::Unit => "()".to_string(),
-        Value::Struct(name, fields) => {
-            let fields = fields.borrow();
+        Value::Struct(s) => {
+            let fields = s.fields.borrow();
             let mut names: Vec<_> = fields.keys().collect();
             names.sort();
             format!(
                 "{} {{ {} }}",
-                name,
+                s.name,
                 names
                     .iter()
                     .map(|n| format!("{}: {}", n, fmt_nested(&fields[*n])))
@@ -89,15 +487,19 @@ fn fmt_nested(v: &Value) -> String {
                     .join(", ")
             )
         }
-        Value::Variant(name, variant, fields) => {
-            if fields.is_empty() {
-                format!("{}.{}", name, variant)
+        Value::Variant(v) => {
+            if v.fields.is_empty() {
+                format!("{}.{}", v.enum_name, v.variant)
             } else {
                 format!(
                     "{}.{}({})",
-                    name,
-                    variant,
-                    fields.iter().map(fmt_nested).collect::<Vec<_>>().join(", ")
+                    v.enum_name,
+                    v.variant,
+                    v.fields
+                        .iter()
+                        .map(fmt_nested)
+                        .collect::<Vec<_>>()
+                        .join(", ")
                 )
             }
         }
@@ -107,24 +509,24 @@ fn fmt_nested(v: &Value) -> String {
 struct Frame {
     func: usize,
     ip: usize,
-    locals: Vec<Value>,
+    /// Index of this frame's first local in the shared value stack.
+    base: usize,
 }
 
 const MAX_FRAMES: usize = 10_000;
 
 pub fn run(compiled: &Compiled) -> Result<(), String> {
+    let main_chunk = &compiled.chunks[compiled.main];
     let mut vm = Vm {
         chunks: &compiled.chunks,
-        stack: Vec::new(),
-        frames: Vec::new(),
+        stack: vec![Value::Unit; main_chunk.nlocals],
+        frames: vec![Frame {
+            func: compiled.main,
+            ip: 0,
+            base: 0,
+        }],
         remaining: None,
     };
-    let main_chunk = &vm.chunks[compiled.main];
-    vm.frames.push(Frame {
-        func: compiled.main,
-        ip: 0,
-        locals: vec![Value::Unit; main_chunk.nlocals],
-    });
     vm.execute()
 }
 
@@ -151,17 +553,17 @@ pub fn evaluate(
     if args.len() != chunk.nparams {
         return Err("Parameter count mismatch".into());
     }
-    let mut locals = vec![Value::Unit; chunk.nlocals];
-    for (slot, arg) in locals.iter_mut().zip(args) {
+    let mut stack = vec![Value::Unit; chunk.nlocals];
+    for (slot, arg) in stack.iter_mut().zip(args) {
         *slot = arg;
     }
     let mut vm = Vm {
         chunks: &compiled.chunks,
-        stack: Vec::new(),
+        stack,
         frames: vec![Frame {
             func,
             ip: 0,
-            locals,
+            base: 0,
         }],
         remaining: Some(budget),
     };
@@ -184,8 +586,7 @@ impl<'a> Vm<'a> {
         if self.stack.len() < n {
             return Err("Internal error: stack underflow".to_string());
         }
-        let start = self.stack.len() - n;
-        Ok(self.stack.drain(start..).collect())
+        Ok(self.stack.split_off(self.stack.len() - n))
     }
 
     fn pop_int(&mut self) -> Result<i64, String> {
@@ -202,8 +603,296 @@ impl<'a> Vm<'a> {
         }
     }
 
+    /// Runs an all-Int straight-line counted loop over compact `i64` locals.
+    /// Returns `Ok(None)` when the loop needs the general `Value` path.
+    fn try_fast_counted_loop(
+        &mut self,
+        base: usize,
+        iv: usize,
+        end_slot: usize,
+        body_ops: &[LoopBodyOp],
+        start: i64,
+        stop: i64,
+    ) -> Result<bool, String> {
+        if body_ops.is_empty() {
+            return Ok(false);
+        }
+        let mut builder = FastLoopBuilder {
+            stack: &self.stack,
+            base,
+            slots: Vec::new(),
+            values: Vec::new(),
+            initial_int: Vec::new(),
+            targets: Vec::new(),
+        };
+        let mut ops = Vec::with_capacity(body_ops.len());
+        for body_op in body_ops {
+            match body_op {
+                LoopBodyOp::Chain(slot, steps) => {
+                    if *slot == iv || *slot == end_slot {
+                        return Ok(false);
+                    }
+                    let Some(target) = builder.int_source(*slot) else {
+                        return Ok(false);
+                    };
+                    let Some(steps) = parse_fast_chain(&mut builder, steps) else {
+                        return Ok(false);
+                    };
+                    builder.targets[target] = true;
+                    if steps.len() == 1 {
+                        let step = steps[0];
+                        ops.push(FastLoopOp::Binary {
+                            target,
+                            op: step.op,
+                            lhs: FastOperand::Slot(target),
+                            rhs: step.rhs,
+                        });
+                    } else {
+                        ops.push(FastLoopOp::Chain {
+                            target,
+                            base: target,
+                            steps,
+                        });
+                    }
+                }
+                LoopBodyOp::SetChain(dst, base, steps) => {
+                    if *dst == iv || *dst == end_slot {
+                        return Ok(false);
+                    }
+                    let Some(base) = builder.int_source(*base) else {
+                        return Ok(false);
+                    };
+                    let Some(steps) = parse_fast_chain(&mut builder, steps) else {
+                        return Ok(false);
+                    };
+                    let target = builder.target(*dst);
+                    if steps.len() == 1 {
+                        let step = steps[0];
+                        ops.push(FastLoopOp::Binary {
+                            target,
+                            op: step.op,
+                            lhs: FastOperand::Slot(base),
+                            rhs: step.rhs,
+                        });
+                    } else {
+                        ops.push(FastLoopOp::Chain {
+                            target,
+                            base,
+                            steps,
+                        });
+                    }
+                }
+                LoopBodyOp::Copy(dst, src) => {
+                    if *dst == iv || *dst == end_slot {
+                        return Ok(false);
+                    }
+                    let Some(source) = builder.int_source(*src) else {
+                        return Ok(false);
+                    };
+                    let target = builder.target(*dst);
+                    ops.push(FastLoopOp::Binary {
+                        target,
+                        op: BinOp::Add,
+                        lhs: FastOperand::Slot(source),
+                        rhs: FastOperand::Const(0),
+                    });
+                }
+                LoopBodyOp::SetConst(dst, src, op, k) => {
+                    if *dst == iv || *dst == end_slot || !is_arith(*op) {
+                        return Ok(false);
+                    }
+                    let Some(k) = const_int(*k) else {
+                        return Ok(false);
+                    };
+                    let Some(source) = builder.int_source(*src) else {
+                        return Ok(false);
+                    };
+                    let target = builder.target(*dst);
+                    ops.push(FastLoopOp::Binary {
+                        target,
+                        op: *op,
+                        lhs: FastOperand::Slot(source),
+                        rhs: FastOperand::Const(k),
+                    });
+                }
+                LoopBodyOp::SetLocal(dst, op, a, b) => {
+                    if *dst == iv || *dst == end_slot || !is_arith(*op) {
+                        return Ok(false);
+                    }
+                    let Some(left) = builder.int_source(*a) else {
+                        return Ok(false);
+                    };
+                    let Some(right) = builder.int_source(*b) else {
+                        return Ok(false);
+                    };
+                    let target = builder.target(*dst);
+                    ops.push(FastLoopOp::Binary {
+                        target,
+                        op: *op,
+                        lhs: FastOperand::Slot(left),
+                        rhs: FastOperand::Slot(right),
+                    });
+                }
+            }
+        }
+
+        let FastLoopBuilder {
+            slots,
+            mut values,
+            targets,
+            ..
+        } = builder;
+        let iv_pos = slots.iter().position(|&slot| slot == iv);
+        let cost = 2 + body_ops.len() * 2;
+        let mut i = start;
+        if self.remaining.is_none() {
+            let single_binary = if ops.len() == 1 {
+                match &ops[0] {
+                    FastLoopOp::Binary {
+                        target,
+                        op,
+                        lhs,
+                        rhs,
+                    } => Some((*target, *op, *lhs, *rhs)),
+                    FastLoopOp::Chain { .. } => None,
+                }
+            } else {
+                None
+            };
+            let single_chain = if ops.len() == 1 && single_binary.is_none() {
+                match &ops[0] {
+                    FastLoopOp::Chain {
+                        target,
+                        base,
+                        steps,
+                    } => Some((*target, *base, steps)),
+                    FastLoopOp::Binary { .. } => None,
+                }
+            } else {
+                None
+            };
+            if let Some((target, op, lhs, rhs)) = single_binary {
+                let operand = |operand: FastOperand| -> SingleOperand {
+                    match operand {
+                        FastOperand::Const(v) => SingleOperand::Const(v),
+                        FastOperand::Slot(pos) if pos == target => SingleOperand::Prev,
+                        FastOperand::Slot(pos) if Some(pos) == iv_pos => SingleOperand::Iter,
+                        FastOperand::Slot(pos) => {
+                            SingleOperand::Const(unsafe { *values.get_unchecked(pos) })
+                        }
+                    }
+                };
+                let lhs = operand(lhs);
+                let rhs = operand(rhs);
+                let acc = values[target];
+                let (result, end) = match op {
+                    BinOp::Add => run_single_binary(lhs, rhs, acc, i, stop, |a, b| {
+                        a.checked_add(b).ok_or("Integer overflow (+)")
+                    })?,
+                    BinOp::Sub => run_single_binary(lhs, rhs, acc, i, stop, |a, b| {
+                        a.checked_sub(b).ok_or("Integer overflow (-)")
+                    })?,
+                    BinOp::Mul => run_single_binary(lhs, rhs, acc, i, stop, |a, b| {
+                        a.checked_mul(b).ok_or("Integer overflow (*)")
+                    })?,
+                    BinOp::Div => run_single_binary(lhs, rhs, acc, i, stop, |a, b| {
+                        if b == 0 {
+                            return Err("Division by zero");
+                        }
+                        a.checked_div(b).ok_or("Integer overflow (/)")
+                    })?,
+                    _ => run_single_binary(lhs, rhs, acc, i, stop, |a, b| {
+                        if b == 0 {
+                            return Err("Division by zero (%)");
+                        }
+                        a.checked_rem(b).ok_or("Integer overflow (%)")
+                    })?,
+                };
+                values[target] = result;
+                i = end;
+            } else if let Some((target, base, chain_steps)) = single_chain {
+                let operand = |operand: FastOperand| -> SingleOperand {
+                    match operand {
+                        FastOperand::Const(v) => SingleOperand::Const(v),
+                        FastOperand::Slot(pos) if pos == target => SingleOperand::Prev,
+                        FastOperand::Slot(pos) if Some(pos) == iv_pos => SingleOperand::Iter,
+                        FastOperand::Slot(pos) => {
+                            SingleOperand::Const(unsafe { *values.get_unchecked(pos) })
+                        }
+                    }
+                };
+                let mut steps = Vec::with_capacity(chain_steps.len());
+                for (index, step) in chain_steps.iter().enumerate() {
+                    let lhs = if index == 0 {
+                        operand(FastOperand::Slot(base))
+                    } else {
+                        SingleOperand::Cur
+                    };
+                    steps.push(SingleStep {
+                        op: step.op,
+                        lhs,
+                        rhs: operand(step.rhs),
+                    });
+                }
+                let first = steps[0];
+                let rest = &steps[1..];
+                let mut acc = values[target];
+                while i < stop {
+                    let prev = acc;
+                    let a = first.lhs.value(prev, prev, i);
+                    let b = first.rhs.value(prev, prev, i);
+                    let mut cur = checked_int_bin_fast(first.op, a, b)?;
+                    for step in rest {
+                        let b = step.rhs.value(prev, cur, i);
+                        cur = checked_int_bin_fast(step.op, cur, b)?;
+                    }
+                    acc = cur;
+                    i += 1;
+                }
+                values[target] = acc;
+            } else {
+                while i < stop {
+                    apply_fast_loop_ops(&ops, &mut values)?;
+                    i += 1;
+                    if let Some(pos) = iv_pos {
+                        values[pos] = i;
+                    }
+                }
+            }
+        } else {
+            while i < stop {
+                if let Some(remaining) = self.remaining.as_mut() {
+                    if *remaining <= cost {
+                        return Err(
+                            "Instruction limit exceeded; verification could not complete".into(),
+                        );
+                    }
+                    *remaining -= cost;
+                }
+                apply_fast_loop_ops(&ops, &mut values)?;
+                i += 1;
+                if let Some(pos) = iv_pos {
+                    values[pos] = i;
+                }
+            }
+        }
+        if start < stop {
+            for pos in 0..slots.len() {
+                let slot = slots[pos];
+                if slot != iv && targets[pos] {
+                    self.stack[base + slot] = Value::Int(values[pos]);
+                }
+            }
+            self.stack[base + iv] = Value::Int(i);
+        }
+        Ok(true)
+    }
+
     fn execute(&mut self) -> Result<(), String> {
-        while !self.frames.is_empty() {
+        let chunks = self.chunks;
+        let first = self.frames.pop().expect("execute requires a frame");
+        let (mut func, mut ip, mut base) = (first.func, first.ip, first.base);
+        loop {
             if let Some(remaining) = self.remaining.as_mut() {
                 if *remaining == 0 {
                     return Err(
@@ -212,41 +901,35 @@ impl<'a> Vm<'a> {
                 }
                 *remaining -= 1;
             }
-            let (func, ip) = {
-                let f = self.frames.last().unwrap();
-                (f.func, f.ip)
-            };
-            let code = &self.chunks[func].code;
-            if ip >= code.len() {
+            let code = &chunks[func].code;
+            let Some(op) = code.get(ip) else {
                 return Err("Internal error: unexpected end of instructions".to_string());
-            }
-            let op = code[ip].clone();
-            self.frames.last_mut().unwrap().ip = ip + 1;
+            };
+            ip += 1;
 
             match op {
-                Op::ConstInt(i) => self.push(Value::Int(i)),
-                Op::ConstFloat(f) => self.push(Value::Float(f)),
-                Op::ConstBool(b) => self.push(Value::Bool(b)),
-                Op::ConstStr(s) => self.push(Value::Str(Rc::new(s))),
+                Op::ConstInt(i) => self.push(Value::Int(*i)),
+                Op::ConstFloat(f) => self.push(Value::Float(*f)),
+                Op::ConstBool(b) => self.push(Value::Bool(*b)),
+                Op::ConstStr(s) => self.push(Value::Str(Rc::new(s.clone()))),
                 Op::Unit => self.push(Value::Unit),
 
                 Op::Load(slot) => {
                     let v = self
-                        .frames
-                        .last()
-                        .and_then(|f| f.locals.get(slot))
+                        .stack
+                        .get(base + slot)
                         .cloned()
                         .ok_or_else(|| "Internal error: invalid local slot".to_string())?;
                     self.push(v);
                 }
                 Op::Store(slot) => {
-                    let v = self.pop()?;
-                    let v = copy_value(&v).unwrap_or(v);
-                    let frame = self.frames.last_mut().unwrap();
-                    if slot >= frame.locals.len() {
-                        return Err("Internal error: invalid local slot (write)".to_string());
-                    }
-                    frame.locals[slot] = v;
+                    let v = copy_if_owned(self.pop()?);
+                    let slot = base + slot;
+                    let local = self
+                        .stack
+                        .get_mut(slot)
+                        .ok_or_else(|| "Internal error: invalid local slot (write)".to_string())?;
+                    *local = v;
                 }
                 Op::Pop => {
                     self.pop()?;
@@ -260,81 +943,398 @@ impl<'a> Vm<'a> {
                     self.push(v);
                 }
 
-                Op::Add => {
+                Op::Add
+                | Op::Sub
+                | Op::Mul
+                | Op::Div
+                | Op::Mod
+                | Op::Eq
+                | Op::NotEq
+                | Op::Lt
+                | Op::Le
+                | Op::Gt
+                | Op::Ge => {
+                    let op = match op {
+                        Op::Add => BinOp::Add,
+                        Op::Sub => BinOp::Sub,
+                        Op::Mul => BinOp::Mul,
+                        Op::Div => BinOp::Div,
+                        Op::Mod => BinOp::Mod,
+                        Op::Eq => BinOp::Eq,
+                        Op::NotEq => BinOp::NotEq,
+                        Op::Lt => BinOp::Lt,
+                        Op::Le => BinOp::Le,
+                        Op::Gt => BinOp::Gt,
+                        _ => BinOp::Ge,
+                    };
                     let b = self.pop()?;
                     let a = self.pop()?;
-                    let out = match (a, b) {
-                        (Value::Int(x), Value::Int(y)) => Value::Int(
-                            x.checked_add(y)
-                                .ok_or_else(|| "Integer overflow (+)".to_string())?,
-                        ),
-                        (Value::Float(x), Value::Float(y)) => Value::Float(x + y),
-                        (Value::Str(x), Value::Str(y)) => {
-                            Value::Str(Rc::new(format!("{}{}", x.as_str(), y.as_str())))
-                        }
-                        _ => return Err("Internal error: invalid `+` operation".to_string()),
-                    };
+                    let out = apply_binop(op, a, b)?;
                     self.push(out);
                 }
-                Op::Sub => {
-                    let b = self.pop()?;
-                    let a = self.pop()?;
-                    let out = match (a, b) {
-                        (Value::Int(x), Value::Int(y)) => Value::Int(
-                            x.checked_sub(y)
-                                .ok_or_else(|| "Integer overflow (-)".to_string())?,
-                        ),
-                        (Value::Float(x), Value::Float(y)) => Value::Float(x - y),
-                        _ => return Err("Internal error: invalid `-` operation".to_string()),
-                    };
-                    self.push(out);
-                }
-                Op::Mul => {
-                    let b = self.pop()?;
-                    let a = self.pop()?;
-                    let out = match (a, b) {
-                        (Value::Int(x), Value::Int(y)) => Value::Int(
-                            x.checked_mul(y)
-                                .ok_or_else(|| "Integer overflow (*)".to_string())?,
-                        ),
-                        (Value::Float(x), Value::Float(y)) => Value::Float(x * y),
-                        _ => return Err("Internal error: invalid `*` operation".to_string()),
-                    };
-                    self.push(out);
-                }
-                Op::Div => {
-                    let b = self.pop()?;
-                    let a = self.pop()?;
-                    let out = match (a, b) {
-                        (Value::Int(x), Value::Int(y)) => {
-                            if y == 0 {
-                                return Err("Division by zero".to_string());
-                            }
-                            Value::Int(
-                                x.checked_div(y)
-                                    .ok_or_else(|| "Integer overflow (/)".to_string())?,
-                            )
-                        }
-                        (Value::Float(x), Value::Float(y)) => {
-                            if y == 0.0 {
-                                return Err("Division by zero".to_string());
-                            }
-                            Value::Float(x / y)
-                        }
-                        _ => return Err("Internal error: invalid `/` operation".to_string()),
-                    };
-                    self.push(out);
-                }
-                Op::Mod => {
-                    let b = self.pop_int()?;
-                    let a = self.pop_int()?;
-                    if b == 0 {
-                        return Err("Division by zero (%)".to_string());
+                Op::LocalAssignConst(slot, op, k) => {
+                    let idx = base + *slot;
+                    let current = self
+                        .stack
+                        .get(idx)
+                        .ok_or_else(|| "Internal error: invalid local slot".to_string())?;
+                    if let (Value::Int(x), Some(y), true) = (current, const_int(*k), is_arith(*op))
+                    {
+                        let value = Value::Int(checked_int_bin(*op, *x, y)?);
+                        self.stack[idx] = value;
+                    } else {
+                        let a = current.clone();
+                        let out = apply_binop(*op, a, const_value(*k))?;
+                        let v = copy_if_owned(out);
+                        *self
+                            .stack
+                            .get_mut(idx)
+                            .ok_or_else(|| "Internal error: invalid local slot".to_string())? = v;
                     }
-                    let r = a
-                        .checked_rem(b)
-                        .ok_or_else(|| "Integer overflow (%)".to_string())?;
-                    self.push(Value::Int(r));
+                }
+                Op::LocalAssignLocal(slot, op, src) => {
+                    let dst = base + *slot;
+                    let source = base + *src;
+                    if let (Some(Value::Int(x)), Some(Value::Int(y)), true) =
+                        (self.stack.get(dst), self.stack.get(source), is_arith(*op))
+                    {
+                        let value = Value::Int(checked_int_bin(*op, *x, *y)?);
+                        self.stack[dst] = value;
+                    } else {
+                        let a = self
+                            .stack
+                            .get(dst)
+                            .cloned()
+                            .ok_or_else(|| "Internal error: invalid local slot".to_string())?;
+                        let b = self
+                            .stack
+                            .get(source)
+                            .cloned()
+                            .ok_or_else(|| "Internal error: invalid local slot".to_string())?;
+                        let out = apply_binop(*op, a, b)?;
+                        let v = copy_if_owned(out);
+                        *self
+                            .stack
+                            .get_mut(dst)
+                            .ok_or_else(|| "Internal error: invalid local slot".to_string())? = v;
+                    }
+                }
+                Op::LocalSetConst(dst, src, op, k) => {
+                    let source = base + *src;
+                    let target = base + *dst;
+                    if let (Some(Value::Int(x)), Some(y), true) =
+                        (self.stack.get(source), const_int(*k), is_arith(*op))
+                    {
+                        let value = Value::Int(checked_int_bin(*op, *x, y)?);
+                        self.stack[target] = value;
+                    } else {
+                        let a = self
+                            .stack
+                            .get(source)
+                            .cloned()
+                            .ok_or_else(|| "Internal error: invalid local slot".to_string())?;
+                        let out = apply_binop(*op, a, const_value(*k))?;
+                        let v = copy_if_owned(out);
+                        *self
+                            .stack
+                            .get_mut(target)
+                            .ok_or_else(|| "Internal error: invalid local slot".to_string())? = v;
+                    }
+                }
+                Op::LocalSetLocal(dst, op, a_slot, b_slot) => {
+                    let target = base + *dst;
+                    let left_slot = base + *a_slot;
+                    let right_slot = base + *b_slot;
+                    if let (Some(Value::Int(x)), Some(Value::Int(y)), true) = (
+                        self.stack.get(left_slot),
+                        self.stack.get(right_slot),
+                        is_arith(*op),
+                    ) {
+                        let value = Value::Int(checked_int_bin(*op, *x, *y)?);
+                        self.stack[target] = value;
+                    } else {
+                        let a = self
+                            .stack
+                            .get(left_slot)
+                            .cloned()
+                            .ok_or_else(|| "Internal error: invalid local slot".to_string())?;
+                        let b = self
+                            .stack
+                            .get(right_slot)
+                            .cloned()
+                            .ok_or_else(|| "Internal error: invalid local slot".to_string())?;
+                        let out = apply_binop(*op, a, b)?;
+                        let v = copy_if_owned(out);
+                        *self
+                            .stack
+                            .get_mut(target)
+                            .ok_or_else(|| "Internal error: invalid local slot".to_string())? = v;
+                    }
+                }
+                Op::LocalCopy(dst, src) => {
+                    let source = base + *src;
+                    let target = base + *dst;
+                    if let Some(value @ Value::Int(_)) = self.stack.get(source) {
+                        let value = value.clone();
+                        self.stack[target] = value;
+                    } else {
+                        let value = self
+                            .stack
+                            .get(source)
+                            .cloned()
+                            .ok_or_else(|| "Internal error: invalid local slot".to_string())?;
+                        let value = copy_if_owned(value);
+                        *self
+                            .stack
+                            .get_mut(target)
+                            .ok_or_else(|| "Internal error: invalid local slot".to_string())? =
+                            value;
+                    }
+                }
+                Op::LocalCountedLoop(iv, end_slot, body_ops) => {
+                    let (start, stop) =
+                        match (self.stack.get(base + *iv), self.stack.get(base + *end_slot)) {
+                            (Some(Value::Int(a)), Some(Value::Int(b))) => (*a, *b),
+                            _ => {
+                                return Err(
+                                    "Internal error: counted loop bounds must be Int".to_string()
+                                )
+                            }
+                        };
+                    if self.try_fast_counted_loop(base, *iv, *end_slot, body_ops, start, stop)? {
+                        continue;
+                    }
+                    let cost = 2 + body_ops.len() * 2;
+                    let mut i = start;
+                    while i < stop {
+                        if let Some(remaining) = self.remaining.as_mut() {
+                            if *remaining <= cost {
+                                return Err(
+                                    "Instruction limit exceeded; verification could not complete"
+                                        .into(),
+                                );
+                            }
+                            *remaining -= cost;
+                        }
+                        self.stack[base + *iv] = Value::Int(i);
+                        for body_op in body_ops {
+                            match body_op {
+                                LoopBodyOp::Copy(dst, src) => {
+                                    let value =
+                                        self.stack.get(base + *src).cloned().ok_or_else(|| {
+                                            "Internal error: invalid local slot".to_string()
+                                        })?;
+                                    let value = copy_if_owned(value);
+                                    *self.stack.get_mut(base + *dst).ok_or_else(|| {
+                                        "Internal error: invalid local slot (write)".to_string()
+                                    })? = value;
+                                }
+                                LoopBodyOp::SetConst(dst, src, op, k) => {
+                                    let left =
+                                        self.stack.get(base + *src).cloned().ok_or_else(|| {
+                                            "Internal error: invalid local slot".to_string()
+                                        })?;
+                                    let out = match (&left, k) {
+                                        (Value::Int(x), Const::Int(y)) if is_arith(*op) => {
+                                            int_arith(*op, *x, *y)?
+                                        }
+                                        _ => apply_binop(*op, left, const_value(*k))?,
+                                    };
+                                    let value = copy_if_owned(out);
+                                    *self.stack.get_mut(base + *dst).ok_or_else(|| {
+                                        "Internal error: invalid local slot (write)".to_string()
+                                    })? = value;
+                                }
+                                LoopBodyOp::SetLocal(dst, op, a, b) => {
+                                    let left =
+                                        self.stack.get(base + *a).cloned().ok_or_else(|| {
+                                            "Internal error: invalid local slot".to_string()
+                                        })?;
+                                    let right =
+                                        self.stack.get(base + *b).cloned().ok_or_else(|| {
+                                            "Internal error: invalid local slot".to_string()
+                                        })?;
+                                    let out = match (&left, &right) {
+                                        (Value::Int(x), Value::Int(y)) if is_arith(*op) => {
+                                            int_arith(*op, *x, *y)?
+                                        }
+                                        _ => apply_binop(*op, left, right)?,
+                                    };
+                                    let value = copy_if_owned(out);
+                                    *self.stack.get_mut(base + *dst).ok_or_else(|| {
+                                        "Internal error: invalid local slot (write)".to_string()
+                                    })? = value;
+                                }
+                                LoopBodyOp::Chain(slot, steps) => {
+                                    let idx = base + *slot;
+                                    let mut cur =
+                                        self.stack.get(idx).cloned().ok_or_else(|| {
+                                            "Internal error: invalid local slot".to_string()
+                                        })?;
+                                    for step in steps {
+                                        let (op, rhs) = match step {
+                                            ChainStep::Const(op, k) => {
+                                                if let (Value::Int(x), Const::Int(y)) = (&cur, k) {
+                                                    if is_arith(*op) {
+                                                        cur = int_arith(*op, *x, *y)?;
+                                                        continue;
+                                                    }
+                                                }
+                                                (*op, const_value(*k))
+                                            }
+                                            ChainStep::Local(op, src) => {
+                                                let rhs = self
+                                                    .stack
+                                                    .get(base + *src)
+                                                    .cloned()
+                                                    .ok_or_else(|| {
+                                                        "Internal error: invalid local slot"
+                                                            .to_string()
+                                                    })?;
+                                                if let (Value::Int(x), Value::Int(y)) = (&cur, &rhs)
+                                                {
+                                                    if is_arith(*op) {
+                                                        cur = int_arith(*op, *x, *y)?;
+                                                        continue;
+                                                    }
+                                                }
+                                                (*op, rhs)
+                                            }
+                                        };
+                                        cur = apply_binop(op, cur, rhs)?;
+                                    }
+                                    let v = copy_if_owned(cur);
+                                    *self.stack.get_mut(idx).ok_or_else(|| {
+                                        "Internal error: invalid local slot".to_string()
+                                    })? = v;
+                                }
+                                LoopBodyOp::SetChain(dst, base_slot, steps) => {
+                                    let mut cur =
+                                        self.stack.get(base + *base_slot).cloned().ok_or_else(
+                                            || "Internal error: invalid local slot".to_string(),
+                                        )?;
+                                    for step in steps {
+                                        let (op, rhs) = match step {
+                                            ChainStep::Const(op, k) => {
+                                                if let (Value::Int(x), Const::Int(y)) = (&cur, k) {
+                                                    if is_arith(*op) {
+                                                        cur = int_arith(*op, *x, *y)?;
+                                                        continue;
+                                                    }
+                                                }
+                                                (*op, const_value(*k))
+                                            }
+                                            ChainStep::Local(op, src) => {
+                                                let rhs = self
+                                                    .stack
+                                                    .get(base + *src)
+                                                    .cloned()
+                                                    .ok_or_else(|| {
+                                                        "Internal error: invalid local slot"
+                                                            .to_string()
+                                                    })?;
+                                                if let (Value::Int(x), Value::Int(y)) = (&cur, &rhs)
+                                                {
+                                                    if is_arith(*op) {
+                                                        cur = int_arith(*op, *x, *y)?;
+                                                        continue;
+                                                    }
+                                                }
+                                                (*op, rhs)
+                                            }
+                                        };
+                                        cur = apply_binop(op, cur, rhs)?;
+                                    }
+                                    let v = copy_if_owned(cur);
+                                    *self.stack.get_mut(base + *dst).ok_or_else(|| {
+                                        "Internal error: invalid local slot (write)".to_string()
+                                    })? = v;
+                                }
+                            }
+                        }
+                        i = i
+                            .checked_add(1)
+                            .ok_or_else(|| "Integer overflow (+)".to_string())?;
+                    }
+                    self.stack[base + *iv] = Value::Int(i);
+                }
+                Op::LocalChain(slot, steps) => {
+                    let idx = base + *slot;
+                    let mut cur = self
+                        .stack
+                        .get(idx)
+                        .cloned()
+                        .ok_or_else(|| "Internal error: invalid local slot".to_string())?;
+                    for step in steps {
+                        let (op, rhs) = match step {
+                            ChainStep::Const(op, k) => (*op, const_value(*k)),
+                            ChainStep::Local(op, src) => {
+                                let rhs =
+                                    self.stack.get(base + *src).cloned().ok_or_else(|| {
+                                        "Internal error: invalid local slot".to_string()
+                                    })?;
+                                (*op, rhs)
+                            }
+                        };
+                        cur = apply_binop(op, cur, rhs)?;
+                    }
+                    let v = copy_if_owned(cur);
+                    *self
+                        .stack
+                        .get_mut(idx)
+                        .ok_or_else(|| "Internal error: invalid local slot".to_string())? = v;
+                }
+                Op::LocalSetChain(dst, base_slot, steps) => {
+                    let mut cur = self
+                        .stack
+                        .get(base + *base_slot)
+                        .cloned()
+                        .ok_or_else(|| "Internal error: invalid local slot".to_string())?;
+                    for step in steps {
+                        let (op, rhs) = match step {
+                            ChainStep::Const(op, k) => (*op, const_value(*k)),
+                            ChainStep::Local(op, src) => {
+                                let rhs =
+                                    self.stack.get(base + *src).cloned().ok_or_else(|| {
+                                        "Internal error: invalid local slot".to_string()
+                                    })?;
+                                (*op, rhs)
+                            }
+                        };
+                        cur = apply_binop(op, cur, rhs)?;
+                    }
+                    let v = copy_if_owned(cur);
+                    *self.stack.get_mut(base + *dst).ok_or_else(|| {
+                        "Internal error: invalid local slot (write)".to_string()
+                    })? = v;
+                }
+                Op::LocalConstOp(slot, op, k) => {
+                    let a = self
+                        .stack
+                        .get(base + *slot)
+                        .cloned()
+                        .ok_or_else(|| "Internal error: invalid local slot".to_string())?;
+                    let out = apply_binop(*op, a, const_value(*k))?;
+                    self.push(out);
+                }
+                Op::ConstOp(op, k) => {
+                    let a = self.pop()?;
+                    let out = apply_binop(*op, a, const_value(*k))?;
+                    self.push(out);
+                }
+                Op::LocalLocalOp(a_slot, op, b_slot) => {
+                    let a = self
+                        .stack
+                        .get(base + *a_slot)
+                        .cloned()
+                        .ok_or_else(|| "Internal error: invalid local slot".to_string())?;
+                    let b = self
+                        .stack
+                        .get(base + *b_slot)
+                        .cloned()
+                        .ok_or_else(|| "Internal error: invalid local slot".to_string())?;
+                    let out = apply_binop(*op, a, b)?;
+                    self.push(out);
                 }
                 Op::Neg => {
                     let a = self.pop()?;
@@ -353,79 +1353,63 @@ impl<'a> Vm<'a> {
                     self.push(Value::Bool(!a));
                 }
 
-                Op::Eq => {
-                    let b = self.pop()?;
-                    let a = self.pop()?;
-                    self.push(Value::Bool(a == b));
-                }
-                Op::NotEq => {
-                    let b = self.pop()?;
-                    let a = self.pop()?;
-                    self.push(Value::Bool(a != b));
-                }
-                Op::Lt | Op::Le | Op::Gt | Op::Ge => {
-                    let b = self.pop()?;
-                    let a = self.pop()?;
-                    let res = match (&a, &b) {
-                        (Value::Int(x), Value::Int(y)) => match op {
-                            Op::Lt => x < y,
-                            Op::Le => x <= y,
-                            Op::Gt => x > y,
-                            _ => x >= y,
-                        },
-                        (Value::Float(x), Value::Float(y)) => match op {
-                            Op::Lt => x < y,
-                            Op::Le => x <= y,
-                            Op::Gt => x > y,
-                            _ => x >= y,
-                        },
-                        (Value::Str(x), Value::Str(y)) => {
-                            let (x, y) = (x.as_str(), y.as_str());
-                            match op {
-                                Op::Lt => x < y,
-                                Op::Le => x <= y,
-                                Op::Gt => x > y,
-                                _ => x >= y,
-                            }
-                        }
-                        _ => return Err("Internal error: invalid comparison".to_string()),
-                    };
-                    self.push(Value::Bool(res));
-                }
-
                 Op::Jump(target) => {
-                    self.frames.last_mut().unwrap().ip = target;
+                    ip = *target;
                 }
                 Op::JumpIfFalse(target) => {
                     if !self.pop_bool()? {
-                        self.frames.last_mut().unwrap().ip = target;
+                        ip = *target;
                     }
                 }
                 Op::JumpIfTrue(target) => {
                     if self.pop_bool()? {
-                        self.frames.last_mut().unwrap().ip = target;
+                        ip = *target;
+                    }
+                }
+                Op::JumpIfCmpFalseLocal(a, op, b, target) => {
+                    let left = self
+                        .stack
+                        .get(base + *a)
+                        .ok_or_else(|| "Internal error: invalid local slot".to_string())?;
+                    let right = self
+                        .stack
+                        .get(base + *b)
+                        .ok_or_else(|| "Internal error: invalid local slot".to_string())?;
+                    if !compare_refs(*op, left, right)? {
+                        ip = *target;
+                    }
+                }
+                Op::JumpIfCmpFalseConst(a, op, k, target) => {
+                    let left = self
+                        .stack
+                        .get(base + *a)
+                        .ok_or_else(|| "Internal error: invalid local slot".to_string())?;
+                    let right = const_value(*k);
+                    if !compare_refs(*op, left, &right)? {
+                        ip = *target;
                     }
                 }
 
                 Op::MakeList(n) => {
-                    let items = self.pop_n(n)?;
+                    let items = self.pop_n(*n)?;
                     self.push(Value::List(Rc::new(RefCell::new(items))));
                 }
                 Op::MakeStruct(name, fields) => {
                     let values = self.pop_n(fields.len())?;
-                    self.push(Value::Struct(
-                        name,
-                        Rc::new(RefCell::new(fields.into_iter().zip(values).collect())),
-                    ));
+                    self.push(Value::Struct(Rc::new(StructValue {
+                        name: name.clone(),
+                        fields: Rc::new(RefCell::new(fields.iter().cloned().zip(values).collect())),
+                    })));
                 }
                 Op::GetField(name) => {
                     let target = self.pop()?;
-                    let Value::Struct(_, fields) = target else {
+                    let Value::Struct(s) = target else {
                         return Err("Internal error: expected a struct".into());
                     };
-                    let value = fields
+                    let value = s
+                        .fields
                         .borrow()
-                        .get(&name)
+                        .get(name)
                         .cloned()
                         .ok_or("Internal error: field not found")?;
                     self.push(value);
@@ -433,69 +1417,82 @@ impl<'a> Vm<'a> {
                 Op::SetField(name) => {
                     let value = self.pop()?;
                     let target = self.pop()?;
-                    let Value::Struct(_, fields) = target else {
+                    let Value::Struct(s) = target else {
                         return Err("Internal error: expected a struct".into());
                     };
-                    let mut fields = fields
+                    let mut fields = s
+                        .fields
                         .try_borrow_mut()
                         .map_err(|_| "Internal error: conflicting field borrow")?;
                     let field = fields
-                        .get_mut(&name)
+                        .get_mut(name)
                         .ok_or("Internal error: field not found")?;
                     *field = value;
                 }
                 Op::MakeVariant(name, variant, n) => {
-                    let values = self.pop_n(n)?;
-                    self.push(Value::Variant(name, variant, values));
+                    let values = self.pop_n(*n)?;
+                    self.push(Value::Variant(Rc::new(VariantValue {
+                        enum_name: name.clone(),
+                        variant: variant.clone(),
+                        fields: values,
+                    })));
                 }
                 Op::IsVariant(name, variant) => {
                     let value = self.pop()?;
-                    self.push(Value::Bool(
-                        matches!(value, Value::Variant(n, v, _) if n == name && v == variant),
-                    ));
+                    self.push(Value::Bool(matches!(
+                        &value,
+                        Value::Variant(v) if &v.enum_name == name && &v.variant == variant
+                    )));
                 }
                 Op::VariantField(i) => {
                     let value = self.pop()?;
-                    let Value::Variant(_, _, fields) = value else {
+                    let Value::Variant(v) = value else {
                         return Err("Internal error: expected a variant".into());
                     };
                     self.push(
-                        fields
-                            .get(i)
+                        v.fields
+                            .get(*i)
                             .cloned()
                             .ok_or("Internal error: variant field not found")?,
                     );
                 }
                 Op::CallMethod(argc, candidates) => {
-                    let args = self.pop_n(argc + 1)?;
-                    let Some(Value::Struct(name, _)) = args.first() else {
-                        return Err("Internal error: expected a struct".into());
+                    let argc = *argc;
+                    let new_base = self.stack.len() - argc - 1;
+                    let idx = {
+                        let Some(Value::Struct(s)) = self.stack.get(new_base) else {
+                            return Err("Internal error: expected a struct".into());
+                        };
+                        *candidates
+                            .iter()
+                            .find(|(n, _)| n == &s.name)
+                            .map(|(_, i)| i)
+                            .ok_or("Internal error: Method not found")?
                     };
-                    let idx = candidates
-                        .iter()
-                        .find(|(n, _)| n == name)
-                        .map(|(_, i)| *i)
-                        .ok_or("Internal error: Method not found")?;
                     if self.frames.len() >= MAX_FRAMES {
                         return Err("Stack overflow".into());
                     }
-                    let chunk = &self.chunks[idx];
-                    let mut locals = vec![Value::Unit; chunk.nlocals];
-                    if chunk.nparams != args.len() {
+                    let chunk = &chunks[idx];
+                    if chunk.nparams != argc + 1 {
                         return Err("Internal error: incorrect method parameter count".into());
                     }
-                    for (i, value) in args.into_iter().enumerate() {
-                        locals[i] = if chunk.param_refs[i] {
-                            value
-                        } else {
-                            copy_value(&value).unwrap_or(value)
-                        };
+                    for i in 0..=argc {
+                        if !chunk.param_refs[i] {
+                            let slot = new_base + i;
+                            if matches!(
+                                self.stack[slot],
+                                Value::List(_) | Value::Struct(_) | Value::Variant(_)
+                            ) {
+                                let v = std::mem::replace(&mut self.stack[slot], Value::Unit);
+                                self.stack[slot] = copy_if_owned(v);
+                            }
+                        }
                     }
-                    self.frames.push(Frame {
-                        func: idx,
-                        ip: 0,
-                        locals,
-                    });
+                    self.stack.resize(new_base + chunk.nlocals, Value::Unit);
+                    self.frames.push(Frame { func, ip, base });
+                    func = idx;
+                    base = new_base;
+                    ip = 0;
                 }
                 Op::Index => {
                     let idx = self.pop_int()?;
@@ -544,30 +1541,35 @@ impl<'a> Vm<'a> {
                 }
 
                 Op::Call(func_idx, argc) => {
-                    let args = self.pop_n(argc)?;
+                    let argc = *argc;
                     if self.frames.len() >= MAX_FRAMES {
                         return Err("Stack overflow: too much recursion".to_string());
                     }
-                    let chunk = &self.chunks[func_idx];
+                    let chunk = &chunks[*func_idx];
                     if chunk.nparams != argc {
                         return Err(format!(
                             "Internal error: incorrect parameter count for `{}`",
                             chunk.name
                         ));
                     }
-                    let mut locals = vec![Value::Unit; chunk.nlocals];
-                    for (i, a) in args.into_iter().enumerate() {
-                        locals[i] = if chunk.param_refs[i] {
-                            a
-                        } else {
-                            copy_value(&a).unwrap_or(a)
-                        };
+                    let new_base = self.stack.len() - argc;
+                    for i in 0..argc {
+                        if !chunk.param_refs[i] {
+                            let slot = new_base + i;
+                            if matches!(
+                                self.stack[slot],
+                                Value::List(_) | Value::Struct(_) | Value::Variant(_)
+                            ) {
+                                let v = std::mem::replace(&mut self.stack[slot], Value::Unit);
+                                self.stack[slot] = copy_if_owned(v);
+                            }
+                        }
                     }
-                    self.frames.push(Frame {
-                        func: func_idx,
-                        ip: 0,
-                        locals,
-                    });
+                    self.stack.resize(new_base + chunk.nlocals, Value::Unit);
+                    self.frames.push(Frame { func, ip, base });
+                    func = *func_idx;
+                    base = new_base;
+                    ip = 0;
                 }
 
                 Op::CallBuiltin(b, argc) => {
@@ -589,19 +1591,26 @@ impl<'a> Vm<'a> {
                             "Side-effecting built-ins cannot be used in verification".into()
                         );
                     }
-                    let args = self.pop_n(argc)?;
-                    let result = self.call_builtin(b, args)?;
+                    let args = self.pop_n(*argc)?;
+                    let result = self.call_builtin(*b, args)?;
                     self.push(result);
                 }
 
                 Op::Return => {
                     let v = self.pop()?;
-                    self.frames.pop();
+                    self.stack.truncate(base);
                     self.push(v);
+                    match self.frames.pop() {
+                        Some(caller) => {
+                            func = caller.func;
+                            ip = caller.ip;
+                            base = caller.base;
+                        }
+                        None => return Ok(()),
+                    }
                 }
             }
         }
-        Ok(())
     }
 
     fn call_builtin(&mut self, b: Builtin, mut args: Vec<Value>) -> Result<Value, String> {
@@ -749,5 +1758,19 @@ impl<'a> Vm<'a> {
                 Ok(Value::Str(Rc::new(display_top(&v))))
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn value_stays_compact() {
+        assert!(
+            std::mem::size_of::<Value>() <= 16,
+            "Value grew to {} bytes; runtime values are moved on every stack operation",
+            std::mem::size_of::<Value>()
+        );
     }
 }

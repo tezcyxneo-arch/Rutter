@@ -614,15 +614,10 @@ impl Parser {
             if self.eat(&Tok::Newline) {
                 continue;
             }
-            let apos = self.peek_pos();
             let pattern = self.parse_pattern()?;
             self.expect(&Tok::Colon, "`:`")?;
             let body = self.parse_block()?;
-            arms.push(MatchArm {
-                pattern,
-                body,
-                pos: apos,
-            });
+            arms.push(MatchArm { pattern, body });
         }
         self.expect(&Tok::Dedent, "`match` blok sonu")?;
         if arms.is_empty() {
@@ -637,6 +632,53 @@ impl Parser {
 
     fn parse_pattern(&mut self) -> Result<Pattern, Error> {
         let tok = self.peek().clone();
+        match &tok.tok {
+            Tok::Int(v) => {
+                let v = *v;
+                self.bump();
+                return Ok(Pattern::Literal(PatternLit::Int(v), tok.pos));
+            }
+            Tok::Float(v) => {
+                let v = *v;
+                self.bump();
+                return Ok(Pattern::Literal(PatternLit::Float(v), tok.pos));
+            }
+            Tok::Str(s) => {
+                let s = s.clone();
+                self.bump();
+                return Ok(Pattern::Literal(PatternLit::Str(s), tok.pos));
+            }
+            Tok::True | Tok::False => {
+                let value = matches!(tok.tok, Tok::True);
+                self.bump();
+                return Ok(Pattern::Literal(PatternLit::Bool(value), tok.pos));
+            }
+            Tok::Minus => {
+                self.bump();
+                let next = self.peek().clone();
+                return match next.tok {
+                    Tok::Int(v) => {
+                        self.bump();
+                        let Some(v) = v.checked_neg() else {
+                            return Err(Error::at("Integer literal out of range", next.pos));
+                        };
+                        Ok(Pattern::Literal(PatternLit::Int(v), tok.pos))
+                    }
+                    Tok::Float(v) => {
+                        self.bump();
+                        Ok(Pattern::Literal(PatternLit::Float(-v), tok.pos))
+                    }
+                    other => Err(Error::at(
+                        format!(
+                            "Expected a number after `-` in a pattern, found {}",
+                            other.describe()
+                        ),
+                        next.pos,
+                    )),
+                };
+            }
+            _ => (),
+        }
         let mut first = match &tok.tok {
             Tok::Ident(name) => {
                 self.bump();
@@ -645,15 +687,15 @@ impl Parser {
             other => {
                 return Err(Error::at(
                     format!(
-                        "Expected a pattern (`_` or `Enum.Variant`), found {}",
-                        other.describe()
-                    ),
+                    "Expected a pattern (`_`, a literal, a binding, or `Enum.Variant`), found {}",
+                    other.describe()
+                ),
                     tok.pos,
                 ))
             }
         };
         if first == "_" {
-            return Ok(Pattern::Wildcard { pos: tok.pos });
+            return Ok(Pattern::Wildcard);
         }
         if (first == "Option" || first == "Result") && self.eat(&Tok::LBracket) {
             let mut types = vec![self.parse_type()?.to_string()];
@@ -663,6 +705,8 @@ impl Parser {
             }
             self.expect(&Tok::RBracket, "`]`")?;
             first = format!("{}[{}]", first, types.join(", "));
+        } else if !self.at(&Tok::Dot) {
+            return Ok(Pattern::Binding(first, tok.pos));
         }
         self.expect(&Tok::Dot, "`.` (write `Enum.Variant` for a pattern)")?;
         let (variant, _) = self.expect_ident("variant name")?;

@@ -58,6 +58,170 @@ pub(crate) fn decode(s: &str) -> Type {
     }
 }
 
+fn type_var_index(params: &[String], name: &str) -> Option<usize> {
+    params.iter().position(|p| p == name)
+}
+
+/// Matches a parameter type shape against an inferred argument type and fills
+/// any unresolved type parameters. Unsupported shapes are left to the type
+/// checker after monomorphization.
+fn unify_type_param(
+    pattern: &Type,
+    actual: &Type,
+    params: &[String],
+    inferred: &mut [Option<Type>],
+) {
+    match pattern {
+        Type::Named(n) if n.starts_with("Option[") || n.starts_with("Result[") => {
+            let Type::Named(a) = actual else {
+                return;
+            };
+            let Some((base, rest)) = n.split_once('[') else {
+                return;
+            };
+            if !a.starts_with(&format!("{}[", base)) || !a.ends_with(']') || !rest.ends_with(']') {
+                return;
+            }
+            let Some((_, arest)) = a.split_once('[') else {
+                return;
+            };
+            let p_args = split_types(&rest[..rest.len() - 1]);
+            let a_args = split_types(&arest[..arest.len() - 1]);
+            if p_args.len() != a_args.len() {
+                return;
+            }
+            for (p, a) in p_args.iter().zip(a_args.iter()) {
+                unify_type_param(&decode(p), &decode(a), params, inferred);
+            }
+        }
+        Type::Named(n) => {
+            if let Some(i) = type_var_index(params, n) {
+                if inferred[i].is_none() {
+                    inferred[i] = Some(actual.clone());
+                }
+            }
+        }
+        Type::List(inner) => {
+            if let Type::List(actual_inner) = actual {
+                unify_type_param(inner, actual_inner, params, inferred);
+            }
+        }
+        Type::Ref(inner) => {
+            if let Type::Ref(actual_inner) = actual {
+                unify_type_param(inner, actual_inner, params, inferred);
+            }
+        }
+        Type::RefMut(inner) => {
+            if let Type::RefMut(actual_inner) = actual {
+                unify_type_param(inner, actual_inner, params, inferred);
+            }
+        }
+        _ => (),
+    }
+}
+
+fn infer_expr_type(
+    expr: &Expr,
+    env: &HashMap<String, Type>,
+    instances: &Instances,
+) -> Option<Type> {
+    match expr {
+        Expr::Int(..) => Some(Type::Int),
+        Expr::Float(..) => Some(Type::Float),
+        Expr::Bool(..) => Some(Type::Bool),
+        Expr::Str(..) => Some(Type::Str),
+        Expr::Var(name, _) => env.get(name).cloned(),
+        Expr::List(items, _) => items
+            .first()
+            .and_then(|item| infer_expr_type(item, env, instances))
+            .map(|t| Type::List(Box::new(t))),
+        Expr::Unary { op, expr, .. } => match op {
+            UnOp::Neg => infer_expr_type(expr, env, instances),
+            UnOp::Not => Some(Type::Bool),
+        },
+        Expr::Binary {
+            op, left, right, ..
+        } => match op {
+            BinOp::Eq
+            | BinOp::NotEq
+            | BinOp::Lt
+            | BinOp::Le
+            | BinOp::Gt
+            | BinOp::Ge
+            | BinOp::And
+            | BinOp::Or => Some(Type::Bool),
+            BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Mod => {
+                infer_expr_type(left, env, instances)
+                    .or_else(|| infer_expr_type(right, env, instances))
+            }
+        },
+        Expr::Call { name, args, .. } => {
+            if let Some(ret) = instances.returns.get(name) {
+                return Some(ret.clone());
+            }
+            if let Some(def) = instances.defs.get(name) {
+                if def.type_params.is_empty() {
+                    return Some(def.ret.clone().unwrap_or(Type::Unit));
+                }
+            }
+            match name.as_str() {
+                "len" | "to_int" | "unix_ms" => Some(Type::Int),
+                "to_float" | "sqrt" => Some(Type::Float),
+                "str" | "json_field" | "http_get" => Some(Type::Str),
+                "abs" => args
+                    .first()
+                    .and_then(|a| infer_expr_type(a, env, instances)),
+                _ => None,
+            }
+        }
+        Expr::Index { target, .. } => match infer_expr_type(target, env, instances) {
+            Some(Type::List(inner)) => Some(*inner),
+            _ => None,
+        },
+        Expr::StructLit { name, .. } => Some(Type::Named(name.clone())),
+        Expr::Ref { target, .. } => {
+            infer_expr_type(target, env, instances).map(|t| Type::Ref(Box::new(t)))
+        }
+        Expr::Dot { target, .. } => match target.as_ref() {
+            // Enum construction (`Option[Int].Some(...)`, `Color.Red`) has a
+            // variable-shaped path that is not a local binding.
+            Expr::Var(name, _) if !env.contains_key(name) => Some(Type::Named(name.clone())),
+            _ => None,
+        },
+    }
+}
+
+fn fn_env(f: &FnDecl) -> HashMap<String, Type> {
+    f.params
+        .iter()
+        .map(|p| (p.name.clone(), p.ty.clone()))
+        .collect()
+}
+
+fn infer_generic_args(
+    def: &FnDecl,
+    sub: &Sub,
+    args: &[Expr],
+    env: &HashMap<String, Type>,
+    instances: &Instances,
+) -> Vec<Option<Type>> {
+    let mut inferred: Vec<Option<Type>> = vec![None; def.type_params.len()];
+    for (i, p) in def.params.iter().enumerate() {
+        let Some(arg) = args.get(i) else {
+            break;
+        };
+        if let Some(actual) = infer_expr_type(arg, env, instances) {
+            unify_type_param(&p.ty, &actual, &def.type_params, &mut inferred);
+        }
+    }
+    for t in inferred.iter_mut() {
+        if let Some(ty) = t {
+            *ty = substitute(ty, sub);
+        }
+    }
+    inferred
+}
+
 struct Instances {
     defs: HashMap<String, FnDecl>,
     names: HashMap<(String, Vec<String>), String>,
@@ -67,6 +231,7 @@ struct Instances {
     builtin_enabled: bool,
     builtin_names: HashMap<String, String>,
     builtin_enums: Vec<EnumDecl>,
+    returns: HashMap<String, Type>,
 }
 
 impl Instances {
@@ -142,12 +307,19 @@ impl Instances {
         }
         Ok(())
     }
-    fn call(&mut self, name: &mut String, pos: crate::error::Pos, sub: &Sub) -> Result<(), Error> {
+    fn call(
+        &mut self,
+        name: &mut String,
+        pos: crate::error::Pos,
+        sub: &Sub,
+        args: &[Expr],
+        env: &HashMap<String, Type>,
+    ) -> Result<(), Error> {
         let (base, encoded) = match name.split_once('#') {
             Some((base, args)) => (base.to_string(), Some(args.to_string())),
             None => (name.clone(), None),
         };
-        let Some(def) = self.defs.get(&base) else {
+        let Some(def) = self.defs.get(&base).cloned() else {
             if encoded.is_some() {
                 return Err(Error::at(
                     format!("Generic function not found: {}", base),
@@ -156,11 +328,25 @@ impl Instances {
             }
             return Ok(());
         };
-        let Some(encoded) = encoded else {
-            return Err(Error::at(
-                format!("Specify type arguments for `{}`", base),
-                pos,
-            ));
+        let encoded = match encoded {
+            Some(encoded) => encoded,
+            None => {
+                let inferred = infer_generic_args(&def, sub, args, env, self);
+                if inferred.iter().any(|t| t.is_none()) {
+                    return Err(Error::at(
+                        format!(
+                            "Specify type arguments for `{}` (type parameters could not be inferred from the arguments)",
+                            base
+                        ),
+                        pos,
+                    ));
+                }
+                inferred
+                    .into_iter()
+                    .map(|t| t.unwrap().to_string())
+                    .collect::<Vec<_>>()
+                    .join(",")
+            }
         };
         let types: Vec<Type> = split_types(&encoded)
             .iter()
@@ -203,8 +389,10 @@ impl Instances {
             p.ty = substitute(&p.ty, &bindings);
         }
         instance.ret = instance.ret.as_ref().map(|t| substitute(t, &bindings));
+        let ret_ty = instance.ret.clone().unwrap_or(Type::Unit);
         // Body annotations and nested calls are processed when dequeued.
         self.names.insert(key, generated.clone());
+        self.returns.insert(generated.clone(), ret_ty);
         self.pending.push(instance);
         self.substitutions.insert(generated.clone(), bindings);
         *name = generated;
@@ -212,48 +400,60 @@ impl Instances {
     }
 }
 
-fn expression(e: &mut Expr, sub: &Sub, instances: &mut Instances) -> Result<(), Error> {
+fn expression(
+    e: &mut Expr,
+    sub: &Sub,
+    instances: &mut Instances,
+    env: &HashMap<String, Type>,
+) -> Result<(), Error> {
     match e {
-        Expr::Var(name, pos) if instances.builtin_enabled => {
-            let mut ty = Type::Named(name.clone());
-            instances.builtin_type(&mut ty, *pos)?;
-            if let Type::Named(n) = ty {
-                *name = n;
+        Expr::Var(name, pos) => {
+            if name.starts_with("Option[") || name.starts_with("Result[") {
+                if let Type::Named(n) = substitute(&Type::Named(name.clone()), sub) {
+                    *name = n;
+                }
+            }
+            if instances.builtin_enabled {
+                let mut ty = Type::Named(name.clone());
+                instances.builtin_type(&mut ty, *pos)?;
+                if let Type::Named(n) = ty {
+                    *name = n;
+                }
             }
         }
         Expr::Call { name, args, pos } => {
-            for arg in args {
-                expression(arg, sub, instances)?;
+            for arg in args.iter_mut() {
+                expression(arg, sub, instances, env)?;
             }
-            instances.call(name, *pos, sub)?;
+            instances.call(name, *pos, sub, args, env)?;
         }
         Expr::Unary { expr, .. } | Expr::Ref { target: expr, .. } => {
-            expression(expr, sub, instances)?
+            expression(expr, sub, instances, env)?
         }
         Expr::Binary { left, right, .. } => {
-            expression(left, sub, instances)?;
-            expression(right, sub, instances)?;
+            expression(left, sub, instances, env)?;
+            expression(right, sub, instances, env)?;
         }
         Expr::Index { target, index, .. } => {
-            expression(target, sub, instances)?;
-            expression(index, sub, instances)?;
+            expression(target, sub, instances, env)?;
+            expression(index, sub, instances, env)?;
         }
         Expr::Dot { target, args, .. } => {
-            expression(target, sub, instances)?;
+            expression(target, sub, instances, env)?;
             if let Some(args) = args {
                 for arg in args {
-                    expression(arg, sub, instances)?;
+                    expression(arg, sub, instances, env)?;
                 }
             }
         }
         Expr::List(items, _) => {
             for item in items {
-                expression(item, sub, instances)?;
+                expression(item, sub, instances, env)?;
             }
         }
         Expr::StructLit { fields, .. } => {
             for (_, value, _) in fields {
-                expression(value, sub, instances)?;
+                expression(value, sub, instances, env)?;
             }
         }
         _ => (),
@@ -261,23 +461,40 @@ fn expression(e: &mut Expr, sub: &Sub, instances: &mut Instances) -> Result<(), 
     Ok(())
 }
 
-fn statements(body: &mut [Stmt], sub: &Sub, instances: &mut Instances) -> Result<(), Error> {
+fn statements(
+    body: &mut [Stmt],
+    sub: &Sub,
+    instances: &mut Instances,
+    env: &mut HashMap<String, Type>,
+) -> Result<(), Error> {
     for stmt in body {
         match stmt {
-            Stmt::Let { ty, init, pos, .. } => {
+            Stmt::Let {
+                name,
+                ty,
+                init,
+                pos,
+                ..
+            } => {
                 if let Some(t) = ty {
                     *t = substitute(t, sub);
                     instances.builtin_type(t, *pos)?;
                 }
-                expression(init, sub, instances)?;
+                expression(init, sub, instances, env)?;
+                if name != "_" {
+                    let inferred_ty = ty.clone().or_else(|| infer_expr_type(init, env, instances));
+                    if let Some(t) = inferred_ty {
+                        env.insert(name.clone(), t);
+                    }
+                }
             }
             Stmt::Assign { target, value, .. } => {
                 if let LValue::Index { index, .. } = target {
-                    expression(index, sub, instances)?;
+                    expression(index, sub, instances, env)?;
                 }
-                expression(value, sub, instances)?;
+                expression(value, sub, instances, env)?;
             }
-            Stmt::Expr(e) => expression(e, sub, instances)?,
+            Stmt::Expr(e) => expression(e, sub, instances, env)?,
             Stmt::If {
                 cond,
                 then_body,
@@ -285,47 +502,78 @@ fn statements(body: &mut [Stmt], sub: &Sub, instances: &mut Instances) -> Result
                 else_body,
                 ..
             } => {
-                expression(cond, sub, instances)?;
-                statements(then_body, sub, instances)?;
+                expression(cond, sub, instances, env)?;
+                let base = env.clone();
+                let mut then_env = base.clone();
+                statements(then_body, sub, instances, &mut then_env)?;
                 for (cond, body) in elifs {
-                    expression(cond, sub, instances)?;
-                    statements(body, sub, instances)?;
+                    expression(cond, sub, instances, env)?;
+                    let mut elif_env = base.clone();
+                    statements(body, sub, instances, &mut elif_env)?;
                 }
                 if let Some(body) = else_body {
-                    statements(body, sub, instances)?;
+                    let mut else_env = base;
+                    statements(body, sub, instances, &mut else_env)?;
                 }
             }
             Stmt::While { cond, body, .. } => {
-                expression(cond, sub, instances)?;
-                statements(body, sub, instances)?;
+                expression(cond, sub, instances, env)?;
+                let mut body_env = env.clone();
+                statements(body, sub, instances, &mut body_env)?;
             }
             Stmt::For {
-                start, end, body, ..
+                var,
+                start,
+                end,
+                body,
+                ..
             } => {
-                expression(start, sub, instances)?;
-                expression(end, sub, instances)?;
-                statements(body, sub, instances)?;
+                expression(start, sub, instances, env)?;
+                expression(end, sub, instances, env)?;
+                let mut body_env = env.clone();
+                body_env.insert(var.clone(), Type::Int);
+                statements(body, sub, instances, &mut body_env)?;
             }
-            Stmt::ForIn { iter, body, .. } => {
-                expression(iter, sub, instances)?;
-                statements(body, sub, instances)?;
+            Stmt::ForIn {
+                var, iter, body, ..
+            } => {
+                expression(iter, sub, instances, env)?;
+                let elem = match infer_expr_type(iter, env, instances) {
+                    Some(Type::List(inner)) => Some(*inner),
+                    _ => None,
+                };
+                let mut body_env = env.clone();
+                if let Some(t) = elem {
+                    body_env.insert(var.clone(), t);
+                }
+                statements(body, sub, instances, &mut body_env)?;
             }
             Stmt::Match {
                 scrutinee, arms, ..
             } => {
-                expression(scrutinee, sub, instances)?;
+                expression(scrutinee, sub, instances, env)?;
+                let sty = infer_expr_type(scrutinee, env, instances);
                 for arm in arms {
-                    if let Pattern::Variant { enum_name, pos, .. } = &mut arm.pattern {
-                        let mut ty = Type::Named(enum_name.clone());
-                        instances.builtin_type(&mut ty, *pos)?;
-                        if let Type::Named(n) = ty {
-                            *enum_name = n;
+                    match &mut arm.pattern {
+                        Pattern::Variant { enum_name, pos, .. } => {
+                            let mut ty = substitute(&Type::Named(enum_name.clone()), sub);
+                            instances.builtin_type(&mut ty, *pos)?;
+                            if let Type::Named(n) = ty {
+                                *enum_name = n;
+                            }
+                        }
+                        _ => (),
+                    }
+                    let mut arm_env = env.clone();
+                    if let Pattern::Binding(name, _) = &arm.pattern {
+                        if let Some(t) = &sty {
+                            arm_env.insert(name.clone(), t.clone());
                         }
                     }
-                    statements(&mut arm.body, sub, instances)?;
+                    statements(&mut arm.body, sub, instances, &mut arm_env)?;
                 }
             }
-            Stmt::Return { value: Some(e), .. } => expression(e, sub, instances)?,
+            Stmt::Return { value: Some(e), .. } => expression(e, sub, instances, env)?,
             _ => (),
         }
     }
@@ -355,6 +603,10 @@ pub fn expand(program: &mut Program) -> Result<(), Error> {
             return Err(Error::global(format!("Duplicate function: {}", name)));
         }
     }
+    let mut returns: HashMap<String, Type> = HashMap::new();
+    for f in &regular {
+        returns.insert(f.name.clone(), f.ret.clone().unwrap_or(Type::Unit));
+    }
     let mut instances = Instances {
         defs,
         names: HashMap::new(),
@@ -364,13 +616,16 @@ pub fn expand(program: &mut Program) -> Result<(), Error> {
         builtin_enabled: false,
         builtin_names: HashMap::new(),
         builtin_enums: Vec::new(),
+        returns,
     };
     for f in &mut regular {
-        statements(&mut f.body, &Sub::new(), &mut instances)?;
+        let mut env = fn_env(f);
+        statements(&mut f.body, &Sub::new(), &mut instances, &mut env)?;
     }
     while let Some(mut f) = instances.pending.pop() {
         let sub = instances.substitutions.remove(&f.name).unwrap_or_default();
-        statements(&mut f.body, &sub, &mut instances)?;
+        let mut env = fn_env(&f);
+        statements(&mut f.body, &sub, &mut instances, &mut env)?;
         regular.push(f);
     }
     program.fns = regular;
@@ -382,7 +637,8 @@ pub fn expand(program: &mut Program) -> Result<(), Error> {
         if let Some(ret) = &mut f.ret {
             instances.builtin_type(ret, f.pos)?;
         }
-        statements(&mut f.body, &Sub::new(), &mut instances)?;
+        let mut env = fn_env(f);
+        statements(&mut f.body, &Sub::new(), &mut instances, &mut env)?;
     }
     for st in &mut program.structs {
         for field in &mut st.fields {

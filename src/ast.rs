@@ -22,11 +22,6 @@ pub enum Type {
 }
 
 impl Type {
-    /// Owned types are moved during assignment or calls.
-    pub fn is_move(&self) -> bool {
-        matches!(self, Type::List(_))
-    }
-
     pub fn is_ref(&self) -> bool {
         matches!(self, Type::Ref(_) | Type::RefMut(_))
     }
@@ -265,11 +260,21 @@ pub enum LValue {
     },
 }
 
+#[derive(Debug, Clone, PartialEq)]
+pub enum PatternLit {
+    Int(i64),
+    Float(f64),
+    Bool(bool),
+    Str(String),
+}
+
 #[derive(Debug, Clone)]
 pub enum Pattern {
-    Wildcard {
-        pos: Pos,
-    },
+    Wildcard,
+    /// Binds the whole scrutinee to a local variable (`x:`).
+    Binding(String, Pos),
+    /// Matches a scalar literal (`0:`, `"ok":`, `true:`).
+    Literal(PatternLit, Pos),
     Variant {
         enum_name: String,
         variant: String,
@@ -282,7 +287,6 @@ pub enum Pattern {
 pub struct MatchArm {
     pub pattern: Pattern,
     pub body: Vec<Stmt>,
-    pub pos: Pos,
 }
 
 #[derive(Debug, Clone)]

@@ -114,6 +114,118 @@ fn main():
 }
 
 #[test]
+fn formal_contract_verification() {
+    let dir = std::env::temp_dir().join(format!("rutter_formal_test_{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let source = dir.join("main.rt");
+    fs::write(
+        &source,
+        r#"
+fn square(n: Int) -> Int:
+    requires(n >= 0 and n <= 1000)
+    ensures(result >= 0)
+    if n == 0:
+        return 0
+    return n * n
+
+fn linear(n: Int) -> Int:
+    requires(n >= 0 and n <= 10)
+    ensures(result > 0)
+    return n
+
+fn div_const(n: Int) -> Int:
+    requires(n >= 0 and n <= 100)
+    ensures(result >= 0)
+    return n / 2
+
+fn overflow(n: Int) -> Int:
+    requires(n >= 0)
+    ensures(result >= 0)
+    return n * n
+
+fn zero_div(n: Int) -> Int:
+    requires(n >= 0 and n <= 10)
+    ensures(result >= 0)
+    return 10 / n
+
+fn loop(n: Int) -> Int:
+    ensures(result >= 0)
+    let mut i = 0
+    while i < n:
+        i += 1
+    return i
+
+fn effect(n: Int) -> Int:
+    ensures(result >= 0)
+    print(n)
+    return n
+
+fn main():
+    pass
+"#,
+    )
+    .unwrap();
+    let verify = |name: &str| {
+        rutter()
+            .arg("verify")
+            .arg(&source)
+            .arg(name)
+            .output()
+            .unwrap()
+    };
+    let good = verify("square");
+    assert!(good.status.success(), "{}", stderr(&good));
+    let report: serde_json::Value = serde_json::from_str(&stdout(&good)).unwrap();
+    assert_eq!(report["status"], "passed");
+    assert_eq!(report["proved"], true);
+    assert_eq!(report["method"], "formal_symbolic");
+    assert_eq!(report["domain"], "all_i64");
+    assert_eq!(report["paths"], 2);
+    assert!(report["obligations"].as_u64().unwrap() >= 3);
+    assert!(verify("div_const").status.success());
+
+    let bad = verify("linear");
+    assert!(!bad.status.success());
+    let report: serde_json::Value = serde_json::from_str(&stdout(&bad)).unwrap();
+    assert_eq!(report["status"], "failed");
+    assert_eq!(report["proved"], false);
+    assert_eq!(report["input"], 0);
+    assert!(report["error"]
+        .as_str()
+        .unwrap()
+        .contains("ensures contract violated"));
+
+    let overflow = verify("overflow");
+    assert!(!overflow.status.success());
+    let report: serde_json::Value = serde_json::from_str(&stdout(&overflow)).unwrap();
+    assert_eq!(report["status"], "failed");
+    assert!(report["error"]
+        .as_str()
+        .unwrap()
+        .contains("Integer overflow"));
+
+    let div_zero = verify("zero_div");
+    assert!(!div_zero.status.success());
+    let report: serde_json::Value = serde_json::from_str(&stdout(&div_zero)).unwrap();
+    assert_eq!(report["status"], "failed");
+    assert_eq!(report["input"], 0);
+    assert!(report["error"]
+        .as_str()
+        .unwrap()
+        .contains("Division by zero"));
+
+    for (name, reason) in [("loop", "loops"), ("effect", "side-effecting")] {
+        let unknown = verify(name);
+        assert!(!unknown.status.success());
+        let report: serde_json::Value = serde_json::from_str(&stdout(&unknown)).unwrap();
+        assert_eq!(report["status"], "incomplete");
+        assert_eq!(report["proved"], false);
+        assert!(report["reason"].as_str().unwrap().contains(reason));
+    }
+    fs::remove_dir_all(dir).unwrap();
+}
+
+#[test]
 fn http_get_vm_and_native() {
     use std::io::{Read, Write};
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
@@ -201,6 +313,13 @@ fn example_fibonacci() {
     assert!(out.contains("fib( 9 ) = 34"), "cikti: {}", out);
     assert!(out.contains("fib( 0 ) = 0"));
     assert_eq!(out.lines().count(), 10);
+}
+
+#[test]
+fn example_loops() {
+    let o = run_example("loops.rt");
+    assert!(o.status.success(), "stderr: {}", stderr(&o));
+    assert_eq!(stdout(&o).trim(), "45 369051 145 199");
 }
 
 #[test]
@@ -507,6 +626,14 @@ fn error_unknown_variable() {
 }
 
 #[test]
+fn error_path_has_no_verbatim_prefix() {
+    let o = run_source("readable_path", "fn main():\n    print(missing)\n");
+    let err = stderr(&o);
+    assert!(err.contains("test.rt:2:11"), "{}", err);
+    assert!(!err.contains(r"\\?\"), "{}", err);
+}
+
+#[test]
 fn error_break_outside_loop() {
     assert_compile_error("break", "fn main():\n    break\n", "break");
 }
@@ -662,6 +789,92 @@ fn struct_fields_and_methods() {
 }
 
 #[test]
+fn example_patterns() {
+    let o = run_example("patterns.rt");
+    assert!(o.status.success(), "{}", stderr(&o));
+    assert_eq!(
+        stdout(&o),
+        "zero one 9\nHello, Ada Hello, Rust\nfalse true\n"
+    );
+}
+
+#[test]
+fn native_scalar_matching_matches_vm() {
+    let dir = std::env::temp_dir().join(format!("rutter_native_patterns_{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let binary = dir.join(format!("program{}", std::env::consts::EXE_SUFFIX));
+    let build = rutter()
+        .arg("build")
+        .arg(example("patterns.rt"))
+        .arg(&binary)
+        .output()
+        .unwrap();
+    assert!(build.status.success(), "{}", stderr(&build));
+    let native = Command::new(&binary).output().unwrap();
+    let vm = run_example("patterns.rt");
+    assert!(native.status.success(), "{}", stderr(&native));
+    assert_eq!(stdout(&native), stdout(&vm));
+    remove_build_artifacts(&binary);
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn scalar_matching_negatives() {
+    assert_compile_error(
+        "match_inexhaustive_int",
+        "fn main():\n    let n = 1\n    match n:\n        1:\n            pass\n",
+        "Non-exhaustive `match`",
+    );
+    assert_compile_error(
+        "match_inexhaustive_bool",
+        "fn main():\n    let b = true\n    match b:\n        true:\n            pass\n",
+        "missing literal patterns",
+    );
+    assert_compile_error(
+        "match_duplicate_literal",
+        "fn main():\n    let n = 1\n    match n:\n        1:\n            pass\n        1:\n            pass\n        _:\n            pass\n",
+        "same literal pattern",
+    );
+    assert_compile_error(
+        "match_literal_type",
+        "fn main():\n    let n = 1\n    match n:\n        \"one\":\n            pass\n        _:\n            pass\n",
+        "Literal pattern has type",
+    );
+    assert_compile_error(
+        "match_variant_scalar",
+        "fn main():\n    let n = 1\n    match n:\n        Outcome.Value(x):\n            pass\n",
+        "requires an enum value",
+    );
+    assert_compile_error(
+        "match_binding_scope",
+        "fn main():\n    let n = 1\n    match n:\n        x:\n            print(x)\n    print(x)\n",
+        "Undefined variable",
+    );
+}
+
+#[test]
+fn generic_inference_positive() {
+    let source = "fn identity[T](x: T) -> T:\n    return x\n\nfn head[T](xs: List[T]) -> T:\n    return xs[0]\n\nfn wrap[T](x: T) -> List[T]:\n    return [x]\n\nfn unwrap_or[T](value: Option[T], fallback: T) -> T:\n    match value:\n        Option[T].Some(x):\n            return x\n        Option[T].None:\n            return fallback\n\nfn main():\n    print(identity(42), identity(\"ok\"), identity(3.5), identity(true))\n    print(head([7, 8]), wrap(11)[0])\n    let n = 5\n    print(identity(n), identity(identity(3)))\n    print(unwrap_or(Option[Int].Some(7), 0), unwrap_or(Option[Str].None, \"fallback\"))\n";
+    let o = run_source("generic_infer", source);
+    assert!(o.status.success(), "{}", stderr(&o));
+    assert_eq!(stdout(&o), "42 ok 3.5 true\n7 11\n5 3\n7 fallback\n");
+}
+
+#[test]
+fn generic_inference_negatives() {
+    assert_compile_error(
+        "generic_infer_missing",
+        "fn identity[T](x: T) -> T:\n    return x\n\nfn main():\n    print(identity())\n",
+        "Specify type arguments",
+    );
+    assert_compile_error(
+        "generic_infer_conflict",
+        "fn pair[T](a: T, b: T) -> T:\n    return a\n\nfn main():\n    print(pair(1, \"x\"))\n",
+        "expects `Int`",
+    );
+}
+
+#[test]
 fn enum_matching() {
     let o = run_source("enum_run", "enum Outcome:\n    Value(Int)\n    Empty\n\nfn main():\n    let s = Outcome.Value(42)\n    match s:\n        Outcome.Value(n):\n            print(n)\n        Outcome.Empty:\n            print(0)\n");
     assert!(o.status.success(), "{}", stderr(&o));
@@ -700,6 +913,97 @@ fn native_matches_vm() {
     remove_build_artifacts(&binary);
     fs::remove_file(source).unwrap();
     let _ = fs::remove_dir(dir);
+}
+
+#[test]
+fn fused_loops_match_vm_and_native() {
+    let program = r#"
+fn chain_from_counter(n: Int) -> Int:
+    let mut total = 0
+    for i in 0..n:
+        total = total + i
+    return total
+
+fn multi_local(n: Int) -> Int:
+    let mut x = 1
+    let mut y = 5
+    for i in 0..n:
+        x = x * 2 + x
+        y = (y * 3 + i) % 1000000007
+    return x + y
+
+fn copy_loop(n: Int) -> Int:
+    let mut a = 1
+    let mut b = 2
+    for i in 0..n:
+        let t = a + b
+        b = a
+        a = t
+    return a
+
+fn tricky(n: Int) -> Int:
+    let mut x = 3
+    let mut y = 5
+    for i in 0..n:
+        x = x * 2 + x
+        y = (y * 3 + i) % 1000003
+    return x + y
+
+fn fib(n: Int) -> Int:
+    let mut a = 0
+    let mut b = 1
+    for i in 0..n:
+        let t = (a + b) % 1000000007
+        a = b
+        b = t
+    return a
+
+fn first_write(n: Int) -> Int:
+    let mut out = 0
+    for i in 0..n:
+        let t = i * 3 + 1
+        out = out + t
+    return out
+
+fn main():
+    print(chain_from_counter(10), multi_local(10), copy_loop(10), tricky(10), fib(20), first_write(10))
+"#;
+    let vm = run_source("fused_loops_vm", program);
+    assert!(vm.status.success(), "{}", stderr(&vm));
+    assert_eq!(stdout(&vm).trim(), "45 369051 199 487149 6765 145");
+
+    let dir = std::env::temp_dir().join(format!("rutter_fused_native_{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let source = dir.join("program.rt");
+    let binary = dir.join(format!("program{}", std::env::consts::EXE_SUFFIX));
+    fs::write(&source, program).unwrap();
+    let build = rutter()
+        .arg("build")
+        .arg(&source)
+        .arg(&binary)
+        .output()
+        .unwrap();
+    assert!(build.status.success(), "{}", stderr(&build));
+    let native = Command::new(&binary).output().unwrap();
+    assert!(native.status.success(), "{}", stderr(&native));
+    assert_eq!(stdout(&vm), stdout(&native));
+    remove_build_artifacts(&binary);
+    fs::remove_file(source).unwrap();
+    let _ = fs::remove_dir(dir);
+
+    let overflow = run_source(
+        "fused_loop_overflow",
+        "fn main():\n    let mut x = 1\n    for i in 0..10:\n        x = x * 1000000000000\n    print(x)\n",
+    );
+    assert!(!overflow.status.success());
+    assert!(stderr(&overflow).contains("Integer overflow"));
+
+    let division = run_source(
+        "fused_loop_division",
+        "fn main():\n    let mut x = 5\n    for i in 0..10:\n        x = x / (i - 2)\n    print(x)\n",
+    );
+    assert!(!division.status.success());
+    assert!(stderr(&division).contains("Division by zero"));
 }
 
 #[test]
@@ -873,7 +1177,7 @@ fn native_contracts() {
 fn generics_and_result() {
     let run = run_example("generics.rt");
     assert!(run.status.success(), "{}", stderr(&run));
-    assert_eq!(stdout(&run), "42 Welcome\n5\n");
+    assert_eq!(stdout(&run), "42 Welcome\n7 inferred\n5\n");
     let test = rutter()
         .arg("test")
         .arg(example("generics.rt"))
