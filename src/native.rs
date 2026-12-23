@@ -276,6 +276,15 @@ fn expr(ctx: &Context, e: &Expr) -> Result<String, String> {
                     "{{ let xs: Vec<f64> = {}; assert!(!xs.is_empty(), \"softmax expects a non-empty list\"); let mut max_v = xs[0]; for v in xs.iter().copied() {{ if v > max_v {{ max_v = v; }} }} let mut sum = 0.0f64; let mut exps: Vec<f64> = Vec::new(); for v in xs.iter().copied() {{ let e = (v - max_v).exp(); sum += e; exps.push(e); }} exps.into_iter().map(|e| e / sum).collect::<Vec<f64>>() }}",
                     args[0]
                 ),
+                "str_contains" => format!("({}).contains(&({}) as &str)", args[0], args[1]),
+                "str_starts_with" => format!("({}).starts_with(&({}) as &str)", args[0], args[1]),
+                "str_ends_with" => format!("({}).ends_with(&({}) as &str)", args[0], args[1]),
+                "str_replace" => format!("({}).replace(&({}) as &str, &({}) as &str)", args[0], args[1], args[2]),
+                "str_trim" => format!("({}).trim().to_string()", args[0]),
+                "str_lower" => format!("({}).to_lowercase()", args[0]),
+                "str_upper" => format!("({}).to_uppercase()", args[0]),
+                "str_split" => format!("{{ let s: String = {}; let sep: String = {}; if sep.is_empty() {{ s.chars().map(|c| c.to_string()).collect::<Vec<String>>() }} else {{ s.split(&sep).map(|p| p.to_string()).collect::<Vec<String>>() }} }}", args[0], args[1]),
+                "str_slice" => format!("{{ let s: String = {}; let mut a: i64 = {}; let mut b: i64 = {}; let chars: Vec<char> = s.chars().collect(); let len: i64 = chars.len() as i64; if a < 0 {{ a = len + a; }} if b < 0 {{ b = len + b; }} if a < 0 {{ a = 0; }} if b < 0 {{ b = 0; }} if a > len {{ a = len; }} if b > len {{ b = len; }} if b < a {{ b = a; }} chars[(a as usize)..(b as usize)].iter().collect::<String>() }}", args[0], args[1], args[2]),
                 "panic" => format!("panic!(\"{{}}\", {})", args[0]),
                 _ => format!("f_{}({})", name, args.join(",")),
             }
