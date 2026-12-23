@@ -1,0 +1,277 @@
+﻿# Burn core port demo (Rutter)
+# Ported/translated from real Burn source modules:
+# - burn/crates/burn-tensor/src/tensor/api/{base.rs,numeric.rs}  -> Tensor ops
+# - burn/crates/burn-nn/src/modules/linear.rs                    -> LinearConfig/Linear
+# - burn/crates/burn-nn/src/activation/{relu,gelu,sigmoid,silu,tanh}.rs -> activations
+# - burn/crates/burn-nn/src/loss/{mse,cross_entropy,reduction}.rs -> losses
+#
+# This demo is self-contained so it can be run directly.
+
+# --- tensor (representative) ---
+struct Tensor:
+    data: List[Float]
+    shape: List[Int]
+
+fn tensor_from_data(data: List[Float], shape: List[Int]) -> Tensor:
+    return Tensor { data: data, shape: shape }
+
+fn copy_shape_from(t: &Tensor) -> List[Int]:
+    let mut out: List[Int] = []
+    let mut i = 0
+    while i < len(t.shape):
+        push(out, t.shape[i])
+        i = i + 1
+    return out
+
+fn approx_exp(x: Float) -> Float:
+    let mut term = 1.0
+    let mut sum = 1.0
+    let mut i = 1
+    while i < 30:
+        term = term * x / to_float(i)
+        sum = sum + term
+        i = i + 1
+    return sum
+
+fn approx_ln(x: Float) -> Float:
+    if x <= 0.0:
+        return -1000000.0
+    let mut y = 0.0
+    let mut v = x
+    while v > 2.718281828:
+        v = v / 2.718281828
+        y = y + 1.0
+    while v < 0.367879441:
+        v = v * 2.718281828
+        y = y - 1.0
+    let z = (v - 1.0) / (v + 1.0)
+    let z2 = z * z
+    let mut term = z
+    let mut sum = z
+    let mut n = 1
+    while n < 20:
+        term = term * z2
+        sum = sum + term / to_float(2 * n + 1)
+        n = n + 1
+    return y + 2.0 * sum
+fn tensor_add(a: &Tensor, b: &Tensor) -> Tensor:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(a.data):
+        let mut bv = 0.0
+        if i < len(b.data):
+            bv = b.data[i]
+        push(out, a.data[i] + bv)
+        i = i + 1
+    return Tensor { data: out, shape: copy_shape_from(a) }
+
+fn tensor_mul_scalar(a: &Tensor, scalar: Float) -> Tensor:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(a.data):
+        push(out, a.data[i] * scalar)
+        i = i + 1
+    return Tensor { data: out, shape: copy_shape_from(a) }
+
+fn tensor_matmul_vec(weight_data: &List[Float], input_data: &List[Float], out_features: Int, in_features: Int) -> Tensor:
+    let mut out: List[Float] = []
+    let mut o = 0
+    while o < out_features:
+        let mut sum = 0.0
+        let mut i = 0
+        while i < in_features:
+            sum = sum + weight_data[o * in_features + i] * input_data[i]
+            i = i + 1
+        push(out, sum)
+        o = o + 1
+    return Tensor { data: out, shape: [out_features] }
+
+# --- module / linear (representative) ---
+struct LinearConfig:
+    d_input: Int
+    d_output: Int
+    bias: Bool
+
+fn linear_config_new(d_input: Int, d_output: Int) -> LinearConfig:
+    return LinearConfig { d_input: d_input, d_output: d_output, bias: true }
+
+struct Linear:
+    weight: Tensor
+    bias: List[Float]
+    has_bias: Bool
+    d_input: Int
+    d_output: Int
+
+fn linear_init(config: &LinearConfig, weight_data: List[Float], bias: List[Float]) -> Linear:
+    # In real Burn, init uses an Initializer; here we accept explicit weights for a concrete demo.
+    return Linear {
+        weight: tensor_from_data(weight_data, [config.d_output, config.d_input]),
+        bias: bias,
+        has_bias: config.bias,
+        d_input: config.d_input,
+        d_output: config.d_output
+    }
+
+fn linear_forward(layer: &Linear, input: &Tensor) -> Tensor:
+    let mut out_data: List[Float] = []
+    let mut o = 0
+    while o < layer.d_output:
+        let mut sum = 0.0
+        let mut i = 0
+        while i < layer.d_input:
+            sum = sum + layer.weight.data[o * layer.d_input + i] * input.data[i]
+            i = i + 1
+        push(out_data, sum)
+        o = o + 1
+    let mut out = Tensor { data: out_data, shape: [layer.d_output] }
+    if layer.has_bias:
+        let mut biased: List[Float] = []
+        let mut i = 0
+        while i < layer.d_output:
+            push(biased, out.data[i] + layer.bias[i])
+            i = i + 1
+        return Tensor { data: biased, shape: copy_shape_from(&out) }
+    return out
+
+struct Relu:
+    _dummy: Int
+
+fn relu_new() -> Relu:
+    return Relu { _dummy: 0 }
+
+fn relu_forward(_layer: &Relu, x: &Tensor) -> Tensor:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(x.data):
+        push(out, relu(x.data[i]))
+        i = i + 1
+    return Tensor { data: out, shape: copy_shape_from(x) }
+
+fn activation_gelu(x: Float) -> Float:
+    let x3 = x * x * x
+    let inner = 0.7978845608 * (x + 0.044715 * x3)
+    return 0.5 * x * (1.0 + tanh(inner))
+
+struct Gelu:
+    approximate: Bool
+
+fn gelu_new() -> Gelu:
+    return Gelu { approximate: false }
+
+fn gelu_forward(layer: &Gelu, x: &Tensor) -> Tensor:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(x.data):
+        let _ = layer.approximate
+        push(out, activation_gelu(x.data[i]))
+        i = i + 1
+    return Tensor { data: out, shape: copy_shape_from(x) }
+
+fn activation_silu(x: Float) -> Float:
+    return x * sigmoid(x)
+
+# --- loss (representative) ---
+enum Reduction:
+    Mean
+    Sum
+    Auto
+
+struct MseLoss:
+    _dummy: Int
+
+fn mse_loss_new() -> MseLoss:
+    return MseLoss { _dummy: 0 }
+
+fn mse_forward(loss: &MseLoss, logits: &Tensor, targets: &Tensor, reduction: Reduction) -> Float:
+    let _ = loss._dummy
+    let mut total = 0.0
+    let mut i = 0
+    while i < len(logits.data):
+        let d = logits.data[i] - targets.data[i]
+        total = total + d * d
+        i = i + 1
+    match reduction:
+        Reduction.Mean:
+            return total / to_float(len(logits.data))
+        Reduction.Sum:
+            return total
+        Reduction.Auto:
+            return total / to_float(len(logits.data))
+
+
+
+fn cross_entropy_forward(logits: &List[Float], target: Int, num_classes: Int) -> Float:
+    # Single-sample cross entropy (log-softmax + NLL)
+    let mut maxv = logits[0]
+    let mut i = 1
+    while i < num_classes:
+        if logits[i] > maxv:
+            maxv = logits[i]
+        i = i + 1
+    let mut sum_exp = 0.0
+    i = 0
+    while i < num_classes:
+        sum_exp = sum_exp + approx_exp(logits[i] - maxv)
+        i = i + 1
+    let log_prob = (logits[target] - maxv) - approx_ln(sum_exp)
+    return 0.0 - log_prob
+
+fn main():
+    print("=== Burn port demo (Rutter) ===")
+
+    # Tensor ops
+    let a = tensor_from_data([1.0, 2.0, 3.0, 4.0], [2, 2])
+    let b = tensor_from_data([0.5, 0.5, 0.5, 0.5], [2, 2])
+    let c = tensor_add(&a, &b)
+    let d = tensor_mul_scalar(&a, 2.0)
+    print("tensor add:")
+    print(c.data)
+    print("tensor mul_scalar:")
+    print(d.data)
+
+    # Linear module
+    let config = linear_config_new(3, 2)
+    let mut layer = linear_init(&config, [0.2, -0.1, 0.4, -0.5, 0.3, 0.2], [0.1, 0.0])
+
+    let x = tensor_from_data([1.0, 2.0, 3.0], [3])
+    let logits = linear_forward(&layer, &x)
+    print("linear forward logits:")
+    print(logits.data)
+
+    # Activations
+    let relu_layer = relu_new()
+    let gelu_layer = gelu_new()
+    let relu_out = relu_forward(&relu_layer, &logits)
+    let gelu_out = gelu_forward(&gelu_layer, &logits)
+    print("relu:")
+    print(relu_out.data)
+    print("gelu:")
+    print(gelu_out.data)
+    print("silu(1.0):")
+    print(activation_silu(1.0))
+
+    # Losses
+    let mse = mse_loss_new()
+    let pred = tensor_from_data([1.0, 2.0, 3.0], [3])
+    let target = tensor_from_data([1.0, 1.0, 2.0], [3])
+    print("mse mean:")
+    print(mse_forward(&mse, &pred, &target, Reduction.Mean))
+    print("mse sum:")
+    print(mse_forward(&mse, &pred, &target, Reduction.Sum))
+
+    let ce_logits = [2.0, 0.5, -1.0]
+    print("cross entropy (target=0):")
+    print(cross_entropy_forward(&ce_logits, 0, 3))
+
+
+
+
+
+
+
+
+
+
+
+
+

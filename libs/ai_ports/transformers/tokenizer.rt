@@ -1,0 +1,191 @@
+﻿# Ported concepts from:
+# - transformers/src/transformers/tokenization_utils_base.py (BatchEncoding, special tokens)
+# - transformers/src/transformers/models/bert/tokenization_bert.py (BertTokenizer / WordPiece)
+
+struct BatchEncoding:
+    input_ids: List[Int]
+    attention_mask: List[Int]
+    token_type_ids: List[Int]
+
+struct EncodingFast:
+    ids: List[Int]
+    type_ids: List[Int]
+    attention_mask: List[Int]
+
+struct BertTokenizer:
+    vocab_tokens: List[Str]
+    vocab_ids: List[Int]
+    unk_token: Str
+    sep_token: Str
+    pad_token: Str
+    cls_token: Str
+    mask_token: Str
+    unk_token_id: Int
+    sep_token_id: Int
+    pad_token_id: Int
+    cls_token_id: Int
+    mask_token_id: Int
+    do_lower_case: Bool
+    model_max_length: Int
+
+fn bert_tokenizer_new() -> BertTokenizer:
+    # Minimal demo vocabulary inspired by BERT special tokens.
+    let vocab_tokens = ["[PAD]", "[UNK]", "[CLS]", "[SEP]", "[MASK]", "the", "cat", "sat", "on", "mat", "a", "dog", "is", "good", "bad", "hello", "world", "##s", "##ing"]
+    let vocab_ids = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]
+    return BertTokenizer {
+        vocab_tokens: vocab_tokens,
+        vocab_ids: vocab_ids,
+        unk_token: "[UNK]",
+        sep_token: "[SEP]",
+        pad_token: "[PAD]",
+        cls_token: "[CLS]",
+        mask_token: "[MASK]",
+        unk_token_id: 1,
+        sep_token_id: 3,
+        pad_token_id: 0,
+        cls_token_id: 2,
+        mask_token_id: 4,
+        do_lower_case: true,
+        model_max_length: 512,
+    }
+
+fn vocab_lookup(self: &BertTokenizer, token: Str) -> Int:
+    let mut i = 0
+    while i < len(self.vocab_tokens):
+        if self.vocab_tokens[i] == token:
+            return self.vocab_ids[i]
+        i = i + 1
+    return self.unk_token_id
+
+fn vocab_lookup_id(self: &BertTokenizer, id: Int) -> Str:
+    let mut i = 0
+    while i < len(self.vocab_ids):
+        if self.vocab_ids[i] == id:
+            return self.vocab_tokens[i]
+        i = i + 1
+    return self.unk_token
+
+fn convert_tokens_to_ids(self: &BertTokenizer, tokens: &List[Str]) -> List[Int]:
+    let mut ids: List[Int] = []
+    for token in tokens:
+        push(ids, self.vocab_lookup(token))
+    return ids
+
+fn convert_ids_to_tokens(self: &BertTokenizer, ids: &List[Int]) -> List[Str]:
+    let mut tokens: List[Str] = []
+    for id in ids:
+        push(tokens, self.vocab_lookup_id(id))
+    return tokens
+
+fn build_inputs_with_special_tokens(self: &BertTokenizer, token_ids_0: &List[Int], token_ids_1: &List[Int]) -> List[Int]:
+    # BERT: [CLS] A [SEP] B [SEP]
+    let mut out: List[Int] = []
+    push(out, self.cls_token_id)
+    for id in token_ids_0:
+        push(out, id)
+    push(out, self.sep_token_id)
+    if len(token_ids_1) > 0:
+        for id in token_ids_1:
+            push(out, id)
+        push(out, self.sep_token_id)
+    return out
+
+fn create_token_type_ids_from_sequences(self: &BertTokenizer, token_ids_0: &List[Int], token_ids_1: &List[Int]) -> List[Int]:
+    # Mirrors BertTokenizer.create_token_type_ids_from_sequences
+    let mut out: List[Int] = []
+    push(out, 0)
+    for id in token_ids_0:
+        push(out, 0)
+    push(out, 0)
+    if len(token_ids_1) > 0:
+        for id in token_ids_1:
+            push(out, 1)
+        push(out, 1)
+    return out
+
+fn create_attention_mask(input_ids: &List[Int]) -> List[Int]:
+    let mut mask: List[Int] = []
+    for id in input_ids:
+        push(mask, 1)
+    return mask
+
+fn truncate_sequences(ids: &List[Int], max_length: Int) -> List[Int]:
+    let mut out: List[Int] = []
+    let mut i = 0
+    while i < len(ids) and i < max_length:
+        push(out, ids[i])
+        i = i + 1
+    return out
+
+fn pad_ids(ids: &List[Int], pad_id: Int, target_len: Int) -> List[Int]:
+    let mut out: List[Int] = []
+    for id in ids:
+        push(out, id)
+    while len(out) < target_len:
+        push(out, pad_id)
+    return out
+
+fn encode_tokens(self: &BertTokenizer, tokens: &List[Str], max_length: Int) -> BatchEncoding:
+    # Pre-tokenized input path (mirrors PreTokenizedInput support).
+    let token_ids = self.convert_tokens_to_ids(tokens)
+    let empty: List[Int] = []
+    let mut input_ids = self.build_inputs_with_special_tokens(&token_ids, &empty)
+    input_ids = truncate_sequences(&input_ids, max_length)
+    let attention_mask = create_attention_mask(&input_ids)
+    let mut token_type_ids: List[Int] = []
+    for id in input_ids:
+        push(token_type_ids, 0)
+    return BatchEncoding { input_ids: input_ids, attention_mask: attention_mask, token_type_ids: token_type_ids }
+
+fn encode_pair_tokens(self: &BertTokenizer, tokens_a: &List[Str], tokens_b: &List[Str], max_length: Int) -> BatchEncoding:
+    let ids_a = self.convert_tokens_to_ids(tokens_a)
+    let ids_b = self.convert_tokens_to_ids(tokens_b)
+    let mut input_ids = self.build_inputs_with_special_tokens(&ids_a, &ids_b)
+    input_ids = truncate_sequences(&input_ids, max_length)
+    let attention_mask = create_attention_mask(&input_ids)
+    let type_a = self.create_token_type_ids_from_sequences(&ids_a, &ids_b)
+    let mut token_type_ids: List[Int] = []
+    let mut i = 0
+    while i < len(input_ids) and i < len(type_a):
+        push(token_type_ids, type_a[i])
+        i = i + 1
+    while len(token_type_ids) < len(input_ids):
+        push(token_type_ids, 0)
+    return BatchEncoding { input_ids: input_ids, attention_mask: attention_mask, token_type_ids: token_type_ids }
+
+fn decode(self: &BertTokenizer, ids: &List[Int], skip_special_tokens: Bool) -> Str:
+    let tokens = self.convert_ids_to_tokens(ids)
+    let mut out = ""
+    let mut first = true
+    for token in tokens:
+        let mut is_special = false
+        if token == self.cls_token or token == self.sep_token or token == self.pad_token:
+            is_special = true
+        if skip_special_tokens and is_special:
+            # skip
+            first = first
+        else:
+            if first:
+                out = token
+                first = false
+            else:
+                out = out + " " + token
+    return out
+
+fn main():
+    let tok = bert_tokenizer_new()
+    let words = ["the", "cat", "sat", "on", "the", "mat"]
+    let enc = tok.encode_tokens(&words, 16)
+    print("input_ids:", enc.input_ids)
+    print("attention_mask:", enc.attention_mask)
+    print("token_type_ids:", enc.token_type_ids)
+
+    let words_a = ["hello", "world"]
+    let words_b = ["good", "dog"]
+    let enc2 = tok.encode_pair_tokens(&words_a, &words_b, 16)
+    print("pair_input_ids:", enc2.input_ids)
+    print("pair_token_type_ids:", enc2.token_type_ids)
+    print("decode:", tok.decode(&enc.input_ids, true))
+
+
+

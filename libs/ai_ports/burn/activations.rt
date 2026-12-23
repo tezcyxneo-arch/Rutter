@@ -1,0 +1,145 @@
+﻿# Burn activation module ported to Rutter.
+# Source: burn/crates/burn-nn/src/activation/{relu,gelu,sigmoid,silu,tanh}.rs (representative subset)
+# Burn uses tensor activation functions; this port provides scalar/list helpers and module structs.
+
+fn approx_exp(x: Float) -> Float:
+    # Taylor approximation for demo/portability.
+    let mut term = 1.0
+    let mut sum = 1.0
+    let mut i = 1
+    while i < 30:
+        term = term * x / to_float(i)
+        sum = sum + term
+        i = i + 1
+    return sum
+
+fn activation_relu(x: Float) -> Float:
+    return relu(x)
+
+fn activation_sigmoid(x: Float) -> Float:
+    return sigmoid(x)
+
+fn activation_tanh(x: Float) -> Float:
+    return tanh(x)
+
+fn activation_silu(x: Float) -> Float:
+    # SiLU(x) = x * sigmoid(x)
+    return x * sigmoid(x)
+
+fn activation_gelu(x: Float) -> Float:
+    # Exact GELU approximation via tanh-free rational-ish approximation is nontrivial.
+    # We use the common tanh approximation formula here for a practical port.
+    # gelu(x) = 0.5 * x * (1 + tanh(sqrt(2/pi) * (x + 0.044715 * x^3)))
+    let x3 = x * x * x
+    let inner = 0.7978845608 * (x + 0.044715 * x3)
+    return 0.5 * x * (1.0 + tanh(inner))
+
+fn activation_gelu_approximate(x: Float) -> Float:
+    return activation_gelu(x)
+
+# List helpers
+
+fn relu_list(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for x in xs:
+        push(out, activation_relu(x))
+    return out
+
+fn sigmoid_list(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for x in xs:
+        push(out, activation_sigmoid(x))
+    return out
+
+fn tanh_list(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for x in xs:
+        push(out, activation_tanh(x))
+    return out
+
+fn silu_list(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for x in xs:
+        push(out, activation_silu(x))
+    return out
+
+fn gelu_list(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for x in xs:
+        push(out, activation_gelu(x))
+    return out
+
+# Module-style structs (burn-nn activation modules)
+
+struct Relu:
+    _dummy: Int
+
+fn relu_new() -> Relu:
+    return Relu { _dummy: 0 }
+
+fn relu_forward(layer: &Relu, input: List[Float]) -> List[Float]:
+    let _ = layer._dummy
+    return relu_list(&input)
+
+struct Sigmoid:
+    _dummy: Int
+
+fn sigmoid_new() -> Sigmoid:
+    return Sigmoid { _dummy: 0 }
+
+fn sigmoid_forward(layer: &Sigmoid, input: List[Float]) -> List[Float]:
+    let _ = layer._dummy
+    return sigmoid_list(&input)
+
+struct Tanh:
+    _dummy: Int
+
+fn tanh_new() -> Tanh:
+    return Tanh { _dummy: 0 }
+
+fn tanh_forward(layer: &Tanh, input: List[Float]) -> List[Float]:
+    let _ = layer._dummy
+    return tanh_list(&input)
+
+struct SiLU:
+    _dummy: Int
+
+fn silu_new() -> SiLU:
+    return SiLU { _dummy: 0 }
+
+fn silu_forward(layer: &SiLU, input: List[Float]) -> List[Float]:
+    let _ = layer._dummy
+    return silu_list(&input)
+
+struct Gelu:
+    approximate: Bool
+
+fn gelu_new() -> Gelu:
+    # Create the module with exact GELU (default).
+    return Gelu { approximate: false }
+
+fn gelu_new_approximate() -> Gelu:
+    return Gelu { approximate: true }
+
+fn gelu_forward(layer: &Gelu, input: List[Float]) -> List[Float]:
+    if layer.approximate:
+        let mut out: List[Float] = []
+        for x in input:
+            push(out, activation_gelu_approximate(x))
+        return out
+    return gelu_list(&input)
+
+fn main():
+    let r = relu_new()
+    let s = sigmoid_new()
+    let t = tanh_new()
+    let si = silu_new()
+    let g = gelu_new()
+    print(relu_forward(&r, [-1.0, 0.0, 1.0, 2.0]))
+    print(sigmoid_forward(&s, [-1.0, 0.0, 1.0, 2.0]))
+    print(tanh_forward(&t, [-1.0, 0.0, 1.0, 2.0]))
+    print(silu_forward(&si, [-1.0, 0.0, 1.0, 2.0]))
+    print(gelu_forward(&g, [-1.0, 0.0, 1.0, 2.0]))
+
+
+

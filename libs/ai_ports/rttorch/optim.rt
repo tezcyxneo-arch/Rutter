@@ -1,0 +1,163 @@
+﻿# rttorch/optim.rt
+# Ported from PyTorch torch/optim/sgd.py and torch/optim/adam.py.
+# Source refs:
+#   - SGD:  torch/optim/sgd.py (lr, momentum, dampening, weight_decay, nesterov, maximize)
+#   - Adam: torch/optim/adam.py (lr, betas, eps, weight_decay, amsgrad)
+# Rutter port: stateless/functional step helpers over 1D parameter lists.
+
+struct SGD:
+    lr: Float
+    momentum: Float
+    dampening: Float
+    weight_decay: Float
+    nesterov: Bool
+    maximize: Bool
+
+struct Adam:
+    lr: Float
+    beta1: Float
+    beta2: Float
+    eps: Float
+    weight_decay: Float
+    step_t: Int
+
+struct AdamState:
+    m: List[Float]
+    v: List[Float]
+    step_t: Int
+
+fn sgd_create(lr: Float, momentum: Float, dampening: Float, weight_decay: Float) -> SGD:
+    # Mirrors torch.optim.SGD defaults (nesterov/maximize false in this simplified port)
+    return SGD { lr: lr, momentum: momentum, dampening: dampening, weight_decay: weight_decay, nesterov: false, maximize: false }
+
+fn sgd_step(params: &List[Float], grads: &List[Float], opt: &SGD) -> List[Float]:
+    # Core SGD update from torch/optim/sgd.py:
+    #   if weight_decay != 0: d_p = d_p + weight_decay * p
+    #   if momentum != 0: buf = buf * momentum + d_p*(1-dampening); d_p = buf (or nesterov)
+    #   p = p - lr * d_p  (or + lr*d_p if maximize)
+    # This simplified port has no persistent momentum buffer; momentum=0 path is exact.
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(params):
+        let mut d_p = grads[i]
+        let p = params[i]
+        if opt.weight_decay != 0.0:
+            d_p = d_p + opt.weight_decay * p
+        # momentum buffer not persisted in this simple port; apply direct update
+        let mut new_p = p - opt.lr * d_p
+        if opt.maximize:
+            new_p = p + opt.lr * d_p
+        push(out, new_p)
+        i = i + 1
+    return out
+
+fn sgd_step_with_momentum(params: &List[Float], grads: &List[Float], velocity: &List[Float], opt: &SGD) -> List[Float]:
+    # Returns updated params; caller can update velocity separately via sgd_velocity_update.
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(params):
+        let mut d_p = grads[i]
+        let p = params[i]
+        if opt.weight_decay != 0.0:
+            d_p = d_p + opt.weight_decay * p
+        let mut buf = velocity[i] * opt.momentum + d_p * (1.0 - opt.dampening)
+        if opt.nesterov:
+            d_p = d_p + buf * opt.momentum
+        else:
+            d_p = buf
+        let mut new_p = p - opt.lr * d_p
+        if opt.maximize:
+            new_p = p + opt.lr * d_p
+        push(out, new_p)
+        i = i + 1
+    return out
+
+fn sgd_velocity_update(grads: &List[Float], params: &List[Float], velocity: &List[Float], opt: &SGD) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(grads):
+        let mut d_p = grads[i]
+        let p = params[i]
+        if opt.weight_decay != 0.0:
+            d_p = d_p + opt.weight_decay * p
+        let buf = velocity[i] * opt.momentum + d_p * (1.0 - opt.dampening)
+        push(out, buf)
+        i = i + 1
+    return out
+
+fn adam_create(lr: Float, beta1: Float, beta2: Float, eps: Float, weight_decay: Float) -> Adam:
+    # Mirrors torch.optim.Adam defaults
+    return Adam { lr: lr, beta1: beta1, beta2: beta2, eps: eps, weight_decay: weight_decay, step_t: 0 }
+
+fn adam_state_create(n: Int) -> AdamState:
+    let mut m: List[Float] = []
+    let mut v: List[Float] = []
+    let mut i = 0
+    while i < n:
+        push(m, 0.0)
+        push(v, 0.0)
+        i = i + 1
+    return AdamState { m: m, v: v, step_t: 0 }
+
+fn adam_step(params: &List[Float], grads: &List[Float], state: &AdamState, opt: &Adam) -> List[Float]:
+    # Mirrors Adam algorithm (decoupled_weight_decay=False):
+    #   m = beta1*m + (1-beta1)*g
+    #   v = beta2*v + (1-beta2)*g*g
+    #   m_hat = m/(1-beta1^t); v_hat = v/(1-beta2^t)
+    #   p = p - lr * m_hat/(sqrt(v_hat)+eps)
+    # State update is returned separately by adam_step_state.
+    let t = state.step_t + 1
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(params):
+        let mut g = grads[i]
+        let p = params[i]
+        if opt.weight_decay != 0.0:
+            g = g + opt.weight_decay * p
+        let m1 = opt.beta1 * state.m[i] + (1.0 - opt.beta1) * g
+        let v1 = opt.beta2 * state.v[i] + (1.0 - opt.beta2) * g * g
+        # bias correction
+        let mut b1t = 1.0
+        let mut b2t = 1.0
+        let mut k = 0
+        while k < t:
+            b1t = b1t * opt.beta1
+            b2t = b2t * opt.beta2
+            k = k + 1
+        let m_hat = m1 / (1.0 - b1t)
+        let v_hat = v1 / (1.0 - b2t)
+        let new_p = p - opt.lr * m_hat / (sqrt(v_hat) + opt.eps)
+        push(out, new_p)
+        i = i + 1
+    return out
+
+fn adam_step_state(grads: &List[Float], params: &List[Float], state: &AdamState, opt: &Adam) -> AdamState:
+    let t = state.step_t + 1
+    let mut m_out: List[Float] = []
+    let mut v_out: List[Float] = []
+    let mut i = 0
+    while i < len(grads):
+        let mut g = grads[i]
+        let p = params[i]
+        if opt.weight_decay != 0.0:
+            g = g + opt.weight_decay * p
+        let m1 = opt.beta1 * state.m[i] + (1.0 - opt.beta1) * g
+        let v1 = opt.beta2 * state.v[i] + (1.0 - opt.beta2) * g * g
+        push(m_out, m1)
+        push(v_out, v1)
+        i = i + 1
+    return AdamState { m: m_out, v: v_out, step_t: t }
+
+fn main():
+    let params = [1.0, 2.0, 3.0]
+    let grads = [0.1, 0.2, 0.3]
+    let sgd = sgd_create(0.1, 0.0, 0.0, 0.0)
+    print("sgd step:", sgd_step(&params, &grads, &sgd))
+
+    let adam = adam_create(0.01, 0.9, 0.999, 0.00000001, 0.0)
+    let st = adam_state_create(3)
+    let p1 = adam_step(&params, &grads, &st, &adam)
+    let st1 = adam_step_state(&grads, &params, &st, &adam)
+    print("adam step1:", p1)
+    let p2 = adam_step(&p1, &grads, &st1, &adam)
+    print("adam step2:", p2)

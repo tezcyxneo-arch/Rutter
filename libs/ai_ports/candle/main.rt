@@ -1,0 +1,264 @@
+# Candle (HuggingFace) port demo in Rutter.
+# Ported core APIs inspired by:
+# - candle-core: tensor/shape/dtype
+# - candle-nn: activations/linear/layer_norm/ops
+# - candle-nn: loss
+# Source: C:\Users\Light\AppData\Local\Temp\opencode\portsrc\candle
+
+enum DType:
+    F32
+    I64
+
+struct Tensor:
+    data: List[Float]
+    shape: List[Int]
+    dtype: DType
+
+fn shape_elem_count(shape: &List[Int]) -> Int:
+    let mut n = 1
+    for d in shape:
+        n = n * d
+    return n
+
+fn tensor_zeros(shape: List[Int], dtype: DType) -> Tensor:
+    let mut data: List[Float] = []
+    let mut i = 0
+    let n = shape_elem_count(&shape)
+    while i < n:
+        push(data, 0.0)
+        i = i + 1
+    return Tensor { data: data, shape: shape, dtype: dtype }
+
+fn tensor_from_vec(data: List[Float], shape: List[Int], dtype: DType) -> Tensor:
+    return Tensor { data: data, shape: shape, dtype: dtype }
+
+fn dims(self: &Tensor) -> List[Int]:
+    let mut out: List[Int] = []
+    for x in self.shape:
+        push(out, x)
+    return out
+
+fn elem_count(self: &Tensor) -> Int:
+    let mut n = 1
+    for d in self.shape:
+        n = n * d
+    return n
+
+fn reshape(self: &Tensor, new_shape: List[Int]) -> Tensor:
+    let mut data: List[Float] = []
+    for x in self.data:
+        push(data, x)
+    return Tensor { data: data, shape: new_shape, dtype: self.dtype }
+
+fn affine(self: &Tensor, mul: Float, add: Float) -> Tensor:
+    let mut out: List[Float] = []
+    for x in self.data:
+        push(out, x * mul + add)
+    let mut shape_copy: List[Int] = []
+    for d in self.shape:
+        push(shape_copy, d)
+    return Tensor { data: out, shape: shape_copy, dtype: self.dtype }
+
+fn add(self: &Tensor, rhs: &Tensor) -> Tensor:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(self.data):
+        push(out, self.data[i] + rhs.data[i])
+        i = i + 1
+    let mut shape_copy: List[Int] = []
+    for d in self.shape:
+        push(shape_copy, d)
+    return Tensor { data: out, shape: shape_copy, dtype: self.dtype }
+
+fn matmul(self: &Tensor, rhs: &Tensor) -> Tensor:
+    let m = self.shape[0]
+    let k = self.shape[1]
+    let n = rhs.shape[1]
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < m:
+        let mut j = 0
+        while j < n:
+            let mut s = 0.0
+            let mut p = 0
+            while p < k:
+                s = s + self.data[i * k + p] * rhs.data[p * n + j]
+                p = p + 1
+            push(out, s)
+            j = j + 1
+        i = i + 1
+    return Tensor { data: out, shape: [m, n], dtype: self.dtype }
+
+fn sum_all(self: &Tensor) -> Float:
+    let mut total = 0.0
+    for x in self.data:
+        total = total + x
+    return total
+
+fn mean_all(self: &Tensor) -> Float:
+    return self.sum_all() / to_float(len(self.data))
+
+# ---- nn (ported from candle-nn) ----
+
+enum Activation:
+    Relu
+    Gelu
+    Sigmoid
+
+fn gelu(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for x in xs:
+        let x3 = x * x * x
+        let inner = 0.7978845608 * (x + 0.044715 * x3)
+        push(out, 0.5 * x * (1.0 + tanh(inner)))
+    return out
+
+fn activation_forward(act: Activation, xs: &List[Float]) -> List[Float]:
+    match act:
+        Activation.Relu:
+            let mut out: List[Float] = []
+            for x in xs:
+                push(out, relu(x))
+            return out
+        Activation.Gelu:
+            return gelu(xs)
+        Activation.Sigmoid:
+            let mut out2: List[Float] = []
+            for x in xs:
+                push(out2, sigmoid(x))
+            return out2
+    return []
+
+struct Linear:
+    weight: List[Float]
+    bias: List[Float]
+    in_dim: Int
+    out_dim: Int
+
+fn linear_new(weight: List[Float], bias: List[Float], in_dim: Int, out_dim: Int) -> Linear:
+    return Linear { weight: weight, bias: bias, in_dim: in_dim, out_dim: out_dim }
+
+fn forward(self: &Linear, x: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut o = 0
+    while o < self.out_dim:
+        let mut sumv = 0.0
+        let mut i = 0
+        while i < self.in_dim:
+            sumv = sumv + self.weight[o * self.in_dim + i] * x[i]
+            i = i + 1
+        if len(self.bias) == self.out_dim:
+            sumv = sumv + self.bias[o]
+        push(out, sumv)
+        o = o + 1
+    return out
+
+fn softmax_last_dim(xs: &List[Float]) -> List[Float]:
+    return softmax(xs)
+
+# ---- loss (ported from candle-nn/src/loss.rs) ----
+
+fn log_approx(x: Float) -> Float:
+    if x <= 0.0:
+        return -1000000000.0
+    let mut g = x - 1.0
+    if g > 2.0:
+        g = 2.0
+    if g < -0.999:
+        g = -0.999
+    let mut iter = 0
+    while iter < 20:
+        let mut term = 1.0
+        let mut ey = 1.0
+        let mut k = 1
+        while k < 20:
+            term = term * g / to_float(k)
+            ey = ey + term
+            k = k + 1
+        g = g - 1.0 + x / ey
+        iter = iter + 1
+    return g
+
+fn exp_approx(x: Float) -> Float:
+    let mut term = 1.0
+    let mut sumv = 1.0
+    let mut k = 1
+    while k < 25:
+        term = term * x / to_float(k)
+        sumv = sumv + term
+        k = k + 1
+    return sumv
+
+fn log_softmax_1d(xs: &List[Float]) -> List[Float]:
+    let mut maxv = xs[0]
+    for x in xs:
+        if x > maxv:
+            maxv = x
+    let mut sumexp = 0.0
+    for x in xs:
+        sumexp = sumexp + exp_approx(x - maxv)
+    let logsum = maxv + log_approx(sumexp)
+    let mut out: List[Float] = []
+    for x in xs:
+        push(out, x - logsum)
+    return out
+
+fn cross_entropy(inp: &List[Float], target: &List[Int], n_classes: Int) -> Float:
+    let b_sz = len(target)
+    let mut total = 0.0
+    let mut i = 0
+    while i < b_sz:
+        let mut row: List[Float] = []
+        let mut c = 0
+        while c < n_classes:
+            push(row, inp[i * n_classes + c])
+            c = c + 1
+        let lsm = log_softmax_1d(&row)
+        total = total - lsm[target[i]]
+        i = i + 1
+    return total / to_float(b_sz)
+
+fn mse_loss(inp: &List[Float], target: &List[Float]) -> Float:
+    let mut total = 0.0
+    let mut i = 0
+    while i < len(inp):
+        let d = inp[i] - target[i]
+        total = total + d * d
+        i = i + 1
+    return total / to_float(len(inp))
+
+fn main():
+    print("== candle tensor demo ==")
+    let a = tensor_from_vec([1.0, 2.0, 3.0, 4.0], [2, 2], DType.F32)
+    let b = tensor_from_vec([1.0, 0.0, 0.0, 1.0], [2, 2], DType.F32)
+    let c = a.matmul(&b)
+    print("matmul result:")
+    print(c.data)
+    print("sum_all:")
+    print(a.sum_all())
+    print("mean_all:")
+    print(a.mean_all())
+
+    print("== candle nn demo ==")
+    let x = [1.0, 2.0, 3.0]
+    let w = [0.2, 0.1, -0.3, 0.5, 0.0, 0.1]
+    let bias = [0.1, -0.2]
+    let layer = linear_new(w, bias, 3, 2)
+    let logits = layer.forward(&x)
+    print("linear forward logits:")
+    print(logits)
+    print("relu:")
+    let relu_in = [-1.0, 0.0, 2.0]
+    print(activation_forward(Activation.Relu, &relu_in))
+    print("softmax:")
+    print(softmax_last_dim(&logits))
+
+    print("== candle loss demo ==")
+    let logits2 = [2.0, 0.5, 0.1, 0.1, 2.0, 0.5]
+    let target = [0, 1]
+    print("cross_entropy:")
+    print(cross_entropy(&logits2, &target, 3))
+    print("mse:")
+    let mse_a = [1.0, 2.0]
+    let mse_b = [1.0, 1.0]
+    print(mse_loss(&mse_a, &mse_b))

@@ -1,0 +1,244 @@
+﻿# TensorFlow (core) port to Rutter - demo entry
+# Ported from TensorFlow Python API sources:
+# - tensorflow/python/ops/math_ops.py
+# - tensorflow/python/ops/nn_ops.py
+# - tensorflow/python/ops/nn_impl.py
+# - tensorflow/python/keras/layers/core.py (Dense)
+# - tensorflow/python/ops/losses/losses_impl.py
+#
+# This demo is self-contained and showcases the ported API surface.
+
+struct Tensor:
+    shape: List[Int]
+    data: List[Float]
+
+fn tensor_from_list(data: List[Float]) -> Tensor:
+    return Tensor { shape: [len(data)], data: data }
+
+# --- math_ops (from math_ops.py) ---
+fn add(x: Float, y: Float) -> Float:
+    return x + y
+
+fn subtract(x: Float, y: Float) -> Float:
+    return x - y
+
+fn multiply(x: Float, y: Float) -> Float:
+    return x * y
+
+fn divide(x: Float, y: Float) -> Float:
+    if y == 0.0:
+        return 0.0
+    return x / y
+
+fn reduce_sum(input_tensor: &List[Float]) -> Float:
+    let mut total = 0.0
+    for v in input_tensor:
+        total = total + v
+    return total
+
+fn reduce_mean(input_tensor: &List[Float]) -> Float:
+    let n = len(input_tensor)
+    if n == 0:
+        return 0.0
+    return reduce_sum(input_tensor) / to_float(n)
+
+fn reduce_max(input_tensor: &List[Float]) -> Float:
+    if len(input_tensor) == 0:
+        return 0.0
+    let mut m = input_tensor[0]
+    for v in input_tensor:
+        if v > m:
+            m = v
+    return m
+
+fn matmul(a: &List[Float], a_rows: Int, a_cols: Int, b: &List[Float], b_rows: Int, b_cols: Int) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < a_rows:
+        let mut j = 0
+        while j < b_cols:
+            let mut sum = 0.0
+            let mut k = 0
+            while k < a_cols:
+                sum = sum + a[i * a_cols + k] * b[k * b_cols + j]
+                k = k + 1
+            push(out, sum)
+            j = j + 1
+        i = i + 1
+    return out
+
+# --- nn ops (from nn_ops.py / nn_impl.py) ---
+fn relu_vec(features: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for x in features:
+        push(out, relu(x))
+    return out
+
+fn relu6(features: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for x in features:
+        let r = relu(x)
+        if r > 6.0:
+            push(out, 6.0)
+        else:
+            push(out, r)
+    return out
+
+fn leaky_relu(features: &List[Float], alpha: Float) -> List[Float]:
+    let mut out: List[Float] = []
+    for x in features:
+        if x >= 0.0:
+            push(out, x)
+        else:
+            push(out, alpha * x)
+    return out
+
+fn sigmoid_vec(features: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for x in features:
+        push(out, sigmoid(x))
+    return out
+
+fn softmax_vec(logits: &List[Float]) -> List[Float]:
+    return softmax(logits)
+
+# --- layers (from keras/layers/core.py Dense) ---
+struct Dense:
+    units: Int
+    use_bias: Bool
+    kernel: List[Float]
+    bias: List[Float]
+    input_dim: Int
+    built: Bool
+
+fn dense_build(units: Int, use_bias: Bool, input_dim: Int) -> Dense:
+    let mut k: List[Float] = []
+    let mut i = 0
+    while i < input_dim * units:
+        let v = 0.05 * to_float((i % 7) + 1)
+        if i % 2 == 1:
+            push(k, 0.0 - v)
+        else:
+            push(k, v)
+        i = i + 1
+    let mut b: List[Float] = []
+    let mut j = 0
+    while j < units:
+        push(b, 0.0)
+        j = j + 1
+    return Dense { units: units, use_bias: use_bias, kernel: k, bias: b, input_dim: input_dim, built: true }
+
+fn dense_call(layer: &Dense, inputs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut j = 0
+    while j < layer.units:
+        let mut sum = 0.0
+        let mut i = 0
+        while i < layer.input_dim and i < len(inputs):
+            sum = sum + inputs[i] * layer.kernel[i * layer.units + j]
+            i = i + 1
+        if layer.use_bias:
+            sum = sum + layer.bias[j]
+        push(out, sum)
+        j = j + 1
+    return out
+
+# --- losses (from losses/losses_impl.py) ---
+fn mean_squared_error(labels: &List[Float], predictions: &List[Float]) -> Float:
+    let n = len(labels)
+    if n == 0:
+        return 0.0
+    let mut total = 0.0
+    let mut i = 0
+    while i < n and i < len(predictions):
+        let diff = predictions[i] - labels[i]
+        total = total + diff * diff
+        i = i + 1
+    return total / to_float(n)
+
+fn log_approx(x: Float) -> Float:
+    if x <= 0.0:
+        return -1000000.0
+    let mut y = 0.0
+    if x > 1.0:
+        y = 1.0
+    else:
+        y = 0.0 - 1.0
+    let mut i = 0
+    while i < 25:
+        let mut term = 1.0
+        let mut ey = 1.0
+        let mut n = 1
+        while n < 20:
+            term = term * y / to_float(n)
+            ey = ey + term
+            n = n + 1
+        y = y - (ey - x) / ey
+        i = i + 1
+    return y
+
+fn binary_crossentropy(labels: &List[Float], predictions: &List[Float]) -> Float:
+    let n = len(labels)
+    if n == 0:
+        return 0.0
+    let mut total = 0.0
+    let mut i = 0
+    while i < n and i < len(predictions):
+        let y = labels[i]
+        let mut p = predictions[i]
+        if p < 0.0000001:
+            p = 0.0000001
+        if p > 0.9999999:
+            p = 0.9999999
+        let lp = log_approx(p)
+        let lq = log_approx(1.0 - p)
+        total = total - (y * lp + (1.0 - y) * lq)
+        i = i + 1
+    return total / to_float(n)
+
+fn main():
+    print("=== TensorFlow -> Rutter port demo ===")
+
+    # math_ops.py
+    let a = [1.0, 2.0, 3.0, 4.0]
+    print("reduce_sum(a):")
+    print(reduce_sum(&a))
+    print("reduce_mean(a):")
+    print(reduce_mean(&a))
+    print("reduce_max(a):")
+    print(reduce_max(&a))
+    let m1 = [1.0, 2.0, 3.0, 4.0]
+    let m2 = [1.0, 0.0, 0.0, 1.0]
+    print("matmul(identity):")
+    print(matmul(&m1, 2, 2, &m2, 2, 2))
+
+    # nn_ops.py / nn_impl.py
+    let logits = [-1.0, 0.5, 2.0, 3.0]
+    print("relu:")
+    print(relu_vec(&logits))
+    let r6_in = [-1.0, 2.0, 7.0]
+    print("relu6:")
+    print(relu6(&r6_in))
+    print("leaky_relu(0.1):")
+    print(leaky_relu(&logits, 0.1))
+    let sig_in = [0.0, 1.0]
+    print("sigmoid:")
+    print(sigmoid_vec(&sig_in))
+    let sm_in = [1.0, 2.0, 3.0]
+    print("softmax:")
+    print(softmax_vec(&sm_in))
+
+    # keras.layers.core.Dense
+    let layer = dense_build(2, true, 3)
+    let x = [1.0, 0.0, -1.0]
+    let y = dense_call(&layer, &x)
+    print("Dense(2) output:")
+    print(y)
+
+    # losses_impl.py
+    let labels = [1.0, 0.0, 1.0, 1.0]
+    let preds = [0.9, 0.1, 0.8, 0.7]
+    print("mean_squared_error:")
+    print(mean_squared_error(&labels, &preds))
+    print("binary_crossentropy:")
+    print(binary_crossentropy(&labels, &preds))

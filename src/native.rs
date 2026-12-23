@@ -261,6 +261,21 @@ fn expr(ctx: &Context, e: &Expr) -> Result<String, String> {
                     "{{ let x = {}; assert!(x >= 0.0, \"Invalid sqrt\"); x.sqrt() }}",
                     args[0]
                 ),
+                "relu" => format!("{{ let x: f64 = {}; if x < 0.0 {{ 0.0 }} else {{ x }} }}", args[0]),
+                "sigmoid" => format!("{{ let x: f64 = {}; 1.0 / (1.0 + (-x).exp()) }}", args[0]),
+                "tanh" => format!("{{ let x: f64 = {}; x.tanh() }}", args[0]),
+                "dot" => format!(
+                    "{{ let a: Vec<f64> = {}; let b: Vec<f64> = {}; assert!(a.len() == b.len(), \"dot expects lists of the same length\"); let mut total = 0.0f64; for i in 0..a.len() {{ total += a[i] * b[i]; }} total }}",
+                    args[0], args[1]
+                ),
+                "argmax" => format!(
+                    "{{ let xs: Vec<f64> = {}; assert!(!xs.is_empty(), \"argmax expects a non-empty list\"); let mut best_i: i64 = 0; let mut best_v = xs[0]; let mut i: i64 = 1; while (i as usize) < xs.len() {{ let v = xs[i as usize]; if v > best_v {{ best_v = v; best_i = i; }} i += 1; }} best_i }}",
+                    args[0]
+                ),
+                "softmax" => format!(
+                    "{{ let xs: Vec<f64> = {}; assert!(!xs.is_empty(), \"softmax expects a non-empty list\"); let mut max_v = xs[0]; for v in xs.iter().copied() {{ if v > max_v {{ max_v = v; }} }} let mut sum = 0.0f64; let mut exps: Vec<f64> = Vec::new(); for v in xs.iter().copied() {{ let e = (v - max_v).exp(); sum += e; exps.push(e); }} exps.into_iter().map(|e| e / sum).collect::<Vec<f64>>() }}",
+                    args[0]
+                ),
                 "panic" => format!("panic!(\"{{}}\", {})", args[0]),
                 _ => format!("f_{}({})", name, args.join(",")),
             }

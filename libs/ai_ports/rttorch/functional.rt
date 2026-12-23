@@ -1,0 +1,246 @@
+﻿# rttorch/functional.rt
+# Ported from PyTorch torch/nn/functional.py (core functional ops).
+# Source refs:
+#   - relu / relu6 / leaky_relu: torch/nn/functional.py (~1834, ~1921, ~2023)
+#   - softmax / log_softmax:      torch/nn/functional.py (~2244, ~2361)
+#   - tanh / sigmoid:             torch/nn/functional.py (~2407, ~2418)
+#   - silu:                       torch/nn/functional.py (~2497)
+#   - mse_loss:                   torch/nn/functional.py (~4372)
+#   - cross_entropy:              torch/nn/functional.py (~3546)
+# Notes: Rutter has no classes; we expose functions. Builtins relu/sigmoid/tanh/softmax
+# are used where they match PyTorch semantics.
+
+fn exp_approx(x: Float) -> Float:
+    # Taylor series approximation for exp(x), clamped for stability.
+    let mut v = x
+    if v > 20.0:
+        v = 20.0
+    if v < -20.0:
+        v = -20.0
+    let mut term = 1.0
+    let mut sum = 1.0
+    let mut n = 1
+    while n < 30:
+        term = term * v / to_float(n)
+        sum = sum + term
+        n = n + 1
+    if sum < 0.0000000001:
+        return 0.0000000001
+    return sum
+
+fn log_approx(x: Float) -> Float:
+    # Natural log via Newton's method on exp(y) = x.
+    let mut v = x
+    if v < 0.0000000001:
+        v = 0.0000000001
+    # initial guess
+    let mut y = 0.0
+    if v > 1.0:
+        y = 1.0
+    if v < 1.0:
+        y = -1.0
+    let mut i = 0
+    while i < 30:
+        let ey = exp_approx(y)
+        y = y - (ey - v) / ey
+        i = i + 1
+    return y
+
+fn relu_scalar(x: Float) -> Float:
+    # torch.nn.functional.relu
+    return relu(x)
+
+fn relu6_scalar(x: Float) -> Float:
+    # torch.nn.functional.relu6: min(max(0,x), 6)
+    let r = relu(x)
+    if r > 6.0:
+        return 6.0
+    return r
+
+fn leaky_relu_scalar(x: Float, negative_slope: Float) -> Float:
+    # torch.nn.functional.leaky_relu
+    if x > 0.0:
+        return x
+    return x * negative_slope
+
+fn sigmoid_scalar(x: Float) -> Float:
+    # torch.nn.functional.sigmoid
+    return sigmoid(x)
+
+fn tanh_scalar(x: Float) -> Float:
+    # torch.nn.functional.tanh
+    return tanh(x)
+
+fn silu_scalar(x: Float) -> Float:
+    # torch.nn.functional.silu (SiLU/Swish): x * sigmoid(x)
+    return x * sigmoid(x)
+
+fn gelu_scalar(x: Float) -> Float:
+    # torch.nn.functional.gelu (approximate): 0.5*x*(1+tanh(sqrt(2/pi)*(x+0.044715*x^3)))
+    let c = 0.7978845608028654
+    let inner = c * (x + 0.044715 * x * x * x)
+    return 0.5 * x * (1.0 + tanh(inner))
+
+fn relu_list(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for x in xs:
+        push(out, relu(x))
+    return out
+
+fn leaky_relu_list(xs: &List[Float], negative_slope: Float) -> List[Float]:
+    let mut out: List[Float] = []
+    for x in xs:
+        push(out, leaky_relu_scalar(x, negative_slope))
+    return out
+
+fn sigmoid_list(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for x in xs:
+        push(out, sigmoid(x))
+    return out
+
+fn tanh_list(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for x in xs:
+        push(out, tanh(x))
+    return out
+
+fn silu_list(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for x in xs:
+        push(out, silu_scalar(x))
+    return out
+
+fn gelu_list(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for x in xs:
+        push(out, gelu_scalar(x))
+    return out
+
+fn softmax_list(xs: &List[Float]) -> List[Float]:
+    # torch.nn.functional.softmax (dim over 1D vector)
+    return softmax(xs)
+
+fn log_softmax_list(xs: &List[Float]) -> List[Float]:
+    # torch.nn.functional.log_softmax: log(softmax(x)) with stable computation
+    let mut maxv = xs[0]
+    for x in xs:
+        if x > maxv:
+            maxv = x
+    let mut sum_exp = 0.0
+    for x in xs:
+        sum_exp = sum_exp + exp_approx(x - maxv)
+    let lse = maxv + log_approx(sum_exp)
+    let mut out: List[Float] = []
+    for x in xs:
+        push(out, x - lse)
+    return out
+
+fn linear_forward(input: &List[Float], weight: &List[Float], in_features: Int, out_features: Int, bias: &List[Float], use_bias: Bool) -> List[Float]:
+    # torch.nn.functional.linear: y = xA^T + b
+    # weight is row-major [out_features, in_features]
+    let mut out: List[Float] = []
+    let mut r = 0
+    while r < out_features:
+        let mut acc = 0.0
+        let mut c = 0
+        while c < in_features:
+            let idx = r * in_features + c
+            acc = acc + weight[idx] * input[c]
+            c = c + 1
+        if use_bias:
+            acc = acc + bias[r]
+        push(out, acc)
+        r = r + 1
+    return out
+
+fn mse_loss_list(input: &List[Float], target: &List[Float], reduction: Str) -> Float:
+    # torch.nn.functional.mse_loss
+    let mut total = 0.0
+    let mut i = 0
+    while i < len(input):
+        let d = input[i] - target[i]
+        total = total + d * d
+        i = i + 1
+    if reduction == "sum":
+        return total
+    # default mean
+    if len(input) == 0:
+        return 0.0
+    return total / to_float(len(input))
+
+fn binary_cross_entropy_list(input: &List[Float], target: &List[Float]) -> Float:
+    # torch.nn.functional.binary_cross_entropy (mean reduction)
+    let mut total = 0.0
+    let mut i = 0
+    while i < len(input):
+        let y = target[i]
+        let p = input[i]
+        # clamp p for numeric stability
+        let mut pc = p
+        if pc < 0.0000001:
+            pc = 0.0000001
+        if pc > 0.9999999:
+            pc = 0.9999999
+        total = total - (y * log_approx(pc) + (1.0 - y) * log_approx(1.0 - pc))
+        i = i + 1
+    if len(input) == 0:
+        return 0.0
+    return total / to_float(len(input))
+
+fn nll_loss_from_log_probs(log_probs: &List[Float], target_index: Int) -> Float:
+    # negative log likelihood for a single target class index
+    return -log_probs[target_index]
+
+fn cross_entropy_logits(logits: &List[Float], target_index: Int) -> Float:
+    # torch.nn.functional.cross_entropy for single sample, class index target
+    let lp = log_softmax_list(logits)
+    return nll_loss_from_log_probs(&lp, target_index)
+
+fn normalize_l2(xs: &List[Float]) -> List[Float]:
+    # torch.nn.functional.normalize (p=2, dim=0)
+    let mut sumsq = 0.0
+    for x in xs:
+        sumsq = sumsq + x * x
+    let norm = sqrt(sumsq)
+    let mut out: List[Float] = []
+    if norm == 0.0:
+        for x in xs:
+            push(out, x)
+    else:
+        for x in xs:
+            push(out, x / norm)
+    return out
+
+fn one_hot(index: Int, num_classes: Int) -> List[Float]:
+    # torch.nn.functional.one_hot (returned as floats for Rutter)
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < num_classes:
+        if i == index:
+            push(out, 1.0)
+        else:
+            push(out, 0.0)
+        i = i + 1
+    return out
+
+fn main():
+    let xs = [-1.0, 0.0, 1.0, 2.0]
+    print("relu:", relu_list(&xs))
+    print("leaky_relu:", leaky_relu_list(&xs, 0.01))
+    let s0 = [0.0, 1.0]
+    print("sigmoid:", sigmoid_list(&s0))
+    let t0 = [0.0, 1.0]
+    print("tanh:", tanh_list(&t0))
+    print("silu:", silu_list(&xs))
+    print("gelu:", gelu_list(&xs))
+    let logits = [1.0, 2.0, 3.0]
+    print("softmax:", softmax_list(&logits))
+    print("log_softmax:", log_softmax_list(&logits))
+    let m1 = [1.0, 2.0]
+    let m2 = [1.0, 1.0]
+    print("mse mean:", mse_loss_list(&m1, &m2, "mean"))
+    print("cross_entropy(target=2):", cross_entropy_logits(&logits, 2))
+    let n0 = [3.0, 4.0]
+    print("normalize_l2:", normalize_l2(&n0))
+    print("one_hot(2,5):", one_hot(2, 5))

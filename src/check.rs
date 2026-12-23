@@ -100,6 +100,12 @@ pub fn is_builtin(name: &str) -> bool {
             | "to_float"
             | "abs"
             | "sqrt"
+            | "relu"
+            | "sigmoid"
+            | "tanh"
+            | "dot"
+            | "argmax"
+            | "softmax"
             | "panic"
             | "assert"
             | "read_text"
@@ -2647,6 +2653,48 @@ impl<'a> FnChecker<'a> {
                     ));
                 }
                 Ok(Type::Float)
+            }
+            "relu" | "sigmoid" | "tanh" => {
+                require_argc(name, args, 1, pos)?;
+                let t = self.check_expr(&args[0], Some(&Type::Float))?;
+                let t = self.info.deref(&t).clone();
+                if t != Type::Float {
+                    return Err(Error::at(
+                        format!("`{}` expects Float, got `{}`", name, t),
+                        args[0].pos(),
+                    ));
+                }
+                Ok(Type::Float)
+            }
+            "dot" => {
+                require_argc(name, args, 2, pos)?;
+                let a = self.check_expr(&args[0], None)?;
+                let b = self.check_expr(&args[1], None)?;
+                let a = self.info.deref(&a).clone();
+                let b = self.info.deref(&b).clone();
+                if a != Type::List(Box::new(Type::Float)) || b != Type::List(Box::new(Type::Float))
+                {
+                    return Err(Error::at("`dot` expects (List[Float], List[Float])", pos));
+                }
+                Ok(Type::Float)
+            }
+            "argmax" => {
+                require_argc(name, args, 1, pos)?;
+                let t = self.check_expr(&args[0], None)?;
+                let t = self.info.deref(&t).clone();
+                if t != Type::List(Box::new(Type::Float)) {
+                    return Err(Error::at("`argmax` expects List[Float]", args[0].pos()));
+                }
+                Ok(Type::Int)
+            }
+            "softmax" => {
+                require_argc(name, args, 1, pos)?;
+                let t = self.check_expr(&args[0], None)?;
+                let t = self.info.deref(&t).clone();
+                if t != Type::List(Box::new(Type::Float)) {
+                    return Err(Error::at("`softmax` expects List[Float]", args[0].pos()));
+                }
+                Ok(Type::List(Box::new(Type::Float)))
             }
             "panic" => {
                 require_argc(name, args, 1, pos)?;

@@ -1,0 +1,233 @@
+﻿# scikit-learn to Rutter port (demo)
+# Source inspirations (real sklearn):
+# - sklearn/metrics/_classification.py, sklearn/metrics/_regression.py
+# - sklearn/linear_model/_base.py (LinearRegression)
+# - sklearn/preprocessing/_data.py (MinMaxScaler, StandardScaler)
+# - sklearn/model_selection/_split.py (train_test_split, KFold)
+#
+# This demo is standalone so it can run as a single Rutter file.
+
+struct MinMaxScaler:
+    data_min_: Float
+    data_max_: Float
+    scale_: Float
+    min_: Float
+
+fn minmax_scaler_fit(X: &List[Float]) -> MinMaxScaler:
+    let mut data_min = X[0]
+    let mut data_max = X[0]
+    let mut i = 1
+    while i < len(X):
+        let v = X[i]
+        if v < data_min:
+            data_min = v
+        if v > data_max:
+            data_max = v
+        i = i + 1
+    let data_range = data_max - data_min
+    let mut scale = 1.0
+    let mut min_adj = 0.0
+    if data_range == 0.0:
+        scale = 1.0
+        min_adj = 0.0 - data_min
+    else:
+        scale = 1.0 / data_range
+        min_adj = 0.0 - data_min * scale
+    return MinMaxScaler { data_min_: data_min, data_max_: data_max, scale_: scale, min_: min_adj }
+
+fn minmax_scaler_transform(scaler: &MinMaxScaler, X: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(X):
+        push(out, X[i] * scaler.scale_ + scaler.min_)
+        i = i + 1
+    return out
+
+struct StandardScaler:
+    mean_: Float
+    scale_: Float
+
+fn standard_scaler_fit(X: &List[Float]) -> StandardScaler:
+    let n = len(X)
+    let mut sum = 0.0
+    let mut i = 0
+    while i < n:
+        sum = sum + X[i]
+        i = i + 1
+    let mean = sum / to_float(n)
+
+    let mut var_sum = 0.0
+    i = 0
+    while i < n:
+        let d = X[i] - mean
+        var_sum = var_sum + d * d
+        i = i + 1
+    let mut scale = sqrt(var_sum / to_float(n))
+    if scale == 0.0:
+        scale = 1.0
+    return StandardScaler { mean_: mean, scale_: scale }
+
+fn standard_scaler_transform(scaler: &StandardScaler, X: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(X):
+        push(out, (X[i] - scaler.mean_) / scaler.scale_)
+        i = i + 1
+    return out
+
+struct LinearRegression:
+    coef_: Float
+    intercept_: Float
+
+fn linear_regression_fit(X: &List[Float], y: &List[Float]) -> LinearRegression:
+    # OLS 1D fit (sklearn LinearRegression.fit)
+    let n = len(X)
+    let mut sum_x = 0.0
+    let mut sum_y = 0.0
+    let mut i = 0
+    while i < n:
+        sum_x = sum_x + X[i]
+        sum_y = sum_y + y[i]
+        i = i + 1
+    let mean_x = sum_x / to_float(n)
+    let mean_y = sum_y / to_float(n)
+
+    let mut num = 0.0
+    let mut den = 0.0
+    i = 0
+    while i < n:
+        let dx = X[i] - mean_x
+        let dy = y[i] - mean_y
+        num = num + dx * dy
+        den = den + dx * dx
+        i = i + 1
+    let mut w = 0.0
+    if den != 0.0:
+        w = num / den
+    let b = mean_y - w * mean_x
+    return LinearRegression { coef_: w, intercept_: b }
+
+fn linear_regression_predict(model: &LinearRegression, X: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(X):
+        push(out, model.coef_ * X[i] + model.intercept_)
+        i = i + 1
+    return out
+
+fn mean_squared_error(y_true: &List[Float], y_pred: &List[Float]) -> Float:
+    let n = len(y_true)
+    let mut total = 0.0
+    let mut i = 0
+    while i < n:
+        let diff = y_true[i] - y_pred[i]
+        total = total + diff * diff
+        i = i + 1
+    return total / to_float(n)
+
+fn mean_absolute_error(y_true: &List[Float], y_pred: &List[Float]) -> Float:
+    let n = len(y_true)
+    let mut total = 0.0
+    let mut i = 0
+    while i < n:
+        let diff = y_true[i] - y_pred[i]
+        if diff < 0.0:
+            total = total + (0.0 - diff)
+        else:
+            total = total + diff
+        i = i + 1
+    return total / to_float(n)
+
+fn r2_score(y_true: &List[Float], y_pred: &List[Float]) -> Float:
+    let n = len(y_true)
+    let mut mean_y = 0.0
+    let mut i = 0
+    while i < n:
+        mean_y = mean_y + y_true[i]
+        i = i + 1
+    mean_y = mean_y / to_float(n)
+
+    let mut ss_res = 0.0
+    let mut ss_tot = 0.0
+    i = 0
+    while i < n:
+        let err = y_true[i] - y_pred[i]
+        let dev = y_true[i] - mean_y
+        ss_res = ss_res + err * err
+        ss_tot = ss_tot + dev * dev
+        i = i + 1
+    if ss_tot == 0.0:
+        return 1.0
+    return 1.0 - (ss_res / ss_tot)
+
+struct SplitIndices:
+    train: List[Int]
+    test: List[Int]
+
+fn train_test_split_indices(n_samples: Int, test_count: Int) -> SplitIndices:
+    # Deterministic split (shuffle=False style) mirroring train_test_split layout.
+    let mut train: List[Int] = []
+    let mut test: List[Int] = []
+    let train_count = n_samples - test_count
+    let mut i = 0
+    while i < n_samples:
+        if i < train_count:
+            push(train, i)
+        else:
+            push(test, i)
+        i = i + 1
+    return SplitIndices { train: train, test: test }
+
+fn select_float(values: &List[Float], indices: &List[Int]) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(indices):
+        push(out, values[indices[i]])
+        i = i + 1
+    return out
+
+fn accuracy_score(y_true: &List[Int], y_pred: &List[Int]) -> Float:
+    let mut correct = 0
+    let mut i = 0
+    while i < len(y_true):
+        if y_true[i] == y_pred[i]:
+            correct = correct + 1
+        i = i + 1
+    return to_float(correct) / to_float(len(y_true))
+
+fn main():
+    print("=== sklearn -> Rutter port demo ===")
+
+    let X = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]
+    let y = [3.0, 5.0, 7.0, 9.0, 11.0, 13.0]
+
+    let split = train_test_split_indices(len(X), 2)
+    let X_train = select_float(&X, &split.train)
+    let y_train = select_float(&y, &split.train)
+    let X_test = select_float(&X, &split.test)
+    let y_test = select_float(&y, &split.test)
+
+    let mm = minmax_scaler_fit(&X_train)
+    let X_train_scaled = minmax_scaler_transform(&mm, &X_train)
+    let X_test_scaled = minmax_scaler_transform(&mm, &X_test)
+
+    let ss = standard_scaler_fit(&X_train)
+    let X_train_std = standard_scaler_transform(&ss, &X_train)
+
+    let model = linear_regression_fit(&X_train, &y_train)
+    let preds = linear_regression_predict(&model, &X_test)
+
+    print("LinearRegression.coef_=" + str(model.coef_))
+    print("LinearRegression.intercept_=" + str(model.intercept_))
+    print("test_pred0=" + str(preds[0]))
+    print("test_pred1=" + str(preds[1]))
+    print("mse=" + str(mean_squared_error(&y_test, &preds)))
+    print("mae=" + str(mean_absolute_error(&y_test, &preds)))
+    print("r2=" + str(r2_score(&y_test, &preds)))
+    print("minmax_train0=" + str(X_train_scaled[0]))
+    print("minmax_test0=" + str(X_test_scaled[0]))
+    print("standard_train0=" + str(X_train_std[0]))
+
+    let y_true_cls = [1, 0, 1, 1, 0]
+    let y_pred_cls = [1, 0, 0, 1, 0]
+    print("accuracy=" + str(accuracy_score(&y_true_cls, &y_pred_cls)))

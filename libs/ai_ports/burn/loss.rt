@@ -1,0 +1,161 @@
+# Burn loss module ported to Rutter.
+# Source: burn/crates/burn-nn/src/loss/{reduction,mse,cross_entropy}.rs (representative subset)
+
+# The reduction type for the loss (mirrors burn-nn Reduction).
+enum Reduction:
+    Mean
+    Sum
+    BatchMean
+    Auto
+
+fn approx_ln(x: Float) -> Float:
+    # Natural log approximation using Newton steps on exp(y)=x.
+    # Assumes x > 0.
+    let mut y = 0.0
+    if x <= 0.0:
+        return -1000000.0
+    # crude initial guess
+    let mut v = x
+    while v > 2.0:
+        v = v / 2.718281828
+        y = y + 1.0
+    while v < 0.5:
+        v = v * 2.718281828
+        y = y - 1.0
+    # v is near 1, ln(v) approx (v-1) - (v-1)^2/2 + ...
+    let z = v - 1.0
+    y = y + z - (z * z) / 2.0 + (z * z * z) / 3.0 - (z * z * z * z) / 4.0
+    return y
+
+fn approx_exp(x: Float) -> Float:
+    let mut term = 1.0
+    let mut sum = 1.0
+    let mut i = 1
+    while i < 30:
+        term = term * x / to_float(i)
+        sum = sum + term
+        i = i + 1
+    return sum
+
+# Mean squared error loss (mirrors burn-nn MseLoss).
+struct MseLoss:
+    _dummy: Int
+
+fn mse_loss_new() -> MseLoss:
+    return MseLoss { _dummy: 0 }
+
+fn mse_forward_no_reduction(loss: &MseLoss, logits: &List[Float], targets: &List[Float]) -> List[Float]:
+    let _ = loss._dummy
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(logits):
+        let d = logits[i] - targets[i]
+        push(out, d * d)
+        i = i + 1
+    return out
+
+fn mse_forward(loss: &MseLoss, logits: &List[Float], targets: &List[Float], reduction: Reduction) -> Float:
+    let vals = mse_forward_no_reduction(loss, logits, targets)
+    let mut total = 0.0
+    let mut i = 0
+    while i < len(vals):
+        total = total + vals[i]
+        i = i + 1
+    match reduction:
+        Reduction.Mean:
+            if len(vals) == 0:
+                return 0.0
+            return total / to_float(len(vals))
+        Reduction.Sum:
+            return total
+        Reduction.BatchMean:
+            if len(vals) == 0:
+                return 0.0
+            return total / to_float(len(vals))
+        Reduction.Auto:
+            if len(vals) == 0:
+                return 0.0
+            return total / to_float(len(vals))
+
+# Cross-entropy loss (mirrors burn-nn CrossEntropyLoss) for 1D logits/target batches.
+# logits: flat [batch_size * num_classes], targets: [batch_size] class indices.
+struct CrossEntropyLoss:
+    pad_index: Int
+    has_pad_index: Bool
+    logits_mode: Bool
+
+struct CrossEntropyLossConfig:
+    pad_index: Int
+    has_pad_index: Bool
+    logits: Bool
+
+fn cross_entropy_loss_config_new() -> CrossEntropyLossConfig:
+    return CrossEntropyLossConfig { pad_index: -1, has_pad_index: false, logits: true }
+
+fn cross_entropy_loss_config_with_pad(pad_index: Int) -> CrossEntropyLossConfig:
+    return CrossEntropyLossConfig { pad_index: pad_index, has_pad_index: true, logits: true }
+
+fn cross_entropy_loss_init(config: &CrossEntropyLossConfig) -> CrossEntropyLoss:
+    return CrossEntropyLoss { pad_index: config.pad_index, has_pad_index: config.has_pad_index, logits_mode: config.logits }
+
+fn cross_entropy_new(pad_index: Int, has_pad_index: Bool) -> CrossEntropyLoss:
+    return CrossEntropyLoss { pad_index: pad_index, has_pad_index: has_pad_index, logits_mode: true }
+
+fn softmax_row(logits: &List[Float], offset: Int, num_classes: Int) -> List[Float]:
+    let mut maxv = logits[offset]
+    let mut i = 1
+    while i < num_classes:
+        let v = logits[offset + i]
+        if v > maxv:
+            maxv = v
+        i = i + 1
+    let mut exps: List[Float] = []
+    let mut sum = 0.0
+    i = 0
+    while i < num_classes:
+        let e = approx_exp(logits[offset + i] - maxv)
+        push(exps, e)
+        sum = sum + e
+        i = i + 1
+    let mut out: List[Float] = []
+    i = 0
+    while i < num_classes:
+        push(out, exps[i] / sum)
+        i = i + 1
+    return out
+
+fn cross_entropy_forward(loss: &CrossEntropyLoss, logits: &List[Float], targets: &List[Int], batch_size: Int, num_classes: Int) -> Float:
+    # Negative log likelihood over batch.
+    let mut total = 0.0
+    let mut valid = 0
+    let mut b = 0
+    while b < batch_size:
+        let target = targets[b]
+        let mut ignore = false
+        if loss.has_pad_index:
+            if target == loss.pad_index:
+                ignore = true
+        if not ignore:
+            let offset = b * num_classes
+            let probs = softmax_row(logits, offset, num_classes)
+            let p = probs[target]
+            total = total - approx_ln(p)
+            valid = valid + 1
+        b = b + 1
+    if valid == 0:
+        return 0.0
+    return total / to_float(valid)
+
+fn main():
+    let mse = mse_loss_new()
+    let logits = [1.0, 2.0, 3.0, 4.0]
+    let targets = [2.0, 1.0, 3.0, 2.0]
+    print(mse_forward_no_reduction(&mse, &logits, &targets))
+    print(mse_forward(&mse, &logits, &targets, Reduction.Mean))
+    print(mse_forward(&mse, &logits, &targets, Reduction.Sum))
+
+    let ce = cross_entropy_new(-1, false)
+    # batch=2, classes=3
+    let ce_logits = [2.0, 0.1, -1.0, 0.1, 2.0, -1.0]
+    let ce_targets = [0, 1]
+    print(cross_entropy_forward(&ce, &ce_logits, &ce_targets, 2, 3))

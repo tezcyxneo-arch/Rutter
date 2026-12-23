@@ -1,0 +1,123 @@
+# Ported concepts from:
+# - transformers BERT attention (models/bert/modeling_bert.py, BertSelfAttention)
+# - scaled dot-product attention core
+
+struct BertSelfAttentionConfig:
+    hidden_size: Int
+    num_attention_heads: Int
+    attention_head_size: Int
+    scaling: Float
+
+fn exp_approx(x: Float) -> Float:
+    if x > 20.0:
+        return 485165195.0
+    if x < -20.0:
+        return 0.0
+    let mut n = 0
+    let mut val = x
+    while val > 1.0:
+        val = val - 1.0
+        n = n + 1
+    while val < 0.0:
+        val = val + 1.0
+        n = n - 1
+    let mut term = 1.0
+    let mut sum = 1.0
+    let mut k = 1
+    while k < 20:
+        term = term * val / to_float(k)
+        sum = sum + term
+        k = k + 1
+    let e1 = 2.718281828459045
+    let mut factor = 1.0
+    if n >= 0:
+        let mut i = 0
+        while i < n:
+            factor = factor * e1
+            i = i + 1
+    else:
+        let mut i = 0
+        let m = 0 - n
+        while i < m:
+            factor = factor / e1
+            i = i + 1
+    return sum * factor
+
+fn bert_self_attention_config(hidden_size: Int, num_attention_heads: Int) -> BertSelfAttentionConfig:
+    let head_size = hidden_size / num_attention_heads
+    let mut x = 1.0
+    let mut i = 0
+    while i < 20:
+        x = 0.5 * (x + to_float(head_size) / x)
+        i = i + 1
+    let scale = 1.0 / x
+    return BertSelfAttentionConfig {
+        hidden_size: hidden_size,
+        num_attention_heads: num_attention_heads,
+        attention_head_size: head_size,
+        scaling: scale,
+    }
+
+fn dot_product(a: &List[Float], b: &List[Float]) -> Float:
+    return dot(a, b)
+
+fn scaled_dot_product_score(query: &List[Float], key: &List[Float], scale: Float) -> Float:
+    # Mirrors attention_scores = torch.matmul(query, key.transpose) * scaling
+    return dot_product(query, key) * scale
+
+fn attention_softmax(scores: &List[Float]) -> List[Float]:
+    return softmax(scores)
+
+fn get_row(flat: &List[Float], row: Int, dim: Int) -> List[Float]:
+    let mut out: List[Float] = []
+    let start = row * dim
+    let mut j = 0
+    while j < dim:
+        push(out, flat[start + j])
+        j = j + 1
+    return out
+
+fn attention_weighted_sum(weights: &List[Float], values_flat: &List[Float], seq_len: Int, dim: Int) -> List[Float]:
+    # values_flat: seq_len * dim
+    let mut out: List[Float] = []
+    let mut j = 0
+    while j < dim:
+        let mut sum = 0.0
+        let mut i = 0
+        while i < seq_len:
+            let idx = i * dim + j
+            sum = sum + weights[i] * values_flat[idx]
+            i = i + 1
+        push(out, sum)
+        j = j + 1
+    return out
+
+struct BertSelfAttentionOutput:
+    context: List[Float]
+    attention_probs: List[Float]
+
+fn bert_self_attention(query: &List[Float], keys_flat: &List[Float], values_flat: &List[Float], seq_len: Int, dim: Int, config: &BertSelfAttentionConfig) -> BertSelfAttentionOutput:
+    # Simplified BertSelfAttention forward for one position.
+    let mut scores: List[Float] = []
+    let mut i = 0
+    while i < seq_len:
+        let key = get_row(keys_flat, i, dim)
+        push(scores, scaled_dot_product_score(query, &key, config.scaling))
+        i = i + 1
+    let probs = attention_softmax(&scores)
+    let ctx = attention_weighted_sum(&probs, values_flat, seq_len, dim)
+    return BertSelfAttentionOutput { context: ctx, attention_probs: probs }
+
+fn main():
+    let config = bert_self_attention_config(4, 2)
+    let query = [1.0, 0.0, 0.5, -0.5]
+    # 3 keys/values, dim=4
+    let keys_flat = [1.0, 0.0, 0.5, -0.5,  0.0, 1.0, -0.5, 0.5,  0.5, 0.5, 0.5, 0.5]
+    let values_flat = [1.0, 0.0, 0.0, 0.0,  0.0, 1.0, 0.0, 0.0,  0.0, 0.0, 1.0, 0.0]
+    let out = bert_self_attention(&query, &keys_flat, &values_flat, 3, 4, &config)
+    print("attention_probs:", out.attention_probs)
+    print("context:", out.context)
+    print("argmax_attn:", argmax(out.attention_probs))
+
+
+

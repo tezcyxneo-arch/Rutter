@@ -20,6 +20,12 @@ pub enum Builtin {
     ToFloat,
     Abs,
     Sqrt,
+    Relu,
+    Sigmoid,
+    Tanh,
+    Dot,
+    Argmax,
+    Softmax,
     Panic,
 }
 
@@ -744,6 +750,12 @@ impl<'a> FnCompiler<'a> {
                     "to_float" => Some(Builtin::ToFloat),
                     "abs" => Some(Builtin::Abs),
                     "sqrt" => Some(Builtin::Sqrt),
+                    "relu" => Some(Builtin::Relu),
+                    "sigmoid" => Some(Builtin::Sigmoid),
+                    "tanh" => Some(Builtin::Tanh),
+                    "dot" => Some(Builtin::Dot),
+                    "argmax" => Some(Builtin::Argmax),
+                    "softmax" => Some(Builtin::Softmax),
                     "panic" => Some(Builtin::Panic),
                     _ => None,
                 };

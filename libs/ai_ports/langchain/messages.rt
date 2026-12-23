@@ -1,0 +1,89 @@
+﻿# Ported from: langchain_core/messages/base.py, human.py, ai.py, system.py, chat.py
+# LangChain message abstractions mapped to Rutter structs/enums.
+# In LangChain, BaseMessage holds content/type/name/id/additional_kwargs/response_metadata.
+# HumanMessage/AIMessage/SystemMessage/ChatMessage specialize by role.
+
+struct BaseMessage:
+    role: Str
+    content: Str
+    name: Str
+
+struct HumanMessage:
+    content: Str
+    name: Str
+
+struct AIMessage:
+    content: Str
+    name: Str
+    tool_call_name: Str
+    tool_call_args: Str
+
+struct SystemMessage:
+    content: Str
+    name: Str
+
+struct ChatMessage:
+    role: Str
+    content: Str
+    name: Str
+
+fn human_message(content: Str) -> HumanMessage:
+    return HumanMessage { content: content, name: "" }
+
+fn ai_message(content: Str) -> AIMessage:
+    return AIMessage { content: content, name: "", tool_call_name: "", tool_call_args: "" }
+
+fn system_message(content: Str) -> SystemMessage:
+    return SystemMessage { content: content, name: "" }
+
+fn chat_message(role: Str, content: Str) -> ChatMessage:
+    return ChatMessage { role: role, content: content, name: "" }
+
+fn to_base_message(role: Str, content: Str, name: Str) -> BaseMessage:
+    return BaseMessage { role: role, content: content, name: name }
+
+fn human_to_base(msg: &HumanMessage) -> BaseMessage:
+    return BaseMessage { role: "human", content: msg.content, name: msg.name }
+
+fn ai_to_base(msg: &AIMessage) -> BaseMessage:
+    return BaseMessage { role: "ai", content: msg.content, name: msg.name }
+
+fn system_to_base(msg: &SystemMessage) -> BaseMessage:
+    return BaseMessage { role: "system", content: msg.content, name: msg.name }
+
+fn chat_to_base(msg: &ChatMessage) -> BaseMessage:
+    return BaseMessage { role: msg.role, content: msg.content, name: msg.name }
+
+fn message_type(msg: &BaseMessage) -> Str:
+    return msg.role
+
+fn message_pretty_repr(msg: &BaseMessage) -> Str:
+    let mut title = msg.role
+    if msg.name != "":
+        title = title + " (" + msg.name + ")"
+    return title + ": " + msg.content
+
+fn message_is_role(msg: &BaseMessage, role: Str) -> Bool:
+    return msg.role == role
+
+fn merge_content(left: Str, right: Str) -> Str:
+    # Mirrors langchain_core.messages.base.merge_content for string content.
+    return left + right
+
+fn main():
+    let sys = system_message("You are a helpful assistant! Your name is Bob.")
+    let human = human_message("What is your name?")
+    let ai = ai_message("My name is Bob.")
+
+    let m1 = system_to_base(&sys)
+    let m2 = human_to_base(&human)
+    let m3 = ai_to_base(&ai)
+
+    print("== LangChain messages port ==")
+    print(message_pretty_repr(&m1))
+    print(message_pretty_repr(&m2))
+    print(message_pretty_repr(&m3))
+    print("role check (human):")
+    print(message_is_role(&m2, "human"))
+    print("merged:")
+    print(merge_content("Hello, ", "world!"))

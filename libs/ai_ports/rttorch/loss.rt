@@ -1,0 +1,147 @@
+﻿# rttorch/loss.rt
+# Ported from PyTorch loss concepts:
+#   - torch/nn/functional.py: mse_loss (~4372), cross_entropy (~3546), binary_cross_entropy (~3640)
+#   - torch/nn/modules/loss.py: MSELoss, CrossEntropyLoss (module wrappers)
+# Rutter port uses structs + functions (no classes).
+
+struct MSELoss:
+    reduction: Str
+
+struct CrossEntropyLoss:
+    reduction: Str
+
+struct BCELoss:
+    reduction: Str
+
+fn mse_loss_create(reduction: Str) -> MSELoss:
+    return MSELoss { reduction: reduction }
+
+fn l1_loss(pred: &List[Float], target: &List[Float]) -> Float:
+    # mean absolute error
+    let mut total = 0.0
+    let mut i = 0
+    while i < len(pred):
+        let d = pred[i] - target[i]
+        total = total + abs(d)
+        i = i + 1
+    if len(pred) == 0:
+        return 0.0
+    return total / to_float(len(pred))
+
+fn mse_loss(pred: &List[Float], target: &List[Float], reduction: Str) -> Float:
+    # Mirrors torch.nn.functional.mse_loss
+    let mut total = 0.0
+    let mut i = 0
+    while i < len(pred):
+        let d = pred[i] - target[i]
+        total = total + d * d
+        i = i + 1
+    if reduction == "sum":
+        return total
+    if reduction == "none":
+        # "none" not representable as scalar; return mean for scalar API
+        return total / to_float(len(pred))
+    if len(pred) == 0:
+        return 0.0
+    return total / to_float(len(pred))
+
+fn mse_loss_forward(m: &MSELoss, pred: &List[Float], target: &List[Float]) -> Float:
+    return mse_loss(pred, target, m.reduction)
+
+fn exp_approx(x: Float) -> Float:
+    let mut v = x
+    if v > 20.0:
+        v = 20.0
+    if v < -20.0:
+        v = -20.0
+    let mut term = 1.0
+    let mut sum = 1.0
+    let mut n = 1
+    while n < 30:
+        term = term * v / to_float(n)
+        sum = sum + term
+        n = n + 1
+    if sum < 0.0000000001:
+        return 0.0000000001
+    return sum
+
+fn log_approx(x: Float) -> Float:
+    let mut v = x
+    if v < 0.0000000001:
+        v = 0.0000000001
+    let mut y = 0.0
+    if v > 1.0:
+        y = 1.0
+    if v < 1.0:
+        y = -1.0
+    let mut i = 0
+    while i < 30:
+        let ey = exp_approx(y)
+        y = y - (ey - v) / ey
+        i = i + 1
+    return y
+
+fn log_softmax_list(xs: &List[Float]) -> List[Float]:
+    let mut maxv = xs[0]
+    for x in xs:
+        if x > maxv:
+            maxv = x
+    let mut sum_exp = 0.0
+    for x in xs:
+        sum_exp = sum_exp + exp_approx(x - maxv)
+    let lse = maxv + log_approx(sum_exp)
+    let mut out: List[Float] = []
+    for x in xs:
+        push(out, x - lse)
+    return out
+
+fn cross_entropy_loss_create(reduction: Str) -> CrossEntropyLoss:
+    return CrossEntropyLoss { reduction: reduction }
+
+fn cross_entropy(logits: &List[Float], target_index: Int) -> Float:
+    # Mirrors torch.nn.functional.cross_entropy for single sample with class index target.
+    let lp = log_softmax_list(logits)
+    return -lp[target_index]
+
+fn cross_entropy_forward(m: &CrossEntropyLoss, logits: &List[Float], target_index: Int) -> Float:
+    # reduction kept for API parity; single-sample returns scalar.
+    return cross_entropy(logits, target_index)
+
+fn bce_loss_create(reduction: Str) -> BCELoss:
+    return BCELoss { reduction: reduction }
+
+fn binary_cross_entropy(input: &List[Float], target: &List[Float]) -> Float:
+    # Mirrors torch.nn.functional.binary_cross_entropy (mean)
+    let mut total = 0.0
+    let mut i = 0
+    while i < len(input):
+        let y = target[i]
+        let mut p = input[i]
+        if p < 0.0000001:
+            p = 0.0000001
+        if p > 0.9999999:
+            p = 0.9999999
+        total = total - (y * log_approx(p) + (1.0 - y) * log_approx(1.0 - p))
+        i = i + 1
+    if len(input) == 0:
+        return 0.0
+    return total / to_float(len(input))
+
+fn bce_loss_forward(m: &BCELoss, input: &List[Float], target: &List[Float]) -> Float:
+    return binary_cross_entropy(input, target)
+
+fn main():
+    let pred = [2.5, 0.0, 2.1]
+    let target = [3.0, -0.5, 2.0]
+    let mse = mse_loss_create("mean")
+    print("mse:", mse_loss_forward(&mse, &pred, &target))
+    print("l1:", l1_loss(&pred, &target))
+
+    let logits = [0.1, 2.0, 0.3]
+    let ce = cross_entropy_loss_create("mean")
+    print("cross_entropy(target=1):", cross_entropy_forward(&ce, &logits, 1))
+
+    let probs = [0.8, 0.2, 0.9]
+    let y = [1.0, 0.0, 1.0]
+    let bce = bce_loss_create("mean")
+    print("bce:", bce_loss_forward(&bce, &probs, &y))

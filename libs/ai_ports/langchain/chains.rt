@@ -1,0 +1,160 @@
+﻿# Ported from: langchain_core/runnables/base.py (concepts: Runnable, invoke, pipe/sequence)
+# and common runnable components (RunnableLambda, RunnableSequence, StrOutputParser).
+# Rutter has no traits/generics, no List[Struct], and no string indexing.
+# Runnables are modeled as tagged steps with fixed slots and invoke dispatch.
+
+struct StrOutputParser:
+    name: Str
+
+struct RunnableLambda:
+    name: Str
+    kind: Str
+
+struct RunnableStep:
+    kind: Str
+    template_prefix: Str
+    template_suffix: Str
+    model_name: Str
+
+struct RunnableSequence:
+    name: Str
+    step_count: Int
+    step1: RunnableStep
+    step2: RunnableStep
+    step3: RunnableStep
+    step4: RunnableStep
+
+struct FakeChatModel:
+    model_name: Str
+    prefix: Str
+
+fn str_output_parser() -> StrOutputParser:
+    # Mirrors StrOutputParser()
+    return StrOutputParser { name: "StrOutputParser" }
+
+fn parse_str(parser: &StrOutputParser, text: Str) -> Str:
+    # Mirrors StrOutputParser.invoke/parse for string output.
+    return text
+
+fn runnable_lambda(name: Str, kind: Str) -> RunnableLambda:
+    return RunnableLambda { name: name, kind: kind }
+
+fn lambda_invoke(func: &RunnableLambda, input: Str) -> Str:
+    # Mirrors RunnableLambda.invoke(input)
+    if func.kind == "upper":
+        # Rutter has no upper builtin; do a simple marker transform.
+        return "[upper] " + input
+    if func.kind == "exclaim":
+        return input + "!"
+    if func.kind == "question":
+        return input + "?"
+    return input
+
+fn fake_chat_model(model_name: Str, prefix: Str) -> FakeChatModel:
+    # Stand-in for a chat model Runnable.
+    return FakeChatModel { model_name: model_name, prefix: prefix }
+
+fn model_invoke(model: &FakeChatModel, prompt_text: Str) -> Str:
+    # Mirrors ChatModel.invoke(prompt) -> AIMessage.content (simplified).
+    if model.prefix == "":
+        return "MODEL(" + model.model_name + "): " + prompt_text
+    return model.prefix + prompt_text
+
+fn empty_step() -> RunnableStep:
+    return RunnableStep { kind: "noop", template_prefix: "", template_suffix: "", model_name: "" }
+
+fn runnable_step_prompt(prefix: Str, suffix: Str) -> RunnableStep:
+    return RunnableStep { kind: "prompt", template_prefix: prefix, template_suffix: suffix, model_name: "" }
+
+fn runnable_step_model(model_name: Str) -> RunnableStep:
+    return RunnableStep { kind: "model", template_prefix: "", template_suffix: "", model_name: model_name }
+
+fn runnable_step_parser() -> RunnableStep:
+    return RunnableStep { kind: "parser", template_prefix: "", template_suffix: "", model_name: "" }
+
+fn runnable_step_lambda(kind: Str) -> RunnableStep:
+    return RunnableStep { kind: "lambda:" + kind, template_prefix: "", template_suffix: "", model_name: "" }
+
+fn runnable_sequence_new(name: Str) -> RunnableSequence:
+    return RunnableSequence { name: name, step_count: 0, step1: empty_step(), step2: empty_step(), step3: empty_step(), step4: empty_step() }
+
+fn sequence_add_step(seq: &mut RunnableSequence, step: RunnableStep):
+    if seq.step_count == 0:
+        seq.step1 = step
+        seq.step_count = 1
+    else:
+        if seq.step_count == 1:
+            seq.step2 = step
+            seq.step_count = 2
+        else:
+            if seq.step_count == 2:
+                seq.step3 = step
+                seq.step_count = 3
+            else:
+                if seq.step_count == 3:
+                    seq.step4 = step
+                    seq.step_count = 4
+
+fn format_template(prefix: Str, suffix: Str, value: Str) -> Str:
+    # Mirrors PromptTemplate.format for a single variable.
+    return prefix + value + suffix
+
+fn step_invoke(step: RunnableStep, input: Str) -> Str:
+    # Mirrors Runnable.invoke(input, config=...) for a single step.
+    if step.kind == "prompt":
+        return format_template(step.template_prefix, step.template_suffix, input)
+    if step.kind == "model":
+        let model = fake_chat_model(step.model_name, "AI: ")
+        return model_invoke(&model, input)
+    if step.kind == "parser":
+        let parser = str_output_parser()
+        return parse_str(&parser, input)
+    if step.kind == "lambda:upper":
+        let f = runnable_lambda("upper", "upper")
+        return lambda_invoke(&f, input)
+    if step.kind == "lambda:exclaim":
+        let f = runnable_lambda("exclaim", "exclaim")
+        return lambda_invoke(&f, input)
+    if step.kind == "lambda:question":
+        let f = runnable_lambda("question", "question")
+        return lambda_invoke(&f, input)
+    return input
+
+fn sequence_invoke(seq: &RunnableSequence, input: Str) -> Str:
+    # Mirrors RunnableSequence.invoke: feed output of each step to next.
+    let mut current = input
+    let mut i = 0
+    while i < seq.step_count:
+        if i == 0:
+            current = step_invoke(seq.step1, current)
+        if i == 1:
+            current = step_invoke(seq.step2, current)
+        if i == 2:
+            current = step_invoke(seq.step3, current)
+        if i == 3:
+            current = step_invoke(seq.step4, current)
+        i = i + 1
+    return current
+
+fn pipe_two(left: Str, right_kind: Str) -> Str:
+    # Minimal helper showing composition; real LCEL uses `|`.
+    let step = runnable_step_lambda(right_kind)
+    return step_invoke(step, left)
+
+fn main():
+    print("== LangChain runnables/chains port ==")
+
+    let mut chain = runnable_sequence_new("prompt|model|parser")
+    sequence_add_step(&mut chain, runnable_step_prompt("Tell me a joke about ", "."))
+    sequence_add_step(&mut chain, runnable_step_model("fake-chat-model"))
+    sequence_add_step(&mut chain, runnable_step_parser())
+
+    let result = sequence_invoke(&chain, "bears")
+    print(result)
+
+    let lambda = runnable_lambda("exclaim", "exclaim")
+    print(lambda_invoke(&lambda, "composed"))
+
+    let seq2_input = "hello"
+    print(pipe_two(seq2_input, "exclaim"))
+

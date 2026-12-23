@@ -1,0 +1,325 @@
+# Candle NN core (ported from candle-nn/src/{activation,linear,ops,layer_norm}.rs).
+# Source: https://github.com/huggingface/candle (candle-nn)
+
+enum Activation:
+    Gelu
+    NewGelu
+    Relu
+    Relu2
+    Relu6
+    Silu
+    Sigmoid
+    HardSigmoid
+    Swiglu
+    Mish
+
+fn activation_forward(act: Activation, xs: &List[Float]) -> List[Float]:
+    match act:
+        Activation.Gelu:
+            return gelu(xs)
+        Activation.NewGelu:
+            return gelu(xs)
+        Activation.Relu:
+            return relu_list(xs)
+        Activation.Relu2:
+            return relu2(xs)
+        Activation.Relu6:
+            return relu6(xs)
+        Activation.Silu:
+            return silu(xs)
+        Activation.Sigmoid:
+            return sigmoid_list(xs)
+        Activation.HardSigmoid:
+            return hard_sigmoid(xs)
+        Activation.Swiglu:
+            return swiglu(xs)
+        Activation.Mish:
+            return mish(xs)
+    return []
+
+fn relu_list(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for x in xs:
+        push(out, relu(x))
+    return out
+
+fn relu2(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for x in xs:
+        let r = relu(x)
+        push(out, r * r)
+    return out
+
+fn relu6(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for x in xs:
+        let mut v = x
+        if v < 0.0:
+            v = 0.0
+        if v > 6.0:
+            v = 6.0
+        push(out, v)
+    return out
+
+fn sigmoid_list(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for x in xs:
+        push(out, sigmoid(x))
+    return out
+
+fn gelu(xs: &List[Float]) -> List[Float]:
+    # tanh-approx GELU (maps to candle gelu / gelu_pytorch_tanh)
+    let mut out: List[Float] = []
+    for x in xs:
+        let x3 = x * x * x
+        let inner = 0.7978845608 * (x + 0.044715 * x3)
+        let v = 0.5 * x * (1.0 + tanh(inner))
+        push(out, v)
+    return out
+
+fn silu(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for x in xs:
+        push(out, x * sigmoid(x))
+    return out
+
+fn hard_sigmoid(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for x in xs:
+        let mut v = (x + 3.0) / 6.0
+        if v < 0.0:
+            v = 0.0
+        if v > 1.0:
+            v = 1.0
+        push(out, v)
+    return out
+
+fn mish(xs: &List[Float]) -> List[Float]:
+    # mish(x) = x * tanh(softplus(x)), softplus approx via log(1+exp(x))
+    let mut out: List[Float] = []
+    for x in xs:
+        # softplus
+        let mut sp = x
+        if x < 20.0:
+            # exp(x)
+            let mut term = 1.0
+            let mut ex = 1.0
+            let mut k = 1
+            while k < 20:
+                term = term * x / to_float(k)
+                ex = ex + term
+                k = k + 1
+            # log(1+ex)
+            let v = 1.0 + ex
+            let mut y = 0.0
+            let mut g = v - 1.0
+            if g > 2.0:
+                g = 2.0
+            let mut iter = 0
+            while iter < 15:
+                let mut term2 = 1.0
+                let mut ey = 1.0
+                let mut j = 1
+                while j < 20:
+                    term2 = term2 * g / to_float(j)
+                    ey = ey + term2
+                    j = j + 1
+                g = g - 1.0 + v / ey
+                iter = iter + 1
+            sp = g
+        push(out, x * tanh(sp))
+    return out
+
+fn swiglu(xs: &List[Float]) -> List[Float]:
+    # split in half: xs[0]*silu(xs[1])
+    let half = len(xs) / 2
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < half:
+        let a = xs[i]
+        let b = xs[i + half]
+        push(out, a * (b * sigmoid(b)))
+        i = i + 1
+    return out
+
+# Linear layer (ported from candle-nn/src/linear.rs)
+
+struct Linear:
+    weight: List[Float]
+    bias: List[Float]
+    in_dim: Int
+    out_dim: Int
+    has_bias: Bool
+
+fn linear_new(weight: List[Float], in_dim: Int, out_dim: Int) -> Linear:
+    return Linear { weight: weight, bias: [], in_dim: in_dim, out_dim: out_dim, has_bias: false }
+
+fn linear_with_bias(weight: List[Float], bias: List[Float], in_dim: Int, out_dim: Int) -> Linear:
+    return Linear { weight: weight, bias: bias, in_dim: in_dim, out_dim: out_dim, has_bias: true }
+
+fn linear_forward(layer: &Linear, x: &List[Float]) -> List[Float]:
+    # weight shape: [out_dim, in_dim], x shape: [in_dim]
+    let mut out: List[Float] = []
+    let mut o = 0
+    while o < layer.out_dim:
+        let mut sumv = 0.0
+        let mut i = 0
+        while i < layer.in_dim:
+            sumv = sumv + layer.weight[o * layer.in_dim + i] * x[i]
+            i = i + 1
+        if layer.has_bias:
+            sumv = sumv + layer.bias[o]
+        push(out, sumv)
+        o = o + 1
+    return out
+
+# Convenience constructor matching candle_nn::linear / linear_no_bias naming.
+
+fn linear(in_dim: Int, out_dim: Int, weight: List[Float], bias: List[Float]) -> Linear:
+    return linear_with_bias(weight, bias, in_dim, out_dim)
+
+fn linear_no_bias(in_dim: Int, out_dim: Int, weight: List[Float]) -> Linear:
+    return linear_new(weight, in_dim, out_dim)
+
+# LayerNorm (ported from candle-nn/src/layer_norm.rs)
+
+struct LayerNorm:
+    weight: List[Float]
+    bias: List[Float]
+    eps: Float
+
+struct LayerNormConfig:
+    eps: Float
+    affine: Bool
+
+fn layer_norm_config_default() -> LayerNormConfig:
+    return LayerNormConfig { eps: 0.00001, affine: true }
+
+fn layer_norm(weight: List[Float], bias: List[Float], eps: Float) -> LayerNorm:
+    return LayerNorm { weight: weight, bias: bias, eps: eps }
+
+fn layer_norm_forward(ln: &LayerNorm, x: &List[Float]) -> List[Float]:
+    let n = len(x)
+    let mut mean = 0.0
+    for v in x:
+        mean = mean + v
+    mean = mean / to_float(n)
+    let mut var = 0.0
+    for v in x:
+        let d = v - mean
+        var = var + d * d
+    var = var / to_float(n)
+    let denom = sqrt(var + ln.eps)
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < n:
+        let mut v = (x[i] - mean) / denom
+        if len(ln.weight) == n:
+            v = v * ln.weight[i]
+        if len(ln.bias) == n:
+            v = v + ln.bias[i]
+        push(out, v)
+        i = i + 1
+    return out
+
+# RmsNorm (ported from candle-nn/src/layer_norm.rs)
+
+struct RmsNorm:
+    weight: List[Float]
+    eps: Float
+
+fn rms_norm(weight: List[Float], eps: Float) -> RmsNorm:
+    return RmsNorm { weight: weight, eps: eps }
+
+fn rms_norm_forward(rn: &RmsNorm, x: &List[Float]) -> List[Float]:
+    let n = len(x)
+    let mut sumsq = 0.0
+    for v in x:
+        sumsq = sumsq + v * v
+    let rms = sqrt(sumsq / to_float(n) + rn.eps)
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < n:
+        let mut v = x[i] / rms
+        if len(rn.weight) == n:
+            v = v * rn.weight[i]
+        push(out, v)
+        i = i + 1
+    return out
+
+# Dropout (ported from candle-nn/src/ops.rs)
+
+struct Dropout:
+    drop_p: Float
+
+fn dropout_new(drop_p: Float) -> Dropout:
+    return Dropout { drop_p: drop_p }
+
+fn dropout_forward(d: &Dropout, xs: &List[Float], train: Bool) -> List[Float]:
+    # Deterministic placeholder (no RNG in Rutter builtins): scale only when training.
+    if train:
+        let scale = 1.0 / (1.0 - d.drop_p)
+        let mut out: List[Float] = []
+        for x in xs:
+            push(out, x * scale)
+        return out
+    let mut out2: List[Float] = []
+    for x in xs:
+        push(out2, x)
+    return out2
+
+# softmax/log_softmax helpers (ported from candle-nn/src/ops.rs)
+
+fn softmax_last_dim(xs: &List[Float]) -> List[Float]:
+    return softmax(xs)
+
+fn log_softmax(xs: &List[Float]) -> List[Float]:
+    let sm = softmax(xs)
+    let mut out: List[Float] = []
+    for p in sm:
+        # log(p) approximation
+        let mut y = 0.0
+        if p > 0.0:
+            let mut g = p - 1.0
+            if g > 2.0:
+                g = 2.0
+            if g < -0.999:
+                g = -0.999
+            let mut iter = 0
+            while iter < 20:
+                let mut term = 1.0
+                let mut ey = 1.0
+                let mut k = 1
+                while k < 20:
+                    term = term * g / to_float(k)
+                    ey = ey + term
+                    k = k + 1
+                g = g - 1.0 + p / ey
+                iter = iter + 1
+            y = g
+        push(out, y)
+    return out
+
+fn main():
+    let x = [1.0, 2.0, 3.0]
+    let w = [0.2, 0.1, -0.3, 0.5, 0.0, 0.1]
+    let b = [0.1, -0.2]
+    let layer = linear_with_bias(w, b, 3, 2)
+    let y = linear_forward(&layer, &x)
+    print("linear:")
+    print(y)
+
+    print("relu:")
+    let relu_in = [-1.0, 0.0, 2.0]
+    print(activation_forward(Activation.Relu, &relu_in))
+    print("gelu:")
+    print(activation_forward(Activation.Gelu, &x))
+    print("softmax:")
+    let logits = [0.1, 2.0, 0.3]
+    print(softmax_last_dim(&logits))
+
+    let ln_w = [1.0, 1.0, 1.0]
+    let ln_b = [0.0, 0.0, 0.0]
+    let ln = layer_norm(ln_w, ln_b, 0.00001)
+    print("layer_norm:")
+    print(layer_norm_forward(&ln, &x))

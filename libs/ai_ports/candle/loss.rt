@@ -1,0 +1,143 @@
+# Candle loss functions (ported from candle-nn/src/loss.rs).
+# Source: https://github.com/huggingface/candle (candle-nn)
+
+fn log_approx(x: Float) -> Float:
+    # natural log approximation for x > 0 using Newton iterations on exp(y)=x
+    if x <= 0.0:
+        return -1000000000.0
+    let mut g = x - 1.0
+    if g > 2.0:
+        g = 2.0
+    if g < -0.999:
+        g = -0.999
+    let mut iter = 0
+    while iter < 25:
+        let mut term = 1.0
+        let mut ey = 1.0
+        let mut k = 1
+        while k < 25:
+            term = term * g / to_float(k)
+            ey = ey + term
+            k = k + 1
+        g = g - 1.0 + x / ey
+        iter = iter + 1
+    return g
+
+fn exp_approx(x: Float) -> Float:
+    let mut term = 1.0
+    let mut sumv = 1.0
+    let mut k = 1
+    while k < 30:
+        term = term * x / to_float(k)
+        sumv = sumv + term
+        k = k + 1
+    return sumv
+
+fn softmax_1d(xs: &List[Float]) -> List[Float]:
+    return softmax(xs)
+
+fn log_softmax_1d(xs: &List[Float]) -> List[Float]:
+    let mut maxv = xs[0]
+    for x in xs:
+        if x > maxv:
+            maxv = x
+    let mut exps: List[Float] = []
+    let mut sumexp = 0.0
+    for x in xs:
+        let e = exp_approx(x - maxv)
+        push(exps, e)
+        sumexp = sumexp + e
+    let logsum = maxv + log_approx(sumexp)
+    let mut out: List[Float] = []
+    for x in xs:
+        push(out, x - logsum)
+    return out
+
+# The negative log likelihood loss.
+# inp: flattened log-probabilities for batch (N*C) in row-major order
+# target: class indices length N
+# n_classes: C
+fn nll(inp: &List[Float], target: &List[Int], n_classes: Int) -> Float:
+    let b_sz = len(target)
+    let mut sumv = 0.0
+    let mut i = 0
+    while i < b_sz:
+        let idx = i * n_classes + target[i]
+        sumv = sumv + inp[idx]
+        i = i + 1
+    return -sumv / to_float(b_sz)
+
+# The cross-entropy loss (inp are raw logits, flattened N*C).
+fn cross_entropy(inp: &List[Float], target: &List[Int], n_classes: Int) -> Float:
+    let b_sz = len(target)
+    let mut total = 0.0
+    let mut i = 0
+    while i < b_sz:
+        # extract row
+        let mut row: List[Float] = []
+        let mut c = 0
+        while c < n_classes:
+            push(row, inp[i * n_classes + c])
+            c = c + 1
+        let lsm = log_softmax_1d(&row)
+        total = total - lsm[target[i]]
+        i = i + 1
+    return total / to_float(b_sz)
+
+# Mean squared error loss.
+fn mse(inp: &List[Float], target: &List[Float]) -> Float:
+    let mut total = 0.0
+    let mut i = 0
+    while i < len(inp):
+        let d = inp[i] - target[i]
+        total = total + d * d
+        i = i + 1
+    return total / to_float(len(inp))
+
+# Binary cross-entropy with logits.
+fn binary_cross_entropy_with_logit(inp: &List[Float], target: &List[Float]) -> Float:
+    let mut total = 0.0
+    let mut i = 0
+    while i < len(inp):
+        let p = sigmoid(inp[i])
+        let t = target[i]
+        let loss = -(t * log_approx(p) + (1.0 - t) * log_approx(1.0 - p))
+        total = total + loss
+        i = i + 1
+    return total / to_float(len(inp))
+
+# HuberLoss (delta default-like 1.0)
+fn huber(inp: &List[Float], target: &List[Float], delta: Float) -> Float:
+    let mut total = 0.0
+    let mut i = 0
+    while i < len(inp):
+        let diff = inp[i] - target[i]
+        let mut ad = diff
+        if ad < 0.0:
+            ad = -ad
+        if ad < delta:
+            total = total + 0.5 * diff * diff
+        else:
+            total = total + delta * (ad - 0.5 * delta)
+        i = i + 1
+    return total / to_float(len(inp))
+
+fn main():
+    # cross entropy example: 2 samples, 3 classes
+    let logits = [2.0, 0.5, 0.1, 0.1, 2.0, 0.5]
+    let target = [0, 1]
+    print("cross_entropy:")
+    print(cross_entropy(&logits, &target, 3))
+
+    let pred = [1.0, 2.0, 3.0]
+    let tgt = [1.0, 2.0, 2.0]
+    print("mse:")
+    print(mse(&pred, &tgt))
+
+    let logits2 = [0.0, 2.0, -1.0]
+    let labels = [0.0, 1.0, 0.0]
+    print("bce_with_logit:")
+    print(binary_cross_entropy_with_logit(&logits2, &labels))
+
+    print("huber:")
+    print(huber(&pred, &tgt, 1.0))

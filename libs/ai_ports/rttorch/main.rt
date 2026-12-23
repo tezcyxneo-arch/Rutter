@@ -1,0 +1,227 @@
+﻿# rttorch/main.rt
+# Standalone end-to-end demo for the rttorch (PyTorch -> Rutter) port.
+# Demonstrates core pieces translated from PyTorch source:
+#   - tensor ops (torch tensor semantics)
+#   - nn.Linear forward (torch/nn/modules/linear.py: y = xA^T + b)
+#   - functional activations (torch/nn/functional.py: relu, softmax)
+#   - MSE/CrossEntropy loss (torch/nn/functional.py loss functions)
+#   - SGD/Adam step (torch/optim/sgd.py, torch/optim/adam.py)
+
+struct Tensor1D:
+    data: List[Float]
+
+struct Linear:
+    in_features: Int
+    out_features: Int
+    weight: List[Float]
+    bias: List[Float]
+    use_bias: Bool
+
+struct SGD:
+    lr: Float
+    momentum: Float
+    dampening: Float
+    weight_decay: Float
+    nesterov: Bool
+    maximize: Bool
+
+struct AdamState:
+    m: List[Float]
+    v: List[Float]
+    step_t: Int
+
+struct Adam:
+    lr: Float
+    beta1: Float
+    beta2: Float
+    eps: Float
+    weight_decay: Float
+
+fn tensor1d(data: List[Float]) -> Tensor1D:
+    return Tensor1D { data: data }
+
+fn tensor1d_dot(a: &Tensor1D, b: &Tensor1D) -> Float:
+    let mut total = 0.0
+    let mut i = 0
+    while i < len(a.data):
+        total = total + a.data[i] * b.data[i]
+        i = i + 1
+    return total
+
+fn linear_create(in_features: Int, out_features: Int, use_bias: Bool) -> Linear:
+    let mut weight: List[Float] = []
+    let bound = 1.0 / sqrt(to_float(in_features))
+    let mut r = 0
+    while r < out_features:
+        let mut c = 0
+        while c < in_features:
+            let mut v = bound * 0.5
+            if (r + c) % 2 == 0:
+                v = -bound * 0.5
+            push(weight, v)
+            c = c + 1
+        r = r + 1
+    let mut bias: List[Float] = []
+    let mut i = 0
+    while i < out_features:
+        push(bias, 0.0)
+        i = i + 1
+    return Linear { in_features: in_features, out_features: out_features, weight: weight, bias: bias, use_bias: use_bias }
+
+fn linear_forward(m: &Linear, input: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut r = 0
+    while r < m.out_features:
+        let mut acc = 0.0
+        let mut c = 0
+        while c < m.in_features:
+            let idx = r * m.in_features + c
+            acc = acc + m.weight[idx] * input[c]
+            c = c + 1
+        if m.use_bias:
+            acc = acc + m.bias[r]
+        push(out, acc)
+        r = r + 1
+    return out
+
+fn relu_list(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for x in xs:
+        push(out, relu(x))
+    return out
+
+fn softmax_list(xs: &List[Float]) -> List[Float]:
+    return softmax(xs)
+
+fn mse_loss(pred: &List[Float], target: &List[Float]) -> Float:
+    let mut total = 0.0
+    let mut i = 0
+    while i < len(pred):
+        let d = pred[i] - target[i]
+        total = total + d * d
+        i = i + 1
+    return total / to_float(len(pred))
+
+fn exp_approx(x: Float) -> Float:
+    let mut v = x
+    if v > 20.0:
+        v = 20.0
+    if v < -20.0:
+        v = -20.0
+    let mut term = 1.0
+    let mut sum = 1.0
+    let mut n = 1
+    while n < 30:
+        term = term * v / to_float(n)
+        sum = sum + term
+        n = n + 1
+    if sum < 0.0000000001:
+        return 0.0000000001
+    return sum
+
+fn log_approx(x: Float) -> Float:
+    let mut v = x
+    if v < 0.0000000001:
+        v = 0.0000000001
+    let mut y = 0.0
+    if v > 1.0:
+        y = 1.0
+    if v < 1.0:
+        y = -1.0
+    let mut i = 0
+    while i < 30:
+        let ey = exp_approx(y)
+        y = y - (ey - v) / ey
+        i = i + 1
+    return y
+
+fn cross_entropy(logits: &List[Float], target_index: Int) -> Float:
+    let mut maxv = logits[0]
+    for x in logits:
+        if x > maxv:
+            maxv = x
+    let mut sum_exp = 0.0
+    for x in logits:
+        sum_exp = sum_exp + exp_approx(x - maxv)
+    let lse = maxv + log_approx(sum_exp)
+    return -(logits[target_index] - lse)
+
+fn sgd_create(lr: Float) -> SGD:
+    return SGD { lr: lr, momentum: 0.0, dampening: 0.0, weight_decay: 0.0, nesterov: false, maximize: false }
+
+fn sgd_step(params: &List[Float], grads: &List[Float], opt: &SGD) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(params):
+        let mut d_p = grads[i]
+        if opt.weight_decay != 0.0:
+            d_p = d_p + opt.weight_decay * params[i]
+        push(out, params[i] - opt.lr * d_p)
+        i = i + 1
+    return out
+
+fn adam_state_create(n: Int) -> AdamState:
+    let mut m: List[Float] = []
+    let mut v: List[Float] = []
+    let mut i = 0
+    while i < n:
+        push(m, 0.0)
+        push(v, 0.0)
+        i = i + 1
+    return AdamState { m: m, v: v, step_t: 0 }
+
+fn adam_step(params: &List[Float], grads: &List[Float], state: &AdamState, opt: &Adam) -> List[Float]:
+    let t = state.step_t + 1
+    let mut out: List[Float] = []
+    let mut b1t = 1.0
+    let mut b2t = 1.0
+    let mut k = 0
+    while k < t:
+        b1t = b1t * opt.beta1
+        b2t = b2t * opt.beta2
+        k = k + 1
+    let mut i = 0
+    while i < len(params):
+        let g = grads[i]
+        let m1 = opt.beta1 * state.m[i] + (1.0 - opt.beta1) * g
+        let v1 = opt.beta2 * state.v[i] + (1.0 - opt.beta2) * g * g
+        let m_hat = m1 / (1.0 - b1t)
+        let v_hat = v1 / (1.0 - b2t)
+        push(out, params[i] - opt.lr * m_hat / (sqrt(v_hat) + opt.eps))
+        i = i + 1
+    return out
+
+fn main():
+    print("== rttorch (PyTorch port) demo ==")
+
+    let a = tensor1d([1.0, 2.0, 3.0])
+    let b = tensor1d([4.0, 5.0, 6.0])
+    print("tensor dot:", tensor1d_dot(&a, &b))
+
+    let layer = linear_create(3, 2, true)
+    let x = [1.0, 0.5, -1.0]
+    let logits = linear_forward(&layer, &x)
+    print("linear logits:", logits)
+
+    let activated = relu_list(&logits)
+    print("relu:", activated)
+
+    let probs = softmax_list(&logits)
+    print("softmax probs:", probs)
+
+    let pred = [2.5, 0.0, 2.1]
+    let target = [3.0, -0.5, 2.0]
+    print("mse_loss:", mse_loss(&pred, &target))
+
+    let cls_logits = [0.1, 2.0, 0.3]
+    print("cross_entropy(target=1):", cross_entropy(&cls_logits, 1))
+
+    let params = [1.0, -1.0, 0.5]
+    let grads = [0.1, -0.2, 0.05]
+    let opt = sgd_create(0.1)
+    print("sgd step:", sgd_step(&params, &grads, &opt))
+
+    let adam = Adam { lr: 0.01, beta1: 0.9, beta2: 0.999, eps: 0.00000001, weight_decay: 0.0 }
+    let st = adam_state_create(3)
+    print("adam step:", adam_step(&params, &grads, &st, &adam))
+
