@@ -1,0 +1,65 @@
+﻿# Burn backend stubs ported to Rutter.
+# Source: burn/crates/burn-core/src/backend.rs and burn-backend concepts.
+# Preserves: Backend/AutodiffBackend naming, NdArray/Wgpu/Cuda stub types.
+
+enum BackendKind:
+    NdArray
+    Wgpu
+    Cuda
+    Cpu
+    Tch
+
+struct BackendInfo:
+    name: Str
+    kind: BackendKind
+    autodiff: Bool
+
+fn backend_info(kind: BackendKind) -> BackendInfo:
+    match kind:
+        BackendKind.NdArray:
+            return BackendInfo { name: "NdArray", kind: BackendKind.NdArray, autodiff: false }
+        BackendKind.Wgpu:
+            return BackendInfo { name: "Wgpu", kind: BackendKind.Wgpu, autodiff: false }
+        BackendKind.Cuda:
+            return BackendInfo { name: "Cuda", kind: BackendKind.Cuda, autodiff: false }
+        BackendKind.Cpu:
+            return BackendInfo { name: "Cpu", kind: BackendKind.Cpu, autodiff: false }
+        BackendKind.Tch:
+            return BackendInfo { name: "Tch", kind: BackendKind.Tch, autodiff: false }
+
+fn backend_with_autodiff(info: &BackendInfo) -> BackendInfo:
+    return BackendInfo { name: "Autodiff<" + info.name + ">", kind: info.kind, autodiff: true }
+
+fn backend_name(info: &BackendInfo) -> Str:
+    return info.name
+
+# Stub "devices" (real Burn has Device associated types).
+struct Device:
+    name: Str
+
+fn device_default(kind: BackendKind) -> Device:
+    match kind:
+        BackendKind.NdArray:
+            return Device { name: "NdArrayDevice(Cpu)" }
+        BackendKind.Wgpu:
+            return Device { name: "WgpuDevice(Default)" }
+        BackendKind.Cuda:
+            return Device { name: "CudaDevice(0)" }
+        BackendKind.Cpu:
+            return Device { name: "CpuDevice" }
+        BackendKind.Tch:
+            return Device { name: "TchDevice(Cpu)" }
+
+fn main():
+    let nd = backend_info(BackendKind.NdArray)
+    let wgpu = backend_info(BackendKind.Wgpu)
+    let cuda = backend_info(BackendKind.Cuda)
+    print(backend_name(&nd))
+    print(device_default(BackendKind.NdArray).name)
+
+    let ad = backend_with_autodiff(&wgpu)
+    print(backend_name(&ad))
+    print(ad.autodiff)
+
+    print(backend_name(&cuda))
+    print(device_default(BackendKind.Cuda).name)

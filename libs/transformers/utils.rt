@@ -1,0 +1,44 @@
+﻿# Ported concepts from:
+# - transformers/src/transformers/utils/* (small subset)
+# - general constants/helpers used across the library.
+
+fn transformers_version() -> Str:
+    return "4.x-port-simplified"
+
+fn is_torch_available() -> Bool:
+    # Stub in Rutter port
+    return false
+
+fn is_tensorflow_available() -> Bool:
+    return false
+
+fn is_flax_available() -> Bool:
+    return false
+
+fn logging_info(msg: Str):
+    print("[INFO]", msg)
+
+fn logging_warning(msg: Str):
+    print("[WARN]", msg)
+
+fn logging_error(msg: Str):
+    print("[ERROR]", msg)
+
+fn model_card_header(model_name: Str) -> Str:
+    return "# Model Card: " + model_name
+
+fn contains_str(xs: &List[Str], needle: Str) -> Bool:
+    for x in xs:
+        if x == needle:
+            return true
+    return false
+
+fn main():
+    print("version:", transformers_version())
+    print("torch_available:", is_torch_available())
+    logging_info("transformers utils stub loaded")
+    logging_warning("this is a simplified Rutter port")
+
+    let tags = ["text-classification", "pytorch", "bert"]
+    print("has pytorch tag:", contains_str(&tags, "pytorch"))
+    print(model_card_header("bert-base-uncased"))

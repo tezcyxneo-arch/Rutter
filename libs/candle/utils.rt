@@ -1,0 +1,122 @@
+﻿# Candle utils (ported conceptually from candle-core utils/helpers patterns).
+# Source: https://github.com/huggingface/candle (utility patterns across crates)
+
+fn zeros(n: Int) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < n:
+        push(out, 0.0)
+        i = i + 1
+    return out
+
+fn ones(n: Int) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < n:
+        push(out, 1.0)
+        i = i + 1
+    return out
+
+fn arange_f(start: Int, end: Int) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = start
+    while i < end:
+        push(out, to_float(i))
+        i = i + 1
+    return out
+
+fn one_hot(index: Int, size: Int) -> List[Float]:
+    let mut out = zeros(size)
+    if index >= 0 and index < size:
+        out[index] = 1.0
+    return out
+
+fn argmax_f(xs: &List[Float]) -> Int:
+    let mut best = 0
+    let mut best_v = xs[0]
+    let mut i = 1
+    while i < len(xs):
+        if xs[i] > best_v:
+            best_v = xs[i]
+            best = i
+        i = i + 1
+    return best
+
+fn mean(xs: &List[Float]) -> Float:
+    let mut s = 0.0
+    for x in xs:
+        s = s + x
+    return s / to_float(len(xs))
+
+fn variance(xs: &List[Float]) -> Float:
+    let m = mean(xs)
+    let mut s = 0.0
+    for x in xs:
+        let d = x - m
+        s = s + d * d
+    return s / to_float(len(xs))
+
+fn stddev(xs: &List[Float]) -> Float:
+    return sqrt(variance(xs))
+
+fn dot_product(a: &List[Float], b: &List[Float]) -> Float:
+    let mut s = 0.0
+    let mut i = 0
+    while i < len(a):
+        s = s + a[i] * b[i]
+        i = i + 1
+    return s
+
+fn l2_norm(xs: &List[Float]) -> Float:
+    return sqrt(dot_product(xs, xs))
+
+fn normalize_l2(xs: &List[Float]) -> List[Float]:
+    let n = l2_norm(xs)
+    let mut out: List[Float] = []
+    if n == 0.0:
+        let mut i = 0
+        while i < len(xs):
+            push(out, xs[i])
+            i = i + 1
+    else:
+        let mut j = 0
+        while j < len(xs):
+            push(out, xs[j] / n)
+            j = j + 1
+    return out
+
+fn clip(x: Float, min_v: Float, max_v: Float) -> Float:
+    let mut v = x
+    if v < min_v:
+        v = min_v
+    if v > max_v:
+        v = max_v
+    return v
+
+fn main():
+    print("== candle utils demo ==")
+    print("zeros(4):")
+    print(zeros(4))
+    print("ones(3):")
+    print(ones(3))
+    print("arange 0..5:")
+    print(arange_f(0, 5))
+    print("one_hot(2,5):")
+    print(one_hot(2, 5))
+
+    let xs = [1.0, 3.0, 2.0]
+    print("argmax:")
+    print(argmax_f(&xs))
+    print("mean:")
+    print(mean(&xs))
+    print("stddev:")
+    print(stddev(&xs))
+    print("dot:")
+    let ys = [2.0, 0.5, 1.0]
+    print(dot_product(&xs, &ys))
+    print("l2_norm:")
+    print(l2_norm(&xs))
+    print("normalize_l2:")
+    print(normalize_l2(&xs))
+    print("clip(5,-1,1):")
+    print(clip(5.0, -1.0, 1.0))

@@ -1,0 +1,207 @@
+﻿# sklearn.tree (Rutter port)
+# Source inspirations:
+# - sklearn/tree/_classes.py (DecisionTreeClassifier, DecisionTreeRegressor)
+# - sklearn/tree/_criterion.py (gini, mse concepts)
+
+struct DecisionStumpClassifier:
+    feature_index: Int
+    threshold: Float
+    left_label: Int
+    right_label: Int
+
+fn stump_classifier_new() -> DecisionStumpClassifier:
+    # A 1-level decision tree (stump), inspired by DecisionTreeClassifier(max_depth=1).
+    return DecisionStumpClassifier { feature_index: 0, threshold: 0.0, left_label: 0, right_label: 0 }
+
+fn _gini(y: &List[Int], indices: &List[Int]) -> Float:
+    if len(indices) == 0:
+        return 0.0
+    # count classes 0/1 for simplicity
+    let mut c0 = 0
+    let mut c1 = 0
+    let mut i = 0
+    while i < len(indices):
+        if y[indices[i]] == 0:
+            c0 = c0 + 1
+        else:
+            c1 = c1 + 1
+        i = i + 1
+    let n = to_float(len(indices))
+    let p0 = to_float(c0) / n
+    let p1 = to_float(c1) / n
+    return 1.0 - p0 * p0 - p1 * p1
+
+fn _majority_label(y: &List[Int], indices: &List[Int]) -> Int:
+    let mut c0 = 0
+    let mut c1 = 0
+    let mut i = 0
+    while i < len(indices):
+        if y[indices[i]] == 0:
+            c0 = c0 + 1
+        else:
+            c1 = c1 + 1
+        i = i + 1
+    if c1 >= c0:
+        return 1
+    return 0
+
+fn stump_classifier_fit(model: DecisionStumpClassifier, X_flat: &List[Float], y: &List[Int], n_samples: Int, n_features: Int) -> DecisionStumpClassifier:
+    # Greedy best split by gini impurity (CART style).
+    let mut best_feat = 0
+    let mut best_thr = 0.0
+    let mut best_score = 999999999.0
+    let mut best_left: List[Int] = []
+    let mut best_right: List[Int] = []
+
+    let mut f = 0
+    while f < n_features:
+        let mut i = 0
+        while i < n_samples:
+            let thr = X_flat[i * n_features + f]
+            let mut left: List[Int] = []
+            let mut right: List[Int] = []
+            let mut k = 0
+            while k < n_samples:
+                if X_flat[k * n_features + f] <= thr:
+                    push(left, k)
+                else:
+                    push(right, k)
+                k = k + 1
+            if len(left) > 0:
+                if len(right) > 0:
+                    let score = (to_float(len(left)) * _gini(y, &left) + to_float(len(right)) * _gini(y, &right)) / to_float(n_samples)
+                    if score < best_score:
+                        best_score = score
+                        best_feat = f
+                        best_thr = thr
+                        best_left = left
+                        best_right = right
+            i = i + 1
+        f = f + 1
+
+    let mut left_label = 0
+    let mut right_label = 1
+    if len(best_left) > 0:
+        left_label = _majority_label(y, &best_left)
+    if len(best_right) > 0:
+        right_label = _majority_label(y, &best_right)
+    return DecisionStumpClassifier { feature_index: best_feat, threshold: best_thr, left_label: left_label, right_label: right_label }
+
+fn stump_classifier_predict_one(model: &DecisionStumpClassifier, x_row: &List[Float]) -> Int:
+    if x_row[model.feature_index] <= model.threshold:
+        return model.left_label
+    return model.right_label
+
+fn stump_classifier_predict(model: &DecisionStumpClassifier, X_flat: &List[Float], n_samples: Int, n_features: Int) -> List[Int]:
+    let mut out: List[Int] = []
+    let mut i = 0
+    while i < n_samples:
+        let mut row: List[Float] = []
+        let mut j = 0
+        while j < n_features:
+            push(row, X_flat[i * n_features + j])
+            j = j + 1
+        push(out, stump_classifier_predict_one(model, &row))
+        i = i + 1
+    return out
+
+struct DecisionStumpRegressor:
+    feature_index: Int
+    threshold: Float
+    left_value: Float
+    right_value: Float
+
+fn stump_regressor_new() -> DecisionStumpRegressor:
+    # DecisionTreeRegressor(max_depth=1) inspired.
+    return DecisionStumpRegressor { feature_index: 0, threshold: 0.0, left_value: 0.0, right_value: 0.0 }
+
+fn _mean_y(y: &List[Float], indices: &List[Int]) -> Float:
+    if len(indices) == 0:
+        return 0.0
+    let mut total = 0.0
+    let mut i = 0
+    while i < len(indices):
+        total = total + y[indices[i]]
+        i = i + 1
+    return total / to_float(len(indices))
+
+fn _mse(y: &List[Float], indices: &List[Int]) -> Float:
+    if len(indices) == 0:
+        return 0.0
+    let m = _mean_y(y, indices)
+    let mut total = 0.0
+    let mut i = 0
+    while i < len(indices):
+        let d = y[indices[i]] - m
+        total = total + d * d
+        i = i + 1
+    return total / to_float(len(indices))
+
+fn stump_regressor_fit(model: DecisionStumpRegressor, X_flat: &List[Float], y: &List[Float], n_samples: Int, n_features: Int) -> DecisionStumpRegressor:
+    let mut best_feat = 0
+    let mut best_thr = 0.0
+    let mut best_score = 999999999.0
+    let mut best_left: List[Int] = []
+    let mut best_right: List[Int] = []
+
+    let mut f = 0
+    while f < n_features:
+        let mut i = 0
+        while i < n_samples:
+            let thr = X_flat[i * n_features + f]
+            let mut left: List[Int] = []
+            let mut right: List[Int] = []
+            let mut k = 0
+            while k < n_samples:
+                if X_flat[k * n_features + f] <= thr:
+                    push(left, k)
+                else:
+                    push(right, k)
+                k = k + 1
+            if len(left) > 0:
+                if len(right) > 0:
+                    let score = (to_float(len(left)) * _mse(y, &left) + to_float(len(right)) * _mse(y, &right)) / to_float(n_samples)
+                    if score < best_score:
+                        best_score = score
+                        best_feat = f
+                        best_thr = thr
+                        best_left = left
+                        best_right = right
+            i = i + 1
+        f = f + 1
+
+    let mut left_value = 0.0
+    let mut right_value = 0.0
+    if len(best_left) > 0:
+        left_value = _mean_y(y, &best_left)
+    if len(best_right) > 0:
+        right_value = _mean_y(y, &best_right)
+    return DecisionStumpRegressor { feature_index: best_feat, threshold: best_thr, left_value: left_value, right_value: right_value }
+
+fn stump_regressor_predict(model: &DecisionStumpRegressor, X_flat: &List[Float], n_samples: Int, n_features: Int) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < n_samples:
+        let v = X_flat[i * n_features + model.feature_index]
+        if v <= model.threshold:
+            push(out, model.left_value)
+        else:
+            push(out, model.right_value)
+        i = i + 1
+    return out
+
+fn main():
+    print("=== tree demo ===")
+    let X = [1.0, 2.0, 3.0, 4.0, 10.0, 11.0, 12.0, 13.0]
+    let y = [0, 0, 0, 0, 1, 1, 1, 1]
+    let clf = stump_classifier_fit(stump_classifier_new(), &X, &y, 8, 1)
+    let preds = stump_classifier_predict(&clf, &X, 8, 1)
+    print("tree_clf_pred0=" + str(preds[0]))
+    print("tree_clf_pred7=" + str(preds[7]))
+    print("tree_clf_threshold=" + str(clf.threshold))
+
+    let yr = [1.0, 1.2, 0.8, 1.1, 5.0, 5.2, 4.8, 5.1]
+    let reg = stump_regressor_fit(stump_regressor_new(), &X, &yr, 8, 1)
+    let rp = stump_regressor_predict(&reg, &X, 8, 1)
+    print("tree_reg_pred0=" + str(rp[0]))
+    print("tree_reg_pred7=" + str(rp[7]))

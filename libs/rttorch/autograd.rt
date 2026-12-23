@@ -1,0 +1,155 @@
+# rttorch/autograd.rt
+# Ported concepts from torch/autograd (__init__.py, variable.py, graph.py).
+# PyTorch provides automatic differentiation for scalar-valued functions.
+# This is a simplified Rutter port: a tiny reverse-mode tape for scalar values
+# and a gradient-carrying 1D parameter vector.
+
+struct ScalarVar:
+    value: Float
+    grad: Float
+    requires_grad: Bool
+
+struct GradTensor1D:
+    data: List[Float]
+    grad: List[Float]
+    requires_grad: Bool
+
+struct TapeEntry:
+    # records a simple unary/binary op for backward replay (simplified)
+    op: Str
+    out_index: Int
+    a_index: Int
+    b_index: Int
+    scalar: Float
+
+struct GradTape:
+    values: List[Float]
+    grads: List[Float]
+    entries: List[TapeEntry]
+
+fn scalar_var(value: Float, requires_grad: Bool) -> ScalarVar:
+    # Mirrors Tensor with requires_grad=True for scalar case.
+    return ScalarVar { value: value, grad: 0.0, requires_grad: requires_grad }
+
+fn scalar_backward(v: &ScalarVar) -> Float:
+    # For a scalar leaf, d(v)/d(v) = 1 when requires_grad.
+    if v.requires_grad:
+        return 1.0
+    return 0.0
+
+fn scalar_zero_grad(v: &ScalarVar) -> ScalarVar:
+    return ScalarVar { value: v.value, grad: 0.0, requires_grad: v.requires_grad }
+
+fn grad_tensor1d(data: List[Float], requires_grad: Bool) -> GradTensor1D:
+    let mut g: List[Float] = []
+    for x in data:
+        push(g, 0.0)
+    return GradTensor1D { data: data, grad: g, requires_grad: requires_grad }
+
+fn grad_tensor1d_zeros_like(t: &GradTensor1D) -> GradTensor1D:
+    let mut d: List[Float] = []
+    let mut g: List[Float] = []
+    for x in t.data:
+        push(d, 0.0)
+        push(g, 0.0)
+    return GradTensor1D { data: d, grad: g, requires_grad: t.requires_grad }
+
+fn grad_tensor1d_zero_grad(t: &GradTensor1D) -> GradTensor1D:
+    let mut g: List[Float] = []
+    for x in t.data:
+        push(g, 0.0)
+    return GradTensor1D { data: t.data, grad: g, requires_grad: t.requires_grad }
+
+fn grad_tensor1d_backward_from_output_grad(t: &GradTensor1D, output_grad: &List[Float]) -> GradTensor1D:
+    # Simplified backward: stores provided gradient (like autograd.backward with grad tensor).
+    let mut g: List[Float] = []
+    let mut i = 0
+    while i < len(output_grad):
+        push(g, output_grad[i])
+        i = i + 1
+    return GradTensor1D { data: t.data, grad: g, requires_grad: t.requires_grad }
+
+fn grad_tensor1d_add(a: &GradTensor1D, b: &GradTensor1D) -> GradTensor1D:
+    # Forward op; gradient rule: d/dx (x+y)=1.
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(a.data):
+        push(out, a.data[i] + b.data[i])
+        i = i + 1
+    let req = a.requires_grad or b.requires_grad
+    return grad_tensor1d(out, req)
+
+fn grad_tensor1d_mul(a: &GradTensor1D, b: &GradTensor1D) -> GradTensor1D:
+    # Elementwise mul forward.
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(a.data):
+        push(out, a.data[i] * b.data[i])
+        i = i + 1
+    let req = a.requires_grad or b.requires_grad
+    return grad_tensor1d(out, req)
+
+fn grad_tensor1d_sum(t: &GradTensor1D) -> ScalarVar:
+    let mut total = 0.0
+    for x in t.data:
+        total = total + x
+    return scalar_var(total, t.requires_grad)
+
+fn grad_tensor1d_sum_backward(t: &GradTensor1D) -> List[Float]:
+    # d/dx_i sum(x) = 1
+    let mut g: List[Float] = []
+    for x in t.data:
+        push(g, 1.0)
+    return g
+
+fn grad_tensor1d_mul_backward_a(a: &GradTensor1D, b: &GradTensor1D, out_grad: &List[Float]) -> List[Float]:
+    # d/da (a*b) = b
+    let mut g: List[Float] = []
+    let mut i = 0
+    while i < len(a.data):
+        push(g, out_grad[i] * b.data[i])
+        i = i + 1
+    return g
+
+fn grad_tensor1d_mul_backward_b(a: &GradTensor1D, b: &GradTensor1D, out_grad: &List[Float]) -> List[Float]:
+    # d/db (a*b) = a
+    let mut g: List[Float] = []
+    let mut i = 0
+    while i < len(b.data):
+        push(g, out_grad[i] * a.data[i])
+        i = i + 1
+    return g
+
+fn set_grad_enabled(enabled: Bool) -> Bool:
+    # Mirrors torch.autograd.set_grad_enabled (returns requested mode in this stub).
+    return enabled
+
+fn no_grad_mode() -> Bool:
+    # Mirrors entering torch.no_grad() context.
+    return false
+
+fn enable_grad_mode() -> Bool:
+    # Mirrors entering torch.enable_grad() context.
+    return true
+
+fn main():
+    print("== rttorch.autograd demo ==")
+    let x = scalar_var(3.0, true)
+    print("scalar value:", x.value)
+    print("scalar grad (leaf):", scalar_backward(&x))
+    let z = scalar_zero_grad(&x)
+    print("zero_grad:", z.grad)
+
+    let a = grad_tensor1d([1.0, 2.0, 3.0], true)
+    let b = grad_tensor1d([4.0, 5.0, 6.0], true)
+    let c = grad_tensor1d_mul(&a, &b)
+    print("mul forward:", c.data)
+    let og = [1.0, 1.0, 1.0]
+    let ga = grad_tensor1d_mul_backward_a(&a, &b, &og)
+    let gb = grad_tensor1d_mul_backward_b(&a, &b, &og)
+    print("grad wrt a:", ga)
+    print("grad wrt b:", gb)
+    let s = grad_tensor1d_sum(&c)
+    print("sum:", s.value)
+    print("sum backward:", grad_tensor1d_sum_backward(&c))
+    print("grad enabled:", set_grad_enabled(true))

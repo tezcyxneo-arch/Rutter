@@ -1,0 +1,47 @@
+﻿# Ported concepts from:
+# - transformers/src/transformers/models/gpt2/modeling_gpt2.py (GPT2Model, GPT2LMHeadModel)
+# Simplified GPT-2 model stubs.
+
+struct GPT2Config:
+    vocab_size: Int
+    n_positions: Int
+    n_embd: Int
+    n_layer: Int
+    n_head: Int
+
+fn gpt2_small_config() -> GPT2Config:
+    return GPT2Config { vocab_size: 50257, n_positions: 1024, n_embd: 768, n_layer: 12, n_head: 12 }
+
+struct GPT2ModelOutput:
+    last_hidden_state: List[Float]
+
+fn gpt2_model_forward(cfg: &GPT2Config, input_ids: &List[Int]) -> GPT2ModelOutput:
+    let mut hidden: List[Float] = []
+    for id in input_ids:
+        push(hidden, to_float(id % 97) * 0.01)
+        push(hidden, 0.0)
+    return GPT2ModelOutput { last_hidden_state: hidden }
+
+struct GPT2LMHeadModelOutput:
+    logits: List[Float]
+
+fn gpt2_lm_head_forward(cfg: &GPT2Config, input_ids: &List[Int]) -> GPT2LMHeadModelOutput:
+    # Stub logits for next-token prediction over small vocab.
+    let mut logits: List[Float] = []
+    let last = input_ids[len(input_ids) - 1]
+    let mut i = 0
+    while i < 20:
+        let mut score = 0.0
+        if i == (last + 1) % 20:
+            score = 2.0
+        push(logits, score)
+        i = i + 1
+    return GPT2LMHeadModelOutput { logits: logits }
+
+fn main():
+    let cfg = gpt2_small_config()
+    let ids = [50256, 1337, 281]
+    let out = gpt2_model_forward(&cfg, &ids)
+    print("GPT2 hidden_len:", len(out.last_hidden_state))
+    let lm = gpt2_lm_head_forward(&cfg, &ids)
+    print("GPT2 next_token:", argmax(lm.logits))

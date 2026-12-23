@@ -1,0 +1,52 @@
+﻿# Ported concepts from:
+# - transformers/src/transformers/models/vit/modeling_vit.py (ViTModel, ViTForImageClassification)
+# Simplified ViT stubs.
+
+struct ViTConfig:
+    hidden_size: Int
+    num_hidden_layers: Int
+    num_attention_heads: Int
+    image_size: Int
+    patch_size: Int
+    num_channels: Int
+    num_labels: Int
+
+fn vit_base_config() -> ViTConfig:
+    return ViTConfig { hidden_size: 768, num_hidden_layers: 12, num_attention_heads: 12, image_size: 224, patch_size: 16, num_channels: 3, num_labels: 1000 }
+
+fn num_patches(cfg: &ViTConfig) -> Int:
+    let per_side = cfg.image_size / cfg.patch_size
+    return per_side * per_side
+
+struct ViTModelOutput:
+    last_hidden_state: List[Float]
+    cls_token: List[Float]
+
+fn vit_forward(cfg: &ViTConfig) -> ViTModelOutput:
+    # Stub: CLS + patch tokens represented as small vectors.
+    let cls = [0.1, 0.2, 0.3, 0.4]
+    let mut hidden: List[Float] = []
+    let n = num_patches(cfg) + 1
+    let mut i = 0
+    while i < n:
+        push(hidden, 0.01 * to_float(i))
+        i = i + 1
+    return ViTModelOutput { last_hidden_state: hidden, cls_token: cls }
+
+fn vit_classify(cfg: &ViTConfig) -> List[Float]:
+    let mut logits: List[Float] = []
+    let mut i = 0
+    while i < 10:
+        push(logits, 0.0)
+        i = i + 1
+    logits[7] = 1.5
+    return logits
+
+fn main():
+    let cfg = vit_base_config()
+    print("patches:", num_patches(&cfg))
+    let out = vit_forward(&cfg)
+    print("hidden_len:", len(out.last_hidden_state))
+    print("cls:", out.cls_token)
+    let logits = vit_classify(&cfg)
+    print("pred_class:", argmax(logits))

@@ -1,0 +1,138 @@
+﻿# Candle functional ops (ported from candle-nn/src/ops.rs and activations).
+# Source: https://github.com/huggingface/candle (candle-nn/src/ops.rs)
+
+fn exp_approx(x: Float) -> Float:
+    let mut term = 1.0
+    let mut sumv = 1.0
+    let mut k = 1
+    while k < 30:
+        term = term * x / to_float(k)
+        sumv = sumv + term
+        k = k + 1
+    return sumv
+
+fn log_approx(x: Float) -> Float:
+    if x <= 0.0:
+        return -1000000000.0
+    let mut g = x - 1.0
+    if g > 2.0:
+        g = 2.0
+    if g < -0.999:
+        g = -0.999
+    let mut iter = 0
+    while iter < 25:
+        let mut term = 1.0
+        let mut ey = 1.0
+        let mut k = 1
+        while k < 25:
+            term = term * g / to_float(k)
+            ey = ey + term
+            k = k + 1
+        g = g - 1.0 + x / ey
+        iter = iter + 1
+    return g
+
+fn gelu(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for x in xs:
+        let x3 = x * x * x
+        let inner = 0.7978845608 * (x + 0.044715 * x3)
+        push(out, 0.5 * x * (1.0 + tanh(inner)))
+    return out
+
+fn silu(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for x in xs:
+        push(out, x * sigmoid(x))
+    return out
+
+fn relu6(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for x in xs:
+        let mut v = x
+        if v < 0.0:
+            v = 0.0
+        if v > 6.0:
+            v = 6.0
+        push(out, v)
+    return out
+
+fn hard_sigmoid(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for x in xs:
+        let mut v = (x + 3.0) / 6.0
+        if v < 0.0:
+            v = 0.0
+        if v > 1.0:
+            v = 1.0
+        push(out, v)
+    return out
+
+fn softmax_last_dim(xs: &List[Float]) -> List[Float]:
+    return softmax(xs)
+
+fn log_softmax(xs: &List[Float]) -> List[Float]:
+    let mut maxv = xs[0]
+    for x in xs:
+        if x > maxv:
+            maxv = x
+    let mut sumexp = 0.0
+    for x in xs:
+        sumexp = sumexp + exp_approx(x - maxv)
+    let logsum = maxv + log_approx(sumexp)
+    let mut out: List[Float] = []
+    for x in xs:
+        push(out, x - logsum)
+    return out
+
+fn sigmoid_vec(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for x in xs:
+        push(out, sigmoid(x))
+    return out
+
+fn tanh_vec(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for x in xs:
+        push(out, tanh(x))
+    return out
+
+fn relu_vec(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for x in xs:
+        push(out, relu(x))
+    return out
+
+fn dropout(xs: &List[Float], drop_p: Float, train: Bool) -> List[Float]:
+    # Deterministic stub (no RNG). Preserves API name.
+    if train:
+        let scale = 1.0 / (1.0 - drop_p)
+        let mut out: List[Float] = []
+        for x in xs:
+            push(out, x * scale)
+        return out
+    let mut out2: List[Float] = []
+    for x in xs:
+        push(out2, x)
+    return out2
+
+fn main():
+    print("== candle functional demo ==")
+    let x = [-1.0, 0.0, 1.0, 2.0]
+    print("relu:")
+    print(relu_vec(&x))
+    print("gelu:")
+    print(gelu(&x))
+    print("silu:")
+    print(silu(&x))
+    print("sigmoid:")
+    print(sigmoid_vec(&x))
+    print("tanh:")
+    print(tanh_vec(&x))
+    print("softmax:")
+    let logits = [1.0, 2.0, 3.0]
+    print(softmax_last_dim(&logits))
+    print("log_softmax:")
+    print(log_softmax(&logits))
+    print("dropout(train):")
+    print(dropout(&logits, 0.1, true))

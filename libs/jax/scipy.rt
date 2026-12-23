@@ -1,0 +1,550 @@
+# scipy.rt - Port of JAX scipy basics (inspired by jax/_src/scipy/special.py and stats)
+# Source: jax/_src/scipy/special.py
+# Recognizable names: expit, logit, erf, erfc, gammaln, betaln, logsumexp, ndtr, xlogy, entr.
+
+# (inlined lax helpers for standalone runnable demo)
+# lax.rt - Port of core JAX lax primitives (inspired by jax/_src/lax/lax.py)
+# Source: jax/_src/lax/lax.py (add, sub, mul, div, neg, abs, max, min,
+#         sqrt, exp, log, sin, cos, tanh, eq, lt, gt, select, reduce_sum, reduce_max)
+# JAX lax provides low-level, XLA-like primitive operations on arrays.
+# This Rutter port models 1D arrays as List[Float] and scalars as Float/Int.
+
+# --- numeric helpers (self-contained; some Rutter builds lack these builtins) ---
+
+fn abs_float(x: Float) -> Float:
+    if x < 0.0:
+        return 0.0 - x
+    return x
+
+
+fn exp(x: Float) -> Float:
+    # Taylor series approximation for exp(x)
+    let mut term = 1.0
+    let mut sum = 1.0
+    let mut i = 1
+    while i < 30:
+        term = term * x / to_float(i)
+        sum = sum + term
+        i = i + 1
+    return sum
+
+fn log(x: Float) -> Float:
+    # Natural log via Newton steps on exp(y)-x = 0
+    if x <= 0.0:
+        return 0.0 - 999999.0
+    let mut y = 0.0
+    if x > 1.5:
+        y = 1.0
+    if x > 4.0:
+        y = 2.0
+    if x > 10.0:
+        y = 2.5
+    let mut k = 0
+    while k < 30:
+        let ey = exp(y)
+        y = y - (ey - x) / ey
+        k = k + 1
+    return y
+
+fn tanh(x: Float) -> Float:
+    # tanh(x) = (exp(2x)-1)/(exp(2x)+1)
+    let e2 = exp(2.0 * x)
+    return (e2 - 1.0) / (e2 + 1.0)
+
+fn relu(x: Float) -> Float:
+    if x > 0.0:
+        return x
+    return 0.0
+
+fn sigmoid(x: Float) -> Float:
+    # sigmoid(x) = 1/(1+exp(-x))
+    if x >= 0.0:
+        let z = exp(0.0 - x)
+        return 1.0 / (1.0 + z)
+    let z = exp(x)
+    return z / (1.0 + z)
+
+fn dot(xs: &List[Float], ys: &List[Float]) -> Float:
+    let mut total = 0.0
+    let mut i = 0
+    while i < len(xs) and i < len(ys):
+        total = total + xs[i] * ys[i]
+        i = i + 1
+    return total
+
+fn argmax(xs: &List[Float]) -> Int:
+    if len(xs) == 0:
+        return 0
+    let mut best = 0
+    let mut best_v = xs[0]
+    let mut i = 1
+    while i < len(xs):
+        if xs[i] > best_v:
+            best_v = xs[i]
+            best = i
+        i = i + 1
+    return best
+
+fn softmax(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    if len(xs) == 0:
+        return []
+    let mut max_v = xs[0]
+    let mut i = 1
+    while i < len(xs):
+        if xs[i] > max_v:
+            max_v = xs[i]
+        i = i + 1
+    let mut sum = 0.0
+    i = 0
+    while i < len(xs):
+        let e = exp(xs[i] - max_v)
+        push(&mut out, e)
+        sum = sum + e
+        i = i + 1
+    # normalize (build new list to avoid index assignment issues)
+    let mut norm: List[Float] = []
+    i = 0
+    while i < len(out):
+        push(&mut norm, out[i] / sum)
+        i = i + 1
+    return norm
+
+# --- scalar primitives (mirror lax scalar semantics) ---
+
+fn add(x: Float, y: Float) -> Float:
+    return x + y
+
+fn sub(x: Float, y: Float) -> Float:
+    return x - y
+
+fn mul(x: Float, y: Float) -> Float:
+    return x * y
+
+fn div(x: Float, y: Float) -> Float:
+    return x / y
+
+fn neg(x: Float) -> Float:
+    return 0.0 - x
+
+fn lax_abs(x: Float) -> Float:
+    if x < 0.0:
+        return 0.0 - x
+    return x
+
+fn lax_max(x: Float, y: Float) -> Float:
+    if x > y:
+        return x
+    return y
+
+fn lax_min(x: Float, y: Float) -> Float:
+    if x < y:
+        return x
+    return y
+
+fn lax_sqrt(x: Float) -> Float:
+    return sqrt(x)
+
+fn lax_tanh(x: Float) -> Float:
+    return tanh(x)
+
+fn lax_exp(x: Float) -> Float:
+    # Taylor series approximation for exp(x), source concept: lax.exp
+    let mut term = 1.0
+    let mut sum = 1.0
+    let mut i = 1
+    while i < 20:
+        term = term * x / to_float(i)
+        sum = sum + term
+        i = i + 1
+    return sum
+
+fn lax_log(x: Float) -> Float:
+    # Natural log via Newton steps on exp(y)-x = 0, source concept: lax.log
+    if x <= 0.0:
+        return 0.0
+    let mut y = 0.0
+    let mut k = 0
+    while k < 20:
+        let ey = lax_exp(y)
+        y = y - (ey - x) / ey
+        k = k + 1
+    return y
+
+fn lax_sin(x: Float) -> Float:
+    # Taylor series, source concept: lax.sin
+    let mut term = x
+    let mut sum = x
+    let mut i = 1
+    while i < 12:
+        let n = to_float(2 * i) * to_float(2 * i + 1)
+        term = 0.0 - term * x * x / n
+        sum = sum + term
+        i = i + 1
+    return sum
+
+fn lax_cos(x: Float) -> Float:
+    # Taylor series, source concept: lax.cos
+    let mut term = 1.0
+    let mut sum = 1.0
+    let mut i = 1
+    while i < 12:
+        let n = to_float(2 * i - 1) * to_float(2 * i)
+        term = 0.0 - term * x * x / n
+        sum = sum + term
+        i = i + 1
+    return sum
+
+# --- comparison primitives (return Bool, like lax.eq/lt/gt) ---
+
+fn eq(x: Float, y: Float) -> Bool:
+    return x == y
+
+fn lt(x: Float, y: Float) -> Bool:
+    return x < y
+
+fn gt(x: Float, y: Float) -> Bool:
+    return x > y
+
+fn le(x: Float, y: Float) -> Bool:
+    return x <= y
+
+fn ge(x: Float, y: Float) -> Bool:
+    return x >= y
+
+# --- array/list primitives (1D, mirroring lax array ops) ---
+
+fn add_array(xs: &List[Float], ys: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(xs) and i < len(ys):
+        push(&mut out, xs[i] + ys[i])
+        i = i + 1
+    return out
+
+fn sub_array(xs: &List[Float], ys: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(xs) and i < len(ys):
+        push(&mut out, xs[i] - ys[i])
+        i = i + 1
+    return out
+
+fn mul_array(xs: &List[Float], ys: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(xs) and i < len(ys):
+        push(&mut out, xs[i] * ys[i])
+        i = i + 1
+    return out
+
+fn div_array(xs: &List[Float], ys: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(xs) and i < len(ys):
+        push(&mut out, xs[i] / ys[i])
+        i = i + 1
+    return out
+
+fn neg_array(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for i in 0..len(xs):
+        push(&mut out, 0.0 - xs[i])
+    return out
+
+fn abs_array(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for i in 0..len(xs):
+        let v = xs[i]
+        if v < 0.0:
+            push(&mut out, 0.0 - v)
+        else:
+            push(&mut out, v)
+    return out
+
+fn sqrt_array(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for i in 0..len(xs):
+        push(&mut out, sqrt(xs[i]))
+    return out
+
+fn exp_array(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for i in 0..len(xs):
+        push(&mut out, lax_exp(xs[i]))
+    return out
+
+fn tanh_array(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for i in 0..len(xs):
+        push(&mut out, tanh(xs[i]))
+    return out
+
+fn reduce_sum(xs: &List[Float]) -> Float:
+    # lax.reduce_sum
+    let mut total = 0.0
+    for i in 0..len(xs):
+        total = total + xs[i]
+    return total
+
+fn reduce_max(xs: &List[Float]) -> Float:
+    # lax.reduce_max
+    if len(xs) == 0:
+        return 0.0
+    let mut best = xs[0]
+    for i in 1..len(xs):
+        if xs[i] > best:
+            best = xs[i]
+    return best
+
+fn dot_general(lhs: &List[Float], rhs: &List[Float]) -> Float:
+    # lax.dot_general (1D vector dot case)
+    return dot(lhs, rhs)
+
+fn select(pred: Bool, on_true: Float, on_false: Float) -> Float:
+    # lax.select
+    if pred:
+        return on_true
+    return on_false
+
+fn broadcast_in_dim(value: Float, n: Int) -> List[Float]:
+    # lax.broadcast_in_dim (scalar -> 1D)
+    let mut out: List[Float] = []
+    for i in 0..n:
+        push(&mut out, value)
+    return out
+
+fn slice_array(xs: &List[Float], start: Int, limit: Int) -> List[Float]:
+    # lax.slice (1D)
+    let mut out: List[Float] = []
+    let mut i = start
+    while i < limit and i < len(xs):
+        push(&mut out, xs[i])
+        i = i + 1
+    return out
+
+fn concatenate(xs: &List[Float], ys: &List[Float]) -> List[Float]:
+    # lax.concatenate (1D)
+    let mut out: List[Float] = []
+    for i in 0..len(xs):
+        push(&mut out, xs[i])
+    for i in 0..len(ys):
+        push(&mut out, ys[i])
+    return out
+
+fn pad_array(xs: &List[Float], pad_before: Int, pad_after: Int, value: Float) -> List[Float]:
+    # lax.pad (1D)
+    let mut out: List[Float] = []
+    for i in 0..pad_before:
+        push(&mut out, value)
+    for i in 0..len(xs):
+        push(&mut out, xs[i])
+    for i in 0..pad_after:
+        push(&mut out, value)
+    return out
+
+
+# --- extra lax primitives (iota, cumsum, cumprod, reverse, where) ---
+
+fn iota(n: Int) -> List[Float]:
+    # lax.iota
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < n:
+        push(&mut out, to_float(i))
+        i = i + 1
+    return out
+
+fn cumsum(xs: &List[Float]) -> List[Float]:
+    # lax.cumsum
+    let mut out: List[Float] = []
+    let mut total = 0.0
+    let mut i = 0
+    while i < len(xs):
+        total = total + xs[i]
+        push(&mut out, total)
+        i = i + 1
+    return out
+
+fn cumprod(xs: &List[Float]) -> List[Float]:
+    # lax.cumprod
+    let mut out: List[Float] = []
+    let mut p = 1.0
+    let mut i = 0
+    while i < len(xs):
+        p = p * xs[i]
+        push(&mut out, p)
+        i = i + 1
+    return out
+
+fn reduce_prod(xs: &List[Float]) -> Float:
+    # lax.reduce_prod
+    let mut p = 1.0
+    let mut i = 0
+    while i < len(xs):
+        p = p * xs[i]
+        i = i + 1
+    return p
+
+fn reverse(xs: &List[Float]) -> List[Float]:
+    # lax.rev
+    let mut out: List[Float] = []
+    let mut i = len(xs) - 1
+    while i >= 0:
+        push(&mut out, xs[i])
+        i = i - 1
+    return out
+
+fn where_select(mask: &List[Bool], on_true: &List[Float], on_false: &List[Float]) -> List[Float]:
+    # lax.select_n / jnp.where
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(mask) and i < len(on_true) and i < len(on_false):
+        if mask[i]:
+            push(&mut out, on_true[i])
+        else:
+            push(&mut out, on_false[i])
+        i = i + 1
+    return out
+
+fn integer_pow(x: Float, n: Int) -> Float:
+    # lax.integer_pow
+    let mut result = 1.0
+    let mut i = 0
+    while i < n:
+        result = result * x
+        i = i + 1
+    return result
+
+
+
+# expit(x) = 1/(1+exp(-x)) (jax.scipy.special.expit)
+fn expit(x: Float) -> Float:
+    return sigmoid(x)
+
+# logit(x) = log(x/(1-x)) (jax.scipy.special.logit)
+fn logit(x: Float) -> Float:
+    return log(x / (1.0 - x))
+
+# erf approximation (Abramowitz & Stegun) (jax.scipy.special.erf)
+fn erf(x: Float) -> Float:
+    # approximation
+    let mut sign = 1.0
+    let mut ax = x
+    if ax < 0.0:
+        ax = 0.0 - ax
+        sign = 0.0 - 1.0
+    let p = 0.3275911
+    let a1 = 0.254829592
+    let a2 = 0.0 - 0.284496736
+    let a3 = 1.421413741
+    let a4 = 0.0 - 1.453152027
+    let a5 = 1.061405429
+    let t = 1.0 / (1.0 + p * ax)
+    let y = 1.0 - (((((a5 * t + a4) * t) + a3) * t + a2) * t + a1) * t * exp(0.0 - ax * ax)
+    return sign * y
+
+# erfc(x) = 1 - erf(x) (jax.scipy.special.erfc)
+fn erfc(x: Float) -> Float:
+    return 1.0 - erf(x)
+
+# gammaln (Lanczos approximation) (jax.scipy.special.gammaln)
+fn gammaln(x: Float) -> Float:
+    # Lanczos for x > 0
+    let mut z = x
+    let g = 7.0
+    let c0 = 0.9999999999998099
+    let c1 = 676.5203681218851
+    let c2 = 0.0 - 1259.1392167224028
+    let c3 = 771.3234287776531
+    let c4 = 0.0 - 176.6150291621406
+    let c5 = 12.507343278686905
+    let c6 = 0.0 - 0.13857109526572012
+    let c7 = 0.000009984369578019572
+    let c8 = 0.00000015056327351493116
+    if z < 0.5:
+        # reflection
+        let pi = 3.141592653589793
+        return log(pi / lax_sin(pi * z)) - gammaln(1.0 - z)
+    z = z - 1.0
+    let mut y = c0
+    y = y + c1 / (z + 1.0)
+    y = y + c2 / (z + 2.0)
+    y = y + c3 / (z + 3.0)
+    y = y + c4 / (z + 4.0)
+    y = y + c5 / (z + 5.0)
+    y = y + c6 / (z + 6.0)
+    y = y + c7 / (z + 7.0)
+    y = y + c8 / (z + 8.0)
+    let t = z + g + 0.5
+    return 0.5 * log(2.0 * 3.141592653589793) + (z + 0.5) * log(t) - t + log(y)
+
+# betaln(a,b) (jax.scipy.special.betaln)
+fn betaln(a: Float, b: Float) -> Float:
+    return gammaln(a) + gammaln(b) - gammaln(a + b)
+
+# logsumexp (jax.scipy.special.logsumexp)
+fn logsumexp(xs: &List[Float]) -> Float:
+    if len(xs) == 0:
+        return 0.0 - 999999.0
+    let mut max_v = xs[0]
+    let mut i = 1
+    while i < len(xs):
+        if xs[i] > max_v:
+            max_v = xs[i]
+        i = i + 1
+    let mut sum_exp = 0.0
+    i = 0
+    while i < len(xs):
+        sum_exp = sum_exp + exp(xs[i] - max_v)
+        i = i + 1
+    return max_v + log(sum_exp)
+
+# xlogy(x,y) (jax.scipy.special.xlogy)
+fn xlogy(x: Float, y: Float) -> Float:
+    if x == 0.0:
+        return 0.0
+    return x * log(y)
+
+# entr(x) = -xlogy(x,x) (jax.scipy.special.entr)
+fn entr(x: Float) -> Float:
+    if x <= 0.0:
+        return 0.0
+    return 0.0 - x * log(x)
+
+# ndtr(x) standard normal CDF (jax.scipy.special.ndtr)
+fn ndtr(x: Float) -> Float:
+    return 0.5 * (1.0 + erf(x / 1.4142135623730951))
+
+# ndtri-ish? skip; provide norm_pdf
+fn norm_pdf(x: Float) -> Float:
+    let pi2 = 6.283185307179586
+    return exp(0.0 - 0.5 * x * x) / sqrt(pi2)
+
+# i0e approximation stub (jax.scipy.special.i0e)
+fn i0e(x: Float) -> Float:
+    # crude approximation for small x
+    let ax = abs_float(x)
+    if ax < 3.75:
+        let t = x / 3.75
+        let t2 = t * t
+        return (1.0 + 3.5156229 * t2 + 3.0899424 * t2 * t2 + 1.2067492 * t2 * t2 * t2) / exp(ax)
+    return 0.39894228 / sqrt(ax)
+
+fn main():
+    print("=== jax.scipy (Rutter port) ===")
+    print("expit(0) =", expit(0.0))
+    print("logit(0.75) =", logit(0.75))
+    print("erf(1.0) =", erf(1.0))
+    print("erfc(1.0) =", erfc(1.0))
+    print("gammaln(5.0) ~log(24) =", gammaln(5.0))
+    print("betaln(2,3) =", betaln(2.0, 3.0))
+    let xs = [1.0, 2.0, 3.0]
+    print("logsumexp([1,2,3]) =", logsumexp(&xs))
+    print("xlogy(2,3) =", xlogy(2.0, 3.0))
+    print("entr(0.5) =", entr(0.5))
+    print("ndtr(0) =", ndtr(0.0))
+    print("ndtr(1.96) =", ndtr(1.96))
+    print("norm_pdf(0) =", norm_pdf(0.0))
+    print("i0e(1.0) =", i0e(1.0))
+    print("=== done ===")

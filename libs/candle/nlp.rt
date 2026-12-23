@@ -1,0 +1,93 @@
+﻿# Candle NLP helpers (ported conceptually from candle-transformers/nlp patterns).
+# Source: https://github.com/huggingface/candle (tokenization/model utility patterns)
+
+struct TokenizerConfig:
+    pad_id: Int
+    unk_id: Int
+    bos_id: Int
+    eos_id: Int
+
+fn tokenizer_config_default() -> TokenizerConfig:
+    return TokenizerConfig { pad_id: 0, unk_id: 1, bos_id: 2, eos_id: 3 }
+
+fn simple_hash_token(token_len: Int, vocab_size: Int) -> Int:
+    # Deterministic stub "tokenizer": map token length to an id.
+    if token_len <= 0:
+        return 1
+    return (token_len * 131 + 7) % vocab_size
+
+fn encode_lengths(token_lengths: &List[Int], vocab_size: Int, add_bos: Bool, add_eos: Bool) -> List[Int]:
+    let cfg = tokenizer_config_default()
+    let mut ids: List[Int] = []
+    if add_bos:
+        push(ids, cfg.bos_id)
+    for l in token_lengths:
+        push(ids, simple_hash_token(l, vocab_size))
+    if add_eos:
+        push(ids, cfg.eos_id)
+    return ids
+
+fn top_k_indices(logits: &List[Float], k: Int) -> List[Int]:
+    # Returns indices of top-k logits (simple O(k*n) selection).
+    let mut used: List[Bool] = []
+    let mut i = 0
+    while i < len(logits):
+        push(used, false)
+        i = i + 1
+    let mut out: List[Int] = []
+    let mut taken = 0
+    while taken < k and taken < len(logits):
+        let mut best = -1
+        let mut best_v = -1000000000.0
+        let mut j = 0
+        while j < len(logits):
+            if not used[j]:
+                if best == -1 or logits[j] > best_v:
+                    best = j
+                    best_v = logits[j]
+            j = j + 1
+        if best == -1:
+            taken = k
+        else:
+            used[best] = true
+            push(out, best)
+            taken = taken + 1
+    return out
+
+fn argmax_index(logits: &List[Float]) -> Int:
+    let mut best = 0
+    let mut best_v = logits[0]
+    let mut i = 1
+    while i < len(logits):
+        if logits[i] > best_v:
+            best_v = logits[i]
+            best = i
+        i = i + 1
+    return best
+
+fn greedy_decode_step(logits: &List[Float]) -> Int:
+    # Mirrors greedy selection used in candle examples.
+    return argmax_index(logits)
+
+fn main():
+    print("== candle nlp demo ==")
+    let cfg = tokenizer_config_default()
+    print("pad_id:")
+    print(cfg.pad_id)
+    print("bos/eos:")
+    print(cfg.bos_id)
+    print(cfg.eos_id)
+
+    # Token lengths for ["hello", "candle", "from", "rutter"]
+    let token_lengths = [5, 6, 4, 6]
+    let ids = encode_lengths(&token_lengths, 32000, true, true)
+    print("encoded ids:")
+    print(ids)
+
+    let logits = [0.1, 0.9, 0.2, 0.5]
+    print("argmax:")
+    print(argmax_index(&logits))
+    print("greedy_decode_step:")
+    print(greedy_decode_step(&logits))
+    print("top_k 2:")
+    print(top_k_indices(&logits, 2))

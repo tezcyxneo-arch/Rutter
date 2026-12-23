@@ -1,0 +1,163 @@
+﻿# sklearn.pipeline (Rutter port)
+# Source inspirations:
+# - sklearn/pipeline.py (Pipeline)
+
+# Rutter has no user generics/traits, so this port provides small concrete pipelines
+# that mirror sklearn.pipeline.Pipeline behavior for common step combinations.
+
+struct StandardScaler:
+    mean_: Float
+    scale_: Float
+
+fn standard_scaler_fit(X: &List[Float]) -> StandardScaler:
+    let n = len(X)
+    let mut sum = 0.0
+    let mut i = 0
+    while i < n:
+        sum = sum + X[i]
+        i = i + 1
+    let mean = sum / to_float(n)
+    let mut var_sum = 0.0
+    i = 0
+    while i < n:
+        let d = X[i] - mean
+        var_sum = var_sum + d * d
+        i = i + 1
+    let mut scale = sqrt(var_sum / to_float(n))
+    if scale == 0.0:
+        scale = 1.0
+    return StandardScaler { mean_: mean, scale_: scale }
+
+struct LinearRegression:
+    coef_: Float
+    intercept_: Float
+
+fn linear_regression_fit(X: &List[Float], y: &List[Float]) -> LinearRegression:
+    let n = len(X)
+    let mut sum_x = 0.0
+    let mut sum_y = 0.0
+    let mut i = 0
+    while i < n:
+        sum_x = sum_x + X[i]
+        sum_y = sum_y + y[i]
+        i = i + 1
+    let mean_x = sum_x / to_float(n)
+    let mean_y = sum_y / to_float(n)
+    let mut num = 0.0
+    let mut den = 0.0
+    i = 0
+    while i < n:
+        let dx = X[i] - mean_x
+        let dy = y[i] - mean_y
+        num = num + dx * dy
+        den = den + dx * dx
+        i = i + 1
+    let mut w = 0.0
+    if den != 0.0:
+        w = num / den
+    let b = mean_y - w * mean_x
+    return LinearRegression { coef_: w, intercept_: b }
+
+struct PipelineScalerLinReg:
+    # Mirrors Pipeline([("scaler", StandardScaler()), ("reg", LinearRegression())])
+    scaler: StandardScaler
+    model: LinearRegression
+    fitted: Bool
+
+fn pipeline_scaler_linreg_new() -> PipelineScalerLinReg:
+    return PipelineScalerLinReg {
+        scaler: StandardScaler { mean_: 0.0, scale_: 1.0 },
+        model: LinearRegression { coef_: 0.0, intercept_: 0.0 },
+        fitted: false
+    }
+
+fn pipeline_scaler_linreg_fit(pipe: PipelineScalerLinReg, X: &List[Float], y: &List[Float]) -> PipelineScalerLinReg:
+    let scaler = standard_scaler_fit(X)
+    let mut Xs: List[Float] = []
+    let mut i = 0
+    while i < len(X):
+        push(Xs, (X[i] - scaler.mean_) / scaler.scale_)
+        i = i + 1
+    let model = linear_regression_fit(&Xs, y)
+    return PipelineScalerLinReg { scaler: scaler, model: model, fitted: true }
+
+fn pipeline_scaler_linreg_predict(pipe: &PipelineScalerLinReg, X: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(X):
+        let xs = (X[i] - pipe.scaler.mean_) / pipe.scaler.scale_
+        push(out, pipe.model.coef_ * xs + pipe.model.intercept_)
+        i = i + 1
+    return out
+
+struct MinMaxScaler:
+    data_min_: Float
+    scale_: Float
+    min_: Float
+
+fn minmax_scaler_fit(X: &List[Float]) -> MinMaxScaler:
+    let mut data_min = X[0]
+    let mut data_max = X[0]
+    let mut i = 1
+    while i < len(X):
+        if X[i] < data_min:
+            data_min = X[i]
+        if X[i] > data_max:
+            data_max = X[i]
+        i = i + 1
+    let range = data_max - data_min
+    let mut scale = 1.0
+    let mut min_adj = 0.0
+    if range == 0.0:
+        scale = 1.0
+        min_adj = 0.0 - data_min
+    else:
+        scale = 1.0 / range
+        min_adj = 0.0 - data_min * scale
+    return MinMaxScaler { data_min_: data_min, scale_: scale, min_: min_adj }
+
+struct PipelineMinMaxLinReg:
+    scaler: MinMaxScaler
+    model: LinearRegression
+    fitted: Bool
+
+fn pipeline_minmax_linreg_new() -> PipelineMinMaxLinReg:
+    return PipelineMinMaxLinReg {
+        scaler: MinMaxScaler { data_min_: 0.0, scale_: 1.0, min_: 0.0 },
+        model: LinearRegression { coef_: 0.0, intercept_: 0.0 },
+        fitted: false
+    }
+
+fn pipeline_minmax_linreg_fit(pipe: PipelineMinMaxLinReg, X: &List[Float], y: &List[Float]) -> PipelineMinMaxLinReg:
+    let scaler = minmax_scaler_fit(X)
+    let mut Xs: List[Float] = []
+    let mut i = 0
+    while i < len(X):
+        push(Xs, X[i] * scaler.scale_ + scaler.min_)
+        i = i + 1
+    let model = linear_regression_fit(&Xs, y)
+    return PipelineMinMaxLinReg { scaler: scaler, model: model, fitted: true }
+
+fn pipeline_minmax_linreg_predict(pipe: &PipelineMinMaxLinReg, X: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(X):
+        let xs = X[i] * pipe.scaler.scale_ + pipe.scaler.min_
+        push(out, pipe.model.coef_ * xs + pipe.model.intercept_)
+        i = i + 1
+    return out
+
+fn main():
+    print("=== pipeline demo ===")
+    let X = [1.0, 2.0, 3.0, 4.0, 5.0]
+    let y = [3.0, 5.0, 7.0, 9.0, 11.0]
+
+    let p1 = pipeline_scaler_linreg_fit(pipeline_scaler_linreg_new(), &X, &y)
+    let pred1 = pipeline_scaler_linreg_predict(&p1, &X)
+    print("scaler+lr pred0=" + str(pred1[0]))
+    print("scaler+lr pred4=" + str(pred1[4]))
+
+    let p2 = pipeline_minmax_linreg_fit(pipeline_minmax_linreg_new(), &X, &y)
+    let pred2 = pipeline_minmax_linreg_predict(&p2, &X)
+    print("minmax+lr pred0=" + str(pred2[0]))
+    print("minmax+lr pred4=" + str(pred2[4]))

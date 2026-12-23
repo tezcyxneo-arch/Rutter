@@ -1,0 +1,133 @@
+# rttorch/random.rt
+# Ported concepts from torch/random.py and torch tensor creation RNG APIs.
+# Rutter has no global RNG state; this module provides deterministic pseudo-random
+# helpers and manual_seed-style state.
+
+struct Generator:
+    seed_value: Int
+    state: Int
+
+struct RandomState:
+    seed_value: Int
+    state: Int
+
+fn manual_seed(seed_value: Int) -> Generator:
+    # Mirrors torch.manual_seed.
+    return Generator { seed_value: seed_value, state: seed_value }
+
+fn initial_seed(g: &Generator) -> Int:
+    return g.seed_value
+
+fn get_rng_state(g: &Generator) -> RandomState:
+    return RandomState { seed_value: g.seed_value, state: g.state }
+
+fn set_rng_state(g: &Generator, st: &RandomState) -> Generator:
+    return Generator { seed_value: st.seed_value, state: st.state }
+
+fn lcg_next(state: Int) -> Int:
+    # Simple linear congruential generator (deterministic, portable).
+    let mut next = (state * 1103515245 + 12345) % 2147483647
+    if next < 0:
+        next = -next
+    return next
+
+fn cos_approx(x: Float) -> Float:
+    # Taylor series for cosine
+    let mut term = 1.0
+    let mut sum = 1.0
+    let mut n = 1
+    while n < 12:
+        term = term * (-1.0) * x * x / to_float((2 * n - 1) * (2 * n))
+        sum = sum + term
+        n = n + 1
+    return sum
+
+fn randn_like_1d(n: Int, g: &Generator) -> List[Float]:
+    # Approx normal-ish noise using Box-Muller-like transform with LCG.
+    # Returns n samples and does not mutate g (caller can advance with randn_state).
+    let mut out: List[Float] = []
+    let mut st = g.state
+    let mut i = 0
+    while i < n:
+        st = lcg_next(st)
+        let u1 = (to_float((st % 10000) + 1)) / 10001.0
+        st = lcg_next(st)
+        let u2 = (to_float((st % 10000) + 1)) / 10001.0
+        # Box-Muller: sqrt(-2*ln(u1)) * cos(2*pi*u2)
+        let mut x = u1
+        if x < 0.0000001:
+            x = 0.0000001
+        let mut ylog = 0.0
+        # ln approx via Newton method on exp(y)=x
+        let mut yv = -1.0
+        let mut k = 0
+        while k < 20:
+            # exp approx
+            let mut term = 1.0
+            let mut sum = 1.0
+            let mut nterm = 1
+            while nterm < 20:
+                term = term * yv / to_float(nterm)
+                sum = sum + term
+                nterm = nterm + 1
+            yv = yv - (sum - x) / sum
+            k = k + 1
+        ylog = yv
+        let r = sqrt(-2.0 * ylog)
+        let angle = 6.283185307179586 * u2
+        let z = r * cos_approx(angle)
+        push(out, z)
+        i = i + 1
+    return out
+
+fn rand_like_1d(n: Int, g: &Generator) -> List[Float]:
+    # Uniform [0,1) samples.
+    let mut out: List[Float] = []
+    let mut st = g.state
+    let mut i = 0
+    while i < n:
+        st = lcg_next(st)
+        let v = (to_float(st % 1000000)) / 1000000.0
+        push(out, v)
+        i = i + 1
+    return out
+
+fn randint(low: Int, high: Int, n: Int, g: &Generator) -> List[Int]:
+    # Mirrors torch.randint(low, high, (n,))
+    let mut out: List[Int] = []
+    let mut st = g.state
+    let mut i = 0
+    let span = high - low
+    while i < n:
+        st = lcg_next(st)
+        let mut v = low + (st % span)
+        push(out, v)
+        i = i + 1
+    return out
+
+fn randperm(n: Int, g: &Generator) -> List[Int]:
+    # Simple Fisher-Yates shuffle.
+    let mut arr: List[Int] = []
+    let mut i = 0
+    while i < n:
+        push(arr, i)
+        i = i + 1
+    let mut st = g.state
+    let mut j = n - 1
+    while j > 0:
+        st = lcg_next(st)
+        let k = st % (j + 1)
+        let tmp = arr[j]
+        arr[j] = arr[k]
+        arr[k] = tmp
+        j = j - 1
+    return arr
+
+fn main():
+    print("== rttorch.random demo ==")
+    let g = manual_seed(42)
+    print("seed:", initial_seed(&g))
+    print("rand:", rand_like_1d(5, &g))
+    print("randn:", randn_like_1d(5, &g))
+    print("randint:", randint(0, 10, 8, &g))
+    print("randperm:", randperm(10, &g))

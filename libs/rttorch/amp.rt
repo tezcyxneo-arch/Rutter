@@ -1,0 +1,41 @@
+# rttorch/amp.rt
+# Ported concepts from torch/amp (automatic mixed precision) stubs.
+
+struct GradScaler:
+    scale: Float
+    growth_factor: Float
+    backoff_factor: Float
+    growth_interval: Int
+    step_count: Int
+
+fn grad_scaler_create() -> GradScaler:
+    return GradScaler { scale: 65536.0, growth_factor: 2.0, backoff_factor: 0.5, growth_interval: 2000, step_count: 0 }
+
+fn grad_scaler_scale(s: &GradScaler, loss: Float) -> Float:
+    return loss * s.scale
+
+fn grad_scaler_step(s: &GradScaler) -> GradScaler:
+    return GradScaler { scale: s.scale, growth_factor: s.growth_factor, backoff_factor: s.backoff_factor, growth_interval: s.growth_interval, step_count: s.step_count + 1 }
+
+fn grad_scaler_update(s: &GradScaler, found_inf: Bool) -> GradScaler:
+    let mut new_scale = s.scale
+    if found_inf:
+        new_scale = new_scale * s.backoff_factor
+    else:
+        if s.step_count > 0 and (s.step_count % s.growth_interval) == 0:
+            new_scale = new_scale * s.growth_factor
+    return GradScaler { scale: new_scale, growth_factor: s.growth_factor, backoff_factor: s.backoff_factor, growth_interval: s.growth_interval, step_count: s.step_count }
+
+fn autocast_enabled() -> Bool:
+    # Stub: autocast is not actually supported.
+    return false
+
+fn main():
+    print("== rttorch.amp demo ==")
+    let sc = grad_scaler_create()
+    print("scale:", sc.scale)
+    print("scaled loss:", grad_scaler_scale(&sc, 1.5))
+    let sc2 = grad_scaler_step(&sc)
+    let sc3 = grad_scaler_update(&sc2, false)
+    print("updated scale:", sc3.scale)
+    print("autocast enabled:", autocast_enabled())

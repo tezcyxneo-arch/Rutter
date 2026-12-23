@@ -1,0 +1,66 @@
+﻿# Ported from TensorFlow config / compat / execution context concepts (stub)
+# Source references:
+# - C:\Users\Light\AppData\Local\Temp\opencode\portsrc\tensorflow\tensorflow\python\framework\config.py
+# - C:\Users\Light\AppData\Local\Temp\opencode\portsrc\tensorflow\tensorflow\python\eager\context.py (concepts)
+# Notes: Real TF config manages devices/threads/eager execution globally.
+#        This Rutter stub models a small explicit config object.
+
+struct Config:
+    eager_execution: Bool
+    intra_op_parallelism: Int
+    inter_op_parallelism: Int
+    log_device_placement: Bool
+    device: Str
+
+fn default_config() -> Config:
+    return Config {
+        eager_execution: true,
+        intra_op_parallelism: 0,
+        inter_op_parallelism: 0,
+        log_device_placement: false,
+        device: "CPU:0"
+    }
+
+fn set_device(cfg: &Config, device: Str) -> Config:
+    return Config {
+        eager_execution: cfg.eager_execution,
+        intra_op_parallelism: cfg.intra_op_parallelism,
+        inter_op_parallelism: cfg.inter_op_parallelism,
+        log_device_placement: cfg.log_device_placement,
+        device: device
+    }
+
+fn set_threading(cfg: &Config, intra: Int, inter: Int) -> Config:
+    return Config {
+        eager_execution: cfg.eager_execution,
+        intra_op_parallelism: intra,
+        inter_op_parallelism: inter,
+        log_device_placement: cfg.log_device_placement,
+        device: cfg.device
+    }
+
+fn set_eager(cfg: &Config, enabled: Bool) -> Config:
+    return Config {
+        eager_execution: enabled,
+        intra_op_parallelism: cfg.intra_op_parallelism,
+        inter_op_parallelism: cfg.inter_op_parallelism,
+        log_device_placement: cfg.log_device_placement,
+        device: cfg.device
+    }
+
+fn config_summary(cfg: &Config):
+    print("TF Config")
+    print("  eager_execution: " + str(cfg.eager_execution))
+    print("  intra_op_parallelism: " + str(cfg.intra_op_parallelism))
+    print("  inter_op_parallelism: " + str(cfg.inter_op_parallelism))
+    print("  log_device_placement: " + str(cfg.log_device_placement))
+    print("  device: " + cfg.device)
+
+fn main():
+    let cfg0 = default_config()
+    config_summary(&cfg0)
+    let cfg1 = set_threading(&cfg0, 4, 2)
+    let cfg2 = set_device(&cfg1, "GPU:0")
+    let cfg3 = set_eager(&cfg2, false)
+    print("updated:")
+    config_summary(&cfg3)

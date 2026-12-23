@@ -1,0 +1,26 @@
+# main.rt - Aggregator demo for the JAX-to-Rutter port
+# Source repo: C:\Users\Light\AppData\Local\Temp\opencode\portsrc\jax
+# Modules: lax.rt, numpy.rt, functional.rt, random.rt, nn.rt, linalg.rt, scipy.rt,
+#          tree_util.rt, image.rt, debug.rt, config.rt
+#
+# This file is a standalone summary demo. Each module also has its own runnable main().
+
+fn main():
+    print("=== JAX (Rutter port) ===")
+    print("Source: C:/Users/Light/AppData/Local/Temp/opencode/portsrc/jax")
+    print("")
+    print("Modules (each runnable with: rutter run libs/jax/<module>.rt):")
+    print("  lax.rt        - lax primitives (add/mul/reduce_sum/iota/cumsum/etc)")
+    print("  numpy.rt      - jnp-style API (zeros/ones/arange/dot/matmul/softmax/etc)")
+    print("  functional.rt - grad/value_and_grad/vmap/jit/jvp/vjp/pmap/linearize")
+    print("  random.rt     - PRNGKey/key/split/fold_in/uniform/normal/randint/...")
+    print("  nn.rt         - relu/sigmoid/gelu/softplus/log_softmax/one_hot/...")
+    print("  linalg.rt     - det/inv/solve/cholesky/qr/eigh/svd (2x2) + norms")
+    print("  scipy.rt      - erf/erfc/gammaln/betaln/logsumexp/ndtr/expit/logit")
+    print("  tree_util.rt  - tree_flatten/leaves/structure/map/reduce/register_*")
+    print("  image.rt      - resize/scale_and_translate (nearest/linear, 1D/2D)")
+    print("  debug.rt      - debug.print/breakpoint/nan_check stubs")
+    print("  config.rt     - x64/debug_nans/matmul_precision/jit_disabled stubs")
+    print("")
+    print("Run module demos individually to see translated API behavior.")
+    print("=== done ===")

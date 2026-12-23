@@ -1,0 +1,53 @@
+# debug.rt - Port of JAX debug APIs (inspired by jax.debug and jax/_src/debugging.py)
+# Source: jax/debug.py, jax/_src/debugging.py
+# Recognizable names: print_value, breakpoint_if, visualize_array_sharding (stub), callback (stub).
+
+fn debug_print(label: Str, value: Float) -> Float:
+    # jax.debug.print (simplified)
+    print("[debug.print]", label, value)
+    return value
+
+fn debug_print_list(label: Str, xs: &List[Float]) -> Int:
+    print("[debug.print]", label, xs)
+    return len(xs)
+
+fn breakpoint_if(cond: Bool, label: Str):
+    # jax.debug.breakpoint (stub): only prints when condition holds
+    if cond:
+        print("[debug.breakpoint] triggered:", label)
+
+fn nan_check(name: Str, xs: &List[Float]) -> Bool:
+    # debug NaN-like check stub (Rutter floats have no NaN literal here)
+    # returns true if all values are finite-ish
+    let mut i = 0
+    while i < len(xs):
+        let v = xs[i]
+        if v > 1000000000000.0:
+            print("[debug.nan_check] overflow-like in", name)
+            return false
+        if v < 0.0 - 1000000000000.0:
+            print("[debug.nan_check] overflow-like in", name)
+            return false
+        i = i + 1
+    return true
+
+fn visualize_array_sharding(name: Str) -> Str:
+    # jax.debug.visualize_array_sharding (stub)
+    return "sharding(" + name + "): single-device"
+
+fn callback(name: Str) -> Str:
+    # jax.debug.callback (stub)
+    return "callback:" + name
+
+fn main():
+    print("=== jax.debug (Rutter port) ===")
+    let v = debug_print("x", 3.14)
+    print("returned =", v)
+    let xs = [1.0, 2.0, 3.0]
+    debug_print_list("xs", &xs)
+    breakpoint_if(false, "should-not-trigger")
+    breakpoint_if(true, "demo-breakpoint")
+    print("nan_check(xs) =", nan_check("xs", &xs))
+    print(visualize_array_sharding("array_a"))
+    print(callback("log_step"))
+    print("=== done ===")

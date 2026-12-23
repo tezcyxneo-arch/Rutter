@@ -1,0 +1,235 @@
+﻿# sklearn.neighbors (Rutter port)
+# Source inspirations:
+# - sklearn/neighbors/_classification.py (KNeighborsClassifier)
+# - sklearn/neighbors/_regression.py (KNeighborsRegressor)
+# - sklearn/neighbors/_base.py (distance computations)
+
+struct KNeighborsClassifier:
+    n_neighbors: Int
+    X_train: List[Float]
+    y_train: List[Int]
+    n_samples: Int
+    n_features: Int
+
+fn knn_classifier_new(n_neighbors: Int) -> KNeighborsClassifier:
+    # Mirrors KNeighborsClassifier(n_neighbors=...)
+    return KNeighborsClassifier { n_neighbors: n_neighbors, X_train: [], y_train: [], n_samples: 0, n_features: 0 }
+
+fn knn_classifier_fit(model: KNeighborsClassifier, X_flat: &List[Float], y: &List[Int], n_samples: Int, n_features: Int) -> KNeighborsClassifier:
+    # Lazy learner: store training data.
+    let mut Xc: List[Float] = []
+    let mut i = 0
+    while i < len(X_flat):
+        push(Xc, X_flat[i])
+        i = i + 1
+    let mut yc: List[Int] = []
+    i = 0
+    while i < len(y):
+        push(yc, y[i])
+        i = i + 1
+    return KNeighborsClassifier { n_neighbors: model.n_neighbors, X_train: Xc, y_train: yc, n_samples: n_samples, n_features: n_features }
+
+fn knn_classifier_predict_one(model: &KNeighborsClassifier, x_row: &List[Float]) -> Int:
+    # Brute-force k-nearest neighbors vote (uniform weights).
+    let k = model.n_neighbors
+    let mut best_idx: List[Int] = []
+    let mut best_dist: List[Float] = []
+    let mut i = 0
+    while i < k:
+        let mut dist = 0.0
+        let mut j = 0
+        while j < model.n_features:
+            let d = model.X_train[i * model.n_features + j] - x_row[j]
+            dist = dist + d * d
+            j = j + 1
+        push(best_idx, i)
+        push(best_dist, dist)
+        i = i + 1
+    # sort small k lists by distance (simple insertion)
+    i = 1
+    while i < k:
+        let mut j = i
+        while j > 0:
+            if best_dist[j] < best_dist[j - 1]:
+                let td = best_dist[j]
+                best_dist[j] = best_dist[j - 1]
+                best_dist[j - 1] = td
+                let ti = best_idx[j]
+                best_idx[j] = best_idx[j - 1]
+                best_idx[j - 1] = ti
+            j = j - 1
+        i = i + 1
+
+    i = k
+    while i < model.n_samples:
+        let mut dist = 0.0
+        let mut j2 = 0
+        while j2 < model.n_features:
+            let d = model.X_train[i * model.n_features + j2] - x_row[j2]
+            dist = dist + d * d
+            j2 = j2 + 1
+        if dist < best_dist[k - 1]:
+            best_dist[k - 1] = dist
+            best_idx[k - 1] = i
+            let mut j = k - 1
+            while j > 0:
+                if best_dist[j] < best_dist[j - 1]:
+                    let td = best_dist[j]
+                    best_dist[j] = best_dist[j - 1]
+                    best_dist[j - 1] = td
+                    let ti2 = best_idx[j]
+                    best_idx[j] = best_idx[j - 1]
+                    best_idx[j - 1] = ti2
+                j = j - 1
+        i = i + 1
+
+    # majority vote among k
+    let mut labels: List[Int] = []
+    let mut counts: List[Int] = []
+    i = 0
+    while i < k:
+        let lab = model.y_train[best_idx[i]]
+        let mut found = 0 - 1
+        let mut m = 0
+        while m < len(labels):
+            if labels[m] == lab:
+                found = m
+            m = m + 1
+        if found == 0 - 1:
+            push(labels, lab)
+            push(counts, 1)
+        else:
+            counts[found] = counts[found] + 1
+        i = i + 1
+    let mut best_label = labels[0]
+    let mut best_count = counts[0]
+    i = 1
+    while i < len(labels):
+        if counts[i] > best_count:
+            best_count = counts[i]
+            best_label = labels[i]
+        i = i + 1
+    return best_label
+
+fn knn_classifier_predict(model: &KNeighborsClassifier, X_flat: &List[Float], n_samples: Int) -> List[Int]:
+    let mut out: List[Int] = []
+    let mut i = 0
+    while i < n_samples:
+        let mut row: List[Float] = []
+        let mut j = 0
+        while j < model.n_features:
+            push(row, X_flat[i * model.n_features + j])
+            j = j + 1
+        push(out, knn_classifier_predict_one(model, &row))
+        i = i + 1
+    return out
+
+struct KNeighborsRegressor:
+    n_neighbors: Int
+    X_train: List[Float]
+    y_train: List[Float]
+    n_samples: Int
+    n_features: Int
+
+fn knn_regressor_new(n_neighbors: Int) -> KNeighborsRegressor:
+    # Mirrors KNeighborsRegressor(n_neighbors=...)
+    return KNeighborsRegressor { n_neighbors: n_neighbors, X_train: [], y_train: [], n_samples: 0, n_features: 0 }
+
+fn knn_regressor_fit(model: KNeighborsRegressor, X_flat: &List[Float], y: &List[Float], n_samples: Int, n_features: Int) -> KNeighborsRegressor:
+    let mut Xc: List[Float] = []
+    let mut i = 0
+    while i < len(X_flat):
+        push(Xc, X_flat[i])
+        i = i + 1
+    let mut yc: List[Float] = []
+    i = 0
+    while i < len(y):
+        push(yc, y[i])
+        i = i + 1
+    return KNeighborsRegressor { n_neighbors: model.n_neighbors, X_train: Xc, y_train: yc, n_samples: n_samples, n_features: n_features }
+
+fn knn_regressor_predict_one(model: &KNeighborsRegressor, x_row: &List[Float]) -> Float:
+    let k = model.n_neighbors
+    let mut best_idx: List[Int] = []
+    let mut best_dist: List[Float] = []
+    let mut i = 0
+    while i < k:
+        let mut dist = 0.0
+        let mut j = 0
+        while j < model.n_features:
+            let d = model.X_train[i * model.n_features + j] - x_row[j]
+            dist = dist + d * d
+            j = j + 1
+        push(best_idx, i)
+        push(best_dist, dist)
+        i = i + 1
+    i = 1
+    while i < k:
+        let mut j = i
+        while j > 0:
+            if best_dist[j] < best_dist[j - 1]:
+                let td = best_dist[j]
+                best_dist[j] = best_dist[j - 1]
+                best_dist[j - 1] = td
+                let ti = best_idx[j]
+                best_idx[j] = best_idx[j - 1]
+                best_idx[j - 1] = ti
+            j = j - 1
+        i = i + 1
+    i = k
+    while i < model.n_samples:
+        let mut dist = 0.0
+        let mut j2 = 0
+        while j2 < model.n_features:
+            let d = model.X_train[i * model.n_features + j2] - x_row[j2]
+            dist = dist + d * d
+            j2 = j2 + 1
+        if dist < best_dist[k - 1]:
+            best_dist[k - 1] = dist
+            best_idx[k - 1] = i
+            let mut j = k - 1
+            while j > 0:
+                if best_dist[j] < best_dist[j - 1]:
+                    let td = best_dist[j]
+                    best_dist[j] = best_dist[j - 1]
+                    best_dist[j - 1] = td
+                    let ti2 = best_idx[j]
+                    best_idx[j] = best_idx[j - 1]
+                    best_idx[j - 1] = ti2
+                j = j - 1
+        i = i + 1
+    let mut total = 0.0
+    i = 0
+    while i < k:
+        total = total + model.y_train[best_idx[i]]
+        i = i + 1
+    return total / to_float(k)
+
+fn knn_regressor_predict(model: &KNeighborsRegressor, X_flat: &List[Float], n_samples: Int) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < n_samples:
+        let mut row: List[Float] = []
+        let mut j = 0
+        while j < model.n_features:
+            push(row, X_flat[i * model.n_features + j])
+            j = j + 1
+        push(out, knn_regressor_predict_one(model, &row))
+        i = i + 1
+    return out
+
+fn main():
+    print("=== neighbors demo ===")
+    let X = [0.0, 0.0, 0.1, 0.1, 1.0, 1.0, 1.1, 1.1]
+    let y = [0, 0, 1, 1]
+    let clf = knn_classifier_fit(knn_classifier_new(3), &X, &y, 4, 2)
+    let Xq = [0.05, 0.05, 1.05, 1.05]
+    let preds = knn_classifier_predict(&clf, &Xq, 2)
+    print("knn_clf_pred0=" + str(preds[0]))
+    print("knn_clf_pred1=" + str(preds[1]))
+
+    let yr = [0.0, 0.0, 1.0, 1.0]
+    let reg = knn_regressor_fit(knn_regressor_new(2), &X, &yr, 4, 2)
+    let rpreds = knn_regressor_predict(&reg, &Xq, 2)
+    print("knn_reg_pred0=" + str(rpreds[0]))
+    print("knn_reg_pred1=" + str(rpreds[1]))

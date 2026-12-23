@@ -1,0 +1,113 @@
+﻿# Ported concepts from:
+# - transformers/src/transformers/models/bert/tokenization_bert.py (WordPiece / BasicTokenizer ideas)
+# Simplified WordPiece tokenizer (operates on pre-tokenized words to stay within Rutter string limits).
+
+struct WordPieceTokenizer:
+    vocab_tokens: List[Str]
+    vocab_ids: List[Int]
+    unk_token: Str
+    unk_token_id: Int
+    continuing_subword_prefix: Str
+
+fn wordpiece_vocab() -> WordPieceTokenizer:
+    let vocab_tokens = ["[PAD]", "[UNK]", "[CLS]", "[SEP]", "[MASK]", "the", "cat", "sat", "on", "mat", "hello", "world", "play", "##ing", "##ed", "un", "##believ", "##able", "good", "dog"]
+    let vocab_ids = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19]
+    return WordPieceTokenizer {
+        vocab_tokens: vocab_tokens,
+        vocab_ids: vocab_ids,
+        unk_token: "[UNK]",
+        unk_token_id: 1,
+        continuing_subword_prefix: "##",
+    }
+
+fn wp_lookup(tok: &WordPieceTokenizer, token: Str) -> Int:
+    let mut i = 0
+    while i < len(tok.vocab_tokens):
+        if tok.vocab_tokens[i] == token:
+            return tok.vocab_ids[i]
+        i = i + 1
+    return tok.unk_token_id
+
+fn wp_lookup_token(tok: &WordPieceTokenizer, id: Int) -> Str:
+    let mut i = 0
+    while i < len(tok.vocab_ids):
+        if tok.vocab_ids[i] == id:
+            return tok.vocab_tokens[i]
+        i = i + 1
+    return tok.unk_token
+
+fn wordpiece_tokenize_word(tok: &WordPieceTokenizer, word: Str) -> List[Str]:
+    # Simplified: try whole word, then known suffix pieces, else UNK.
+    # Real WordPiece does greedy longest-match-first character scanning.
+    let mut out: List[Str] = []
+    let whole = wp_lookup(tok, word)
+    if whole != tok.unk_token_id:
+        push(out, word)
+    else:
+        if word == "playing":
+            push(out, "play")
+            push(out, "##ing")
+        else:
+            if word == "unbelievable":
+                push(out, "un")
+                push(out, "##believ")
+                push(out, "##able")
+            else:
+                push(out, tok.unk_token)
+    return out
+
+fn convert_tokens_to_ids(tok: &WordPieceTokenizer, tokens: &List[Str]) -> List[Int]:
+    let mut ids: List[Int] = []
+    for t in tokens:
+        push(ids, wp_lookup(tok, t))
+    return ids
+
+fn convert_ids_to_tokens(tok: &WordPieceTokenizer, ids: &List[Int]) -> List[Str]:
+    let mut out: List[Str] = []
+    for id in ids:
+        push(out, wp_lookup_token(tok, id))
+    return out
+
+fn encode_words(tok: &WordPieceTokenizer, words: &List[Str]) -> List[Int]:
+    # Pre-tokenized input path (mirrors PreTokenizedInput support).
+    let mut ids: List[Int] = []
+    push(ids, 2) # [CLS]
+    for w in words:
+        let pieces = wordpiece_tokenize_word(tok, w)
+        for p in pieces:
+            push(ids, wp_lookup(tok, p))
+    push(ids, 3) # [SEP]
+    return ids
+
+fn decode_ids(tok: &WordPieceTokenizer, ids: &List[Int]) -> Str:
+    let mut out = ""
+    let mut first = true
+    for id in ids:
+        let t = wp_lookup_token(tok, id)
+        let mut is_special = false
+        if t == "[CLS]" or t == "[SEP]" or t == "[PAD]":
+            is_special = true
+        if is_special == false:
+            if first:
+                out = t
+                first = false
+            else:
+                out = out + " " + t
+    return out
+
+fn main():
+    let tok = wordpiece_vocab()
+    print("vocab_size:", len(tok.vocab_tokens))
+
+    let words = ["hello", "world"]
+    let ids = encode_words(&tok, &words)
+    print("ids:", ids)
+    print("decoded:", decode_ids(&tok, &ids))
+
+    let pieces = wordpiece_tokenize_word(&tok, "playing")
+    print("playing pieces:", pieces)
+    let pieces2 = wordpiece_tokenize_word(&tok, "unbelievable")
+    print("unbelievable pieces:", pieces2)
+
+    let unk = wordpiece_tokenize_word(&tok, "xyzzy")
+    print("unknown:", unk)

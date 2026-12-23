@@ -1,0 +1,670 @@
+# linalg.rt - Port of JAX linalg APIs (inspired by jax/_src/scipy/linalg.py and jax.numpy.linalg)
+# Source: jax/_src/scipy/linalg.py, jax/_src/numpy/linalg.py
+# Recognizable names: det, inv, solve, norm, cholesky, qr, eigh, svd (small-matrix basics).
+# Matrices are flat row-major List[Float] with explicit size.
+
+# (inlined lax helpers for standalone runnable demo)
+# lax.rt - Port of core JAX lax primitives (inspired by jax/_src/lax/lax.py)
+# Source: jax/_src/lax/lax.py (add, sub, mul, div, neg, abs, max, min,
+#         sqrt, exp, log, sin, cos, tanh, eq, lt, gt, select, reduce_sum, reduce_max)
+# JAX lax provides low-level, XLA-like primitive operations on arrays.
+# This Rutter port models 1D arrays as List[Float] and scalars as Float/Int.
+
+# --- numeric helpers (self-contained; some Rutter builds lack these builtins) ---
+
+fn abs_float(x: Float) -> Float:
+    if x < 0.0:
+        return 0.0 - x
+    return x
+
+
+fn exp(x: Float) -> Float:
+    # Taylor series approximation for exp(x)
+    let mut term = 1.0
+    let mut sum = 1.0
+    let mut i = 1
+    while i < 30:
+        term = term * x / to_float(i)
+        sum = sum + term
+        i = i + 1
+    return sum
+
+fn log(x: Float) -> Float:
+    # Natural log via Newton steps on exp(y)-x = 0
+    if x <= 0.0:
+        return 0.0 - 999999.0
+    let mut y = 0.0
+    if x > 1.5:
+        y = 1.0
+    if x > 4.0:
+        y = 2.0
+    if x > 10.0:
+        y = 2.5
+    let mut k = 0
+    while k < 30:
+        let ey = exp(y)
+        y = y - (ey - x) / ey
+        k = k + 1
+    return y
+
+fn tanh(x: Float) -> Float:
+    # tanh(x) = (exp(2x)-1)/(exp(2x)+1)
+    let e2 = exp(2.0 * x)
+    return (e2 - 1.0) / (e2 + 1.0)
+
+fn relu(x: Float) -> Float:
+    if x > 0.0:
+        return x
+    return 0.0
+
+fn sigmoid(x: Float) -> Float:
+    # sigmoid(x) = 1/(1+exp(-x))
+    if x >= 0.0:
+        let z = exp(0.0 - x)
+        return 1.0 / (1.0 + z)
+    let z = exp(x)
+    return z / (1.0 + z)
+
+fn dot(xs: &List[Float], ys: &List[Float]) -> Float:
+    let mut total = 0.0
+    let mut i = 0
+    while i < len(xs) and i < len(ys):
+        total = total + xs[i] * ys[i]
+        i = i + 1
+    return total
+
+fn argmax(xs: &List[Float]) -> Int:
+    if len(xs) == 0:
+        return 0
+    let mut best = 0
+    let mut best_v = xs[0]
+    let mut i = 1
+    while i < len(xs):
+        if xs[i] > best_v:
+            best_v = xs[i]
+            best = i
+        i = i + 1
+    return best
+
+fn softmax(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    if len(xs) == 0:
+        return []
+    let mut max_v = xs[0]
+    let mut i = 1
+    while i < len(xs):
+        if xs[i] > max_v:
+            max_v = xs[i]
+        i = i + 1
+    let mut sum = 0.0
+    i = 0
+    while i < len(xs):
+        let e = exp(xs[i] - max_v)
+        push(&mut out, e)
+        sum = sum + e
+        i = i + 1
+    # normalize (build new list to avoid index assignment issues)
+    let mut norm: List[Float] = []
+    i = 0
+    while i < len(out):
+        push(&mut norm, out[i] / sum)
+        i = i + 1
+    return norm
+
+# --- scalar primitives (mirror lax scalar semantics) ---
+
+fn add(x: Float, y: Float) -> Float:
+    return x + y
+
+fn sub(x: Float, y: Float) -> Float:
+    return x - y
+
+fn mul(x: Float, y: Float) -> Float:
+    return x * y
+
+fn div(x: Float, y: Float) -> Float:
+    return x / y
+
+fn neg(x: Float) -> Float:
+    return 0.0 - x
+
+fn lax_abs(x: Float) -> Float:
+    if x < 0.0:
+        return 0.0 - x
+    return x
+
+fn lax_max(x: Float, y: Float) -> Float:
+    if x > y:
+        return x
+    return y
+
+fn lax_min(x: Float, y: Float) -> Float:
+    if x < y:
+        return x
+    return y
+
+fn lax_sqrt(x: Float) -> Float:
+    return sqrt(x)
+
+fn lax_tanh(x: Float) -> Float:
+    return tanh(x)
+
+fn lax_exp(x: Float) -> Float:
+    # Taylor series approximation for exp(x), source concept: lax.exp
+    let mut term = 1.0
+    let mut sum = 1.0
+    let mut i = 1
+    while i < 20:
+        term = term * x / to_float(i)
+        sum = sum + term
+        i = i + 1
+    return sum
+
+fn lax_log(x: Float) -> Float:
+    # Natural log via Newton steps on exp(y)-x = 0, source concept: lax.log
+    if x <= 0.0:
+        return 0.0
+    let mut y = 0.0
+    let mut k = 0
+    while k < 20:
+        let ey = lax_exp(y)
+        y = y - (ey - x) / ey
+        k = k + 1
+    return y
+
+fn lax_sin(x: Float) -> Float:
+    # Taylor series, source concept: lax.sin
+    let mut term = x
+    let mut sum = x
+    let mut i = 1
+    while i < 12:
+        let n = to_float(2 * i) * to_float(2 * i + 1)
+        term = 0.0 - term * x * x / n
+        sum = sum + term
+        i = i + 1
+    return sum
+
+fn lax_cos(x: Float) -> Float:
+    # Taylor series, source concept: lax.cos
+    let mut term = 1.0
+    let mut sum = 1.0
+    let mut i = 1
+    while i < 12:
+        let n = to_float(2 * i - 1) * to_float(2 * i)
+        term = 0.0 - term * x * x / n
+        sum = sum + term
+        i = i + 1
+    return sum
+
+# --- comparison primitives (return Bool, like lax.eq/lt/gt) ---
+
+fn eq(x: Float, y: Float) -> Bool:
+    return x == y
+
+fn lt(x: Float, y: Float) -> Bool:
+    return x < y
+
+fn gt(x: Float, y: Float) -> Bool:
+    return x > y
+
+fn le(x: Float, y: Float) -> Bool:
+    return x <= y
+
+fn ge(x: Float, y: Float) -> Bool:
+    return x >= y
+
+# --- array/list primitives (1D, mirroring lax array ops) ---
+
+fn add_array(xs: &List[Float], ys: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(xs) and i < len(ys):
+        push(&mut out, xs[i] + ys[i])
+        i = i + 1
+    return out
+
+fn sub_array(xs: &List[Float], ys: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(xs) and i < len(ys):
+        push(&mut out, xs[i] - ys[i])
+        i = i + 1
+    return out
+
+fn mul_array(xs: &List[Float], ys: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(xs) and i < len(ys):
+        push(&mut out, xs[i] * ys[i])
+        i = i + 1
+    return out
+
+fn div_array(xs: &List[Float], ys: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(xs) and i < len(ys):
+        push(&mut out, xs[i] / ys[i])
+        i = i + 1
+    return out
+
+fn neg_array(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for i in 0..len(xs):
+        push(&mut out, 0.0 - xs[i])
+    return out
+
+fn abs_array(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for i in 0..len(xs):
+        let v = xs[i]
+        if v < 0.0:
+            push(&mut out, 0.0 - v)
+        else:
+            push(&mut out, v)
+    return out
+
+fn sqrt_array(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for i in 0..len(xs):
+        push(&mut out, sqrt(xs[i]))
+    return out
+
+fn exp_array(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for i in 0..len(xs):
+        push(&mut out, lax_exp(xs[i]))
+    return out
+
+fn tanh_array(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for i in 0..len(xs):
+        push(&mut out, tanh(xs[i]))
+    return out
+
+fn reduce_sum(xs: &List[Float]) -> Float:
+    # lax.reduce_sum
+    let mut total = 0.0
+    for i in 0..len(xs):
+        total = total + xs[i]
+    return total
+
+fn reduce_max(xs: &List[Float]) -> Float:
+    # lax.reduce_max
+    if len(xs) == 0:
+        return 0.0
+    let mut best = xs[0]
+    for i in 1..len(xs):
+        if xs[i] > best:
+            best = xs[i]
+    return best
+
+fn dot_general(lhs: &List[Float], rhs: &List[Float]) -> Float:
+    # lax.dot_general (1D vector dot case)
+    return dot(lhs, rhs)
+
+fn select(pred: Bool, on_true: Float, on_false: Float) -> Float:
+    # lax.select
+    if pred:
+        return on_true
+    return on_false
+
+fn broadcast_in_dim(value: Float, n: Int) -> List[Float]:
+    # lax.broadcast_in_dim (scalar -> 1D)
+    let mut out: List[Float] = []
+    for i in 0..n:
+        push(&mut out, value)
+    return out
+
+fn slice_array(xs: &List[Float], start: Int, limit: Int) -> List[Float]:
+    # lax.slice (1D)
+    let mut out: List[Float] = []
+    let mut i = start
+    while i < limit and i < len(xs):
+        push(&mut out, xs[i])
+        i = i + 1
+    return out
+
+fn concatenate(xs: &List[Float], ys: &List[Float]) -> List[Float]:
+    # lax.concatenate (1D)
+    let mut out: List[Float] = []
+    for i in 0..len(xs):
+        push(&mut out, xs[i])
+    for i in 0..len(ys):
+        push(&mut out, ys[i])
+    return out
+
+fn pad_array(xs: &List[Float], pad_before: Int, pad_after: Int, value: Float) -> List[Float]:
+    # lax.pad (1D)
+    let mut out: List[Float] = []
+    for i in 0..pad_before:
+        push(&mut out, value)
+    for i in 0..len(xs):
+        push(&mut out, xs[i])
+    for i in 0..pad_after:
+        push(&mut out, value)
+    return out
+
+
+# --- extra lax primitives (iota, cumsum, cumprod, reverse, where) ---
+
+fn iota(n: Int) -> List[Float]:
+    # lax.iota
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < n:
+        push(&mut out, to_float(i))
+        i = i + 1
+    return out
+
+fn cumsum(xs: &List[Float]) -> List[Float]:
+    # lax.cumsum
+    let mut out: List[Float] = []
+    let mut total = 0.0
+    let mut i = 0
+    while i < len(xs):
+        total = total + xs[i]
+        push(&mut out, total)
+        i = i + 1
+    return out
+
+fn cumprod(xs: &List[Float]) -> List[Float]:
+    # lax.cumprod
+    let mut out: List[Float] = []
+    let mut p = 1.0
+    let mut i = 0
+    while i < len(xs):
+        p = p * xs[i]
+        push(&mut out, p)
+        i = i + 1
+    return out
+
+fn reduce_prod(xs: &List[Float]) -> Float:
+    # lax.reduce_prod
+    let mut p = 1.0
+    let mut i = 0
+    while i < len(xs):
+        p = p * xs[i]
+        i = i + 1
+    return p
+
+fn reverse(xs: &List[Float]) -> List[Float]:
+    # lax.rev
+    let mut out: List[Float] = []
+    let mut i = len(xs) - 1
+    while i >= 0:
+        push(&mut out, xs[i])
+        i = i - 1
+    return out
+
+fn where_select(mask: &List[Bool], on_true: &List[Float], on_false: &List[Float]) -> List[Float]:
+    # lax.select_n / jnp.where
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(mask) and i < len(on_true) and i < len(on_false):
+        if mask[i]:
+            push(&mut out, on_true[i])
+        else:
+            push(&mut out, on_false[i])
+        i = i + 1
+    return out
+
+fn integer_pow(x: Float, n: Int) -> Float:
+    # lax.integer_pow
+    let mut result = 1.0
+    let mut i = 0
+    while i < n:
+        result = result * x
+        i = i + 1
+    return result
+
+
+
+# --- vector helpers ---
+
+fn norm(xs: &List[Float]) -> Float:
+    # jnp.linalg.norm (L2)
+    let mut s = 0.0
+    let mut i = 0
+    while i < len(xs):
+        s = s + xs[i] * xs[i]
+        i = i + 1
+    return sqrt(s)
+
+fn norm_1(xs: &List[Float]) -> Float:
+    # L1 norm
+    let mut s = 0.0
+    let mut i = 0
+    while i < len(xs):
+        let mut v = xs[i]
+        if v < 0.0:
+            v = 0.0 - v
+        s = s + v
+        i = i + 1
+    return s
+
+fn normalize(xs: &List[Float]) -> List[Float]:
+    let n = norm(xs)
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(xs):
+        if n == 0.0:
+            push(&mut out, 0.0)
+        else:
+            push(&mut out, xs[i] / n)
+        i = i + 1
+    return out
+
+# --- 2x2 matrix ops (flat [a00,a01,a10,a11]) ---
+
+fn det2(a: &List[Float]) -> Float:
+    # jnp.linalg.det for 2x2
+    return a[0] * a[3] - a[1] * a[2]
+
+fn trace2(a: &List[Float]) -> Float:
+    # jnp.trace for 2x2
+    return a[0] + a[3]
+
+fn transpose2(a: &List[Float]) -> List[Float]:
+    # jnp.transpose for 2x2
+    let mut out: List[Float] = []
+    push(&mut out, a[0])
+    push(&mut out, a[2])
+    push(&mut out, a[1])
+    push(&mut out, a[3])
+    return out
+
+fn inv2(a: &List[Float]) -> List[Float]:
+    # jnp.linalg.inv for 2x2
+    let d = det2(a)
+    let mut out: List[Float] = []
+    push(&mut out, a[3] / d)
+    push(&mut out, (0.0 - a[1]) / d)
+    push(&mut out, (0.0 - a[2]) / d)
+    push(&mut out, a[0] / d)
+    return out
+
+fn matvec2(a: &List[Float], x: &List[Float]) -> List[Float]:
+    # A @ x for 2x2
+    let mut out: List[Float] = []
+    push(&mut out, a[0] * x[0] + a[1] * x[1])
+    push(&mut out, a[2] * x[0] + a[3] * x[1])
+    return out
+
+fn matmul2(a: &List[Float], b: &List[Float]) -> List[Float]:
+    # jnp.matmul for 2x2
+    let mut out: List[Float] = []
+    push(&mut out, a[0] * b[0] + a[1] * b[2])
+    push(&mut out, a[0] * b[1] + a[1] * b[3])
+    push(&mut out, a[2] * b[0] + a[3] * b[2])
+    push(&mut out, a[2] * b[1] + a[3] * b[3])
+    return out
+
+fn solve2(a: &List[Float], b: &List[Float]) -> List[Float]:
+    # jax.scipy.linalg.solve for 2x2 A x = b
+    let inva = inv2(a)
+    return matvec2(&inva, b)
+
+# --- cholesky for 2x2 SPD matrix (jax.scipy.linalg.cholesky) ---
+
+fn cholesky2(a: &List[Float]) -> List[Float]:
+    # Lower-triangular L such that A = L L^T
+    let l00 = sqrt(a[0])
+    let l10 = a[2] / l00
+    let l11 = sqrt(a[3] - l10 * l10)
+    let mut out: List[Float] = []
+    push(&mut out, l00)
+    push(&mut out, 0.0)
+    push(&mut out, l10)
+    push(&mut out, l11)
+    return out
+
+# --- QR for 2x2 (Gram-Schmidt) (jax.scipy.linalg.qr) ---
+
+struct QR2:
+    q: List[Float]
+    r: List[Float]
+
+fn qr2(a: &List[Float]) -> QR2:
+    # Columns of A
+    let a0_0 = a[0]
+    let a1_0 = a[2]
+    let a0_1 = a[1]
+    let a1_1 = a[3]
+    # q0 = a0 / ||a0||
+    let n0 = sqrt(a0_0 * a0_0 + a1_0 * a1_0)
+    let q0_0 = a0_0 / n0
+    let q1_0 = a1_0 / n0
+    # r01 = q0 . a1
+    let r01 = q0_0 * a0_1 + q1_0 * a1_1
+    # v1 = a1 - r01*q0
+    let v0_1 = a0_1 - r01 * q0_0
+    let v1_1 = a1_1 - r01 * q1_0
+    let n1 = sqrt(v0_1 * v0_1 + v1_1 * v1_1)
+    let q0_1 = v0_1 / n1
+    let q1_1 = v1_1 / n1
+
+    let mut q: List[Float] = []
+    push(&mut q, q0_0)
+    push(&mut q, q0_1)
+    push(&mut q, q1_0)
+    push(&mut q, q1_1)
+    let mut r: List[Float] = []
+    push(&mut r, n0)
+    push(&mut r, r01)
+    push(&mut r, 0.0)
+    push(&mut r, n1)
+    return QR2 { q: q, r: r }
+
+# --- eigenvalues for symmetric 2x2 (jax.scipy.linalg.eigh concept) ---
+
+struct Eig2:
+    values: List[Float]
+    vectors: List[Float]
+
+fn eigh2(a: &List[Float]) -> Eig2:
+    # Symmetric 2x2 [[a,b],[b,d]]
+    let aa = a[0]
+    let bb = a[1]
+    let dd = a[3]
+    let tr = aa + dd
+    let disc = sqrt((aa - dd) * (aa - dd) + 4.0 * bb * bb)
+    let l1 = (tr + disc) / 2.0
+    let l2 = (tr - disc) / 2.0
+    # eigenvector for l1
+    let mut v1_0 = bb
+    let mut v1_1 = l1 - aa
+    let n1 = sqrt(v1_0 * v1_0 + v1_1 * v1_1)
+    if n1 != 0.0:
+        v1_0 = v1_0 / n1
+        v1_1 = v1_1 / n1
+    else:
+        v1_0 = 1.0
+        v1_1 = 0.0
+    # eigenvector for l2 (orthogonal)
+    let v2_0 = 0.0 - v1_1
+    let v2_1 = v1_0
+    let mut values: List[Float] = []
+    push(&mut values, l1)
+    push(&mut values, l2)
+    let mut vectors: List[Float] = []
+    push(&mut vectors, v1_0)
+    push(&mut vectors, v2_0)
+    push(&mut vectors, v1_1)
+    push(&mut vectors, v2_1)
+    return Eig2 { values: values, vectors: vectors }
+
+# --- svd 2x2 (simple power-ish via A^T A) (jax.scipy.linalg.svd concept) ---
+
+struct SVD2:
+    u: List[Float]
+    s: List[Float]
+    vt: List[Float]
+
+fn svd2(a: &List[Float]) -> SVD2:
+    # Compute via eigen of A^T A
+    let at = transpose2(a)
+    let ata = matmul2(&at, a)
+    let ev = eigh2(&ata)
+    let s1 = sqrt(ev.values[0])
+    let s2 = sqrt(ev.values[1])
+    # V columns are eigenvectors
+    let v = ev.vectors
+    let vt = transpose2(&v)
+    # U columns = A*v_i / s_i
+    let vcol0 = [v[0], v[2]]
+    let vcol1 = [v[1], v[3]]
+    let av0 = matvec2(a, &vcol0)
+    let av1 = matvec2(a, &vcol1)
+    let mut u0_0 = 0.0
+    let mut u1_0 = 0.0
+    let mut u0_1 = 0.0
+    let mut u1_1 = 0.0
+    if s1 != 0.0:
+        u0_0 = av0[0] / s1
+        u1_0 = av0[1] / s1
+    if s2 != 0.0:
+        u0_1 = av1[0] / s2
+        u1_1 = av1[1] / s2
+    let mut u: List[Float] = []
+    push(&mut u, u0_0)
+    push(&mut u, u0_1)
+    push(&mut u, u1_0)
+    push(&mut u, u1_1)
+    let mut s: List[Float] = []
+    push(&mut s, s1)
+    push(&mut s, s2)
+    return SVD2 { u: u, s: s, vt: vt }
+
+fn main():
+    print("=== jax.linalg / jax.scipy.linalg (Rutter port) ===")
+    let a = [4.0, 2.0, 2.0, 3.0]
+    let b = [1.0, 0.0]
+    print("A =", a)
+    print("det2(A) =", det2(&a))
+    print("trace2(A) =", trace2(&a))
+    print("transpose2(A) =", transpose2(&a))
+    print("inv2(A) =", inv2(&a))
+    let ainv = inv2(&a)
+    print("matmul2(A,inv2(A)) =", matmul2(&a, &ainv))
+    print("solve2(A,[1,0]) =", solve2(&a, &b))
+    print("cholesky2(A) =", cholesky2(&a))
+
+    let qr = qr2(&a)
+    print("qr2(A).q =", qr.q)
+    print("qr2(A).r =", qr.r)
+
+    let ev = eigh2(&a)
+    print("eigh2(A).values =", ev.values)
+    print("eigh2(A).vectors =", ev.vectors)
+
+    let sv = svd2(&a)
+    print("svd2(A).s =", sv.s)
+    print("svd2(A).u =", sv.u)
+    print("svd2(A).vt =", sv.vt)
+
+    let v = [3.0, 4.0]
+    print("norm([3,4]) =", norm(&v))
+    let v2 = [0.0 - 3.0, 4.0]
+    print("norm_1([-3,4]) =", norm_1(&v2))
+    print("normalize([3,4]) =", normalize(&v))
+    print("=== done ===")

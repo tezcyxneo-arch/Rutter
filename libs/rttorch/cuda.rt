@@ -1,0 +1,45 @@
+# rttorch/cuda.rt
+# Ported concepts from torch/cuda (stubs).
+# No real CUDA backend in Rutter; provide recognizable API names.
+
+fn is_available() -> Bool:
+    # torch.cuda.is_available()
+    return false
+
+fn device_count() -> Int:
+    # torch.cuda.device_count()
+    return 0
+
+fn current_device() -> Int:
+    return 0
+
+fn synchronize() -> Bool:
+    # torch.cuda.synchronize() stub
+    return true
+
+fn manual_seed_all(seed_value: Int) -> Int:
+    # torch.cuda.manual_seed_all
+    return seed_value
+
+fn empty_cache() -> Bool:
+    # torch.cuda.empty_cache()
+    return true
+
+fn memory_allocated(device_index: Int) -> Int:
+    return 0
+
+fn memory_reserved(device_index: Int) -> Int:
+    return 0
+
+fn get_device_name(device_index: Int) -> Str:
+    return "cuda-stub-" + str(device_index)
+
+fn main():
+    print("== rttorch.cuda demo ==")
+    print("is_available:", is_available())
+    print("device_count:", device_count())
+    print("current_device:", current_device())
+    print("synchronize:", synchronize())
+    print("manual_seed_all(42):", manual_seed_all(42))
+    print("memory_allocated(0):", memory_allocated(0))
+    print("name(0):", get_device_name(0))

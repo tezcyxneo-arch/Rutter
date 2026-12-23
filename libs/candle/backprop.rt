@@ -1,0 +1,122 @@
+﻿# Candle backprop/grad stubs (ported conceptually from candle-core/src/backprop.rs).
+# Source: https://github.com/huggingface/candle (candle-core/src/backprop.rs)
+# Rutter has no autograd engine; this provides recognizable API-shaped stubs.
+
+struct Tensor:
+    data: List[Float]
+    shape: List[Int]
+    requires_grad: Bool
+
+struct GradStore:
+    has_grad: Bool
+    grad: List[Float]
+
+struct Var:
+    id: Int
+    tensor: Tensor
+
+fn tensor_new(data: List[Float], shape: List[Int], requires_grad: Bool) -> Tensor:
+    return Tensor { data: data, shape: shape, requires_grad: requires_grad }
+
+fn zeros_like(t: &Tensor) -> Tensor:
+    let mut data: List[Float] = []
+    let mut i = 0
+    while i < len(t.data):
+        push(data, 0.0)
+        i = i + 1
+    let mut shape: List[Int] = []
+    for d in t.shape:
+        push(shape, d)
+    return Tensor { data: data, shape: shape, requires_grad: false }
+
+fn ones_like(t: &Tensor) -> Tensor:
+    let mut data: List[Float] = []
+    let mut i = 0
+    while i < len(t.data):
+        push(data, 1.0)
+        i = i + 1
+    let mut shape: List[Int] = []
+    for d in t.shape:
+        push(shape, d)
+    return Tensor { data: data, shape: shape, requires_grad: false }
+
+fn var_new(id: Int, data: List[Float], shape: List[Int]) -> Var:
+    return Var { id: id, tensor: Tensor { data: data, shape: shape, requires_grad: true } }
+
+fn grad_store_new() -> GradStore:
+    return GradStore { has_grad: false, grad: [] }
+
+# Backward stub: returns grad of ones for scalar-like loss.
+fn backward(loss: &Tensor) -> GradStore:
+    if loss.requires_grad:
+        let mut g: List[Float] = []
+        let mut i = 0
+        while i < len(loss.data):
+            push(g, 1.0)
+            i = i + 1
+        return GradStore { has_grad: true, grad: g }
+    return grad_store_new()
+
+fn get_grad(store: &GradStore) -> List[Float]:
+    let mut out: List[Float] = []
+    for x in store.grad:
+        push(out, x)
+    return out
+
+fn accumulate_grad(existing: &List[Float], new_grad: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    if len(existing) == 0:
+        let mut i = 0
+        while i < len(new_grad):
+            push(out, new_grad[i])
+            i = i + 1
+    else:
+        let mut j = 0
+        while j < len(existing):
+            push(out, existing[j] + new_grad[j])
+            j = j + 1
+    return out
+
+fn detach(t: &Tensor) -> Tensor:
+    let mut data: List[Float] = []
+    for x in t.data:
+        push(data, x)
+    let mut shape: List[Int] = []
+    for d in t.shape:
+        push(shape, d)
+    return Tensor { data: data, shape: shape, requires_grad: false }
+
+fn is_variable(t: &Tensor) -> Bool:
+    return t.requires_grad
+
+fn main():
+    print("== candle backprop stub demo ==")
+    let x = tensor_new([2.0, 3.0], [2], true)
+    print("requires_grad:")
+    print(x.requires_grad)
+    print("is_variable:")
+    print(is_variable(&x))
+    let g0 = zeros_like(&x)
+    print("zeros_like:")
+    print(g0.data)
+    let g1 = ones_like(&x)
+    print("ones_like:")
+    print(g1.data)
+
+    let store = backward(&x)
+    print("has_grad:")
+    print(store.has_grad)
+    let g = get_grad(&store)
+    print("backward grad:")
+    print(g)
+
+    let v = var_new(1, [1.0, -1.0, 0.5], [3])
+    print("var id:")
+    print(v.id)
+    let acc = accumulate_grad(&g1.data, &g1.data)
+    print("accumulated grad:")
+    print(acc)
+
+    let d = detach(&x)
+    print("detached requires_grad:")
+    print(d.requires_grad)

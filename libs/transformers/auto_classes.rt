@@ -1,0 +1,81 @@
+﻿# Ported concepts from:
+# - transformers/src/transformers/models/auto/auto_factory.py (Auto classes mapping idea)
+# - transformers/src/transformers/models/auto/configuration_auto.py (CONFIG_MAPPING idea)
+# Simplified auto class registry.
+
+fn auto_config_for_model_type(model_type: Str) -> Str:
+    if model_type == "bert":
+        return "BertConfig"
+    if model_type == "gpt2":
+        return "GPT2Config"
+    if model_type == "t5":
+        return "T5Config"
+    if model_type == "vit":
+        return "ViTConfig"
+    if model_type == "clip":
+        return "CLIPConfig"
+    if model_type == "whisper":
+        return "WhisperConfig"
+    if model_type == "llama":
+        return "LlamaConfig"
+    if model_type == "roberta":
+        return "RobertaConfig"
+    return "UnknownConfig"
+
+fn auto_model_for_model_type(model_type: Str) -> Str:
+    if model_type == "bert":
+        return "BertModel"
+    if model_type == "gpt2":
+        return "GPT2LMHeadModel"
+    if model_type == "t5":
+        return "T5ForConditionalGeneration"
+    if model_type == "vit":
+        return "ViTModel"
+    if model_type == "clip":
+        return "CLIPModel"
+    if model_type == "whisper":
+        return "WhisperForConditionalGeneration"
+    if model_type == "llama":
+        return "LlamaForCausalLM"
+    if model_type == "roberta":
+        return "RobertaModel"
+    return "UnknownModel"
+
+fn auto_tokenizer_for_model_type(model_type: Str) -> Str:
+    if model_type == "bert":
+        return "BertTokenizer"
+    if model_type == "gpt2":
+        return "GPT2Tokenizer"
+    if model_type == "t5":
+        return "T5Tokenizer"
+    if model_type == "vit":
+        return "None"
+    if model_type == "clip":
+        return "CLIPTokenizer"
+    if model_type == "whisper":
+        return "WhisperTokenizer"
+    if model_type == "llama":
+        return "LlamaTokenizer"
+    if model_type == "roberta":
+        return "RobertaTokenizer"
+    return "UnknownTokenizer"
+
+fn list_model_types() -> List[Str]:
+    let mut out: List[Str] = []
+    push(out, "bert")
+    push(out, "gpt2")
+    push(out, "t5")
+    push(out, "vit")
+    push(out, "clip")
+    push(out, "whisper")
+    push(out, "llama")
+    push(out, "roberta")
+    return out
+
+fn main():
+    let types = list_model_types()
+    print("model_types:", types)
+    print("bert ->", auto_config_for_model_type("bert"), auto_model_for_model_type("bert"), auto_tokenizer_for_model_type("bert"))
+    print("gpt2 ->", auto_config_for_model_type("gpt2"), auto_model_for_model_type("gpt2"))
+    print("llama ->", auto_config_for_model_type("llama"), auto_model_for_model_type("llama"))
+    print("vit ->", auto_config_for_model_type("vit"), auto_model_for_model_type("vit"))

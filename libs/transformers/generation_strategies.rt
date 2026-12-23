@@ -1,0 +1,285 @@
+﻿# Ported concepts from:
+# - transformers/src/transformers/generation/utils.py (greedy_search, beam_search, sample ideas)
+# - transformers/src/transformers/generation/logits_process.py
+# Simplified generation strategies: greedy, beam, sample/top-k/top-p.
+
+struct GenConfig:
+    max_new_tokens: Int
+    eos_token_id: Int
+    pad_token_id: Int
+    num_beams: Int
+    do_sample: Bool
+    temperature: Float
+    top_k: Int
+    top_p: Float
+
+fn cfg_greedy() -> GenConfig:
+    return GenConfig { max_new_tokens: 6, eos_token_id: 9, pad_token_id: 0, num_beams: 1, do_sample: false, temperature: 1.0, top_k: 0, top_p: 1.0 }
+
+fn cfg_beam() -> GenConfig:
+    return GenConfig { max_new_tokens: 6, eos_token_id: 9, pad_token_id: 0, num_beams: 2, do_sample: false, temperature: 1.0, top_k: 0, top_p: 1.0 }
+
+fn cfg_sample() -> GenConfig:
+    return GenConfig { max_new_tokens: 6, eos_token_id: 9, pad_token_id: 0, num_beams: 1, do_sample: true, temperature: 0.8, top_k: 3, top_p: 0.9 }
+
+fn copy_scores(scores: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for s in scores:
+        push(out, s)
+    return out
+
+fn temperature_warp(scores: &List[Float], temperature: Float) -> List[Float]:
+    let mut out: List[Float] = []
+    if temperature <= 0.0:
+        return copy_scores(scores)
+    for s in scores:
+        push(out, s / temperature)
+    return out
+
+fn kth_largest(scores: &List[Float], k: Int) -> Float:
+    let mut used: List[Bool] = []
+    let mut si = 0
+    while si < len(scores):
+        push(used, false)
+        si = si + 1
+    let mut count = 0
+    let mut current = 0.0 - 1000000000.0
+    while count < k:
+        let mut best_idx = -1
+        let mut best_val = 0.0 - 1000000000.0
+        let mut i = 0
+        while i < len(scores):
+            if used[i] == false:
+                if best_idx == -1 or scores[i] > best_val:
+                    best_val = scores[i]
+                    best_idx = i
+            i = i + 1
+        if best_idx == -1:
+            return current
+        used[best_idx] = true
+        current = best_val
+        count = count + 1
+    return current
+
+fn top_k_warp(scores: &List[Float], top_k: Int) -> List[Float]:
+    if top_k <= 0 or top_k >= len(scores):
+        return copy_scores(scores)
+    let threshold = kth_largest(scores, top_k)
+    let mut out: List[Float] = []
+    for s in scores:
+        if s >= threshold:
+            push(out, s)
+        else:
+            push(out, 0.0 - 1000000000.0)
+    return out
+
+fn top_p_warp(scores: &List[Float], top_p: Float) -> List[Float]:
+    if top_p >= 1.0:
+        return copy_scores(scores)
+    let probs = softmax(scores)
+    let mut used: List[Bool] = []
+    let mut i = 0
+    while i < len(probs):
+        push(used, false)
+        i = i + 1
+    let mut sorted_idx: List[Int] = []
+    let mut picked = 0
+    while picked < len(probs):
+        let mut best = -1
+        let mut best_p = 0.0 - 1.0
+        let mut j = 0
+        while j < len(probs):
+            if used[j] == false:
+                if best == -1 or probs[j] > best_p:
+                    best = j
+                    best_p = probs[j]
+            j = j + 1
+        push(sorted_idx, best)
+        used[best] = true
+        picked = picked + 1
+    let mut cum = 0.0
+    let mut keep: List[Bool] = []
+    i = 0
+    while i < len(probs):
+        push(keep, false)
+        i = i + 1
+    let mut k = 0
+    let mut done = false
+    while k < len(sorted_idx) and done == false:
+        let idx = sorted_idx[k]
+        keep[idx] = true
+        cum = cum + probs[idx]
+        if cum >= top_p:
+            done = true
+        k = k + 1
+    let mut out: List[Float] = []
+    i = 0
+    while i < len(scores):
+        if keep[i]:
+            push(out, scores[i])
+        else:
+            push(out, 0.0 - 1000000000.0)
+        i = i + 1
+    return out
+
+fn toy_logits(last: Int, step: Int, vocab_size: Int) -> List[Float]:
+    # Deterministic toy logits (stands in for model forward).
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < vocab_size:
+        let mut score = 0.0
+        if i == (last + 1) % vocab_size:
+            score = 2.0
+        if i == (last + 2) % vocab_size:
+            score = 1.0
+        if i == step % vocab_size:
+            score = score + 0.3
+        if i == 0:
+            score = score - 0.5
+        push(out, score)
+        i = i + 1
+    return out
+
+fn greedy_search(prompt: &List[Int], cfg: &GenConfig, vocab_size: Int) -> List[Int]:
+    let mut generated: List[Int] = []
+    for id in prompt:
+        push(generated, id)
+    let mut step = 0
+    let mut done = false
+    while step < cfg.max_new_tokens and done == false:
+        let last = generated[len(generated) - 1]
+        let scores = toy_logits(last, step, vocab_size)
+        let next_token = argmax(scores)
+        push(generated, next_token)
+        if next_token == cfg.eos_token_id:
+            done = true
+        step = step + 1
+    return generated
+
+fn pseudo_sample(probs: &List[Float], step: Int) -> Int:
+    # Deterministic pseudo-sampler: pick by a fixed threshold derived from step.
+    # This stands in for multinomial sampling so the demo is runnable/reproducible.
+    let thresholds = [0.1, 0.6, 0.3, 0.8, 0.2, 0.7, 0.4, 0.9]
+    let t = thresholds[step % len(thresholds)]
+    let mut cum = 0.0
+    let mut i = 0
+    let mut chosen = len(probs) - 1
+    let mut found = false
+    while i < len(probs) and found == false:
+        cum = cum + probs[i]
+        if cum >= t:
+            chosen = i
+            found = true
+        i = i + 1
+    return chosen
+
+fn sample_search(prompt: &List[Int], cfg: &GenConfig, vocab_size: Int) -> List[Int]:
+    let mut generated: List[Int] = []
+    for id in prompt:
+        push(generated, id)
+    let mut step = 0
+    let mut done = false
+    while step < cfg.max_new_tokens and done == false:
+        let last = generated[len(generated) - 1]
+        let scores = toy_logits(last, step, vocab_size)
+        let warped_t = temperature_warp(&scores, cfg.temperature)
+        let warped_k = top_k_warp(&warped_t, cfg.top_k)
+        let warped_p = top_p_warp(&warped_k, cfg.top_p)
+        let probs = softmax(warped_p)
+        let next_token = pseudo_sample(&probs, step)
+        push(generated, next_token)
+        if next_token == cfg.eos_token_id:
+            done = true
+        step = step + 1
+    return generated
+
+fn append_token(seq: &List[Int], token: Int) -> List[Int]:
+    let mut out: List[Int] = []
+    for t in seq:
+        push(out, t)
+    push(out, token)
+    return out
+
+fn best_of_two(seq_a: &List[Int], score_a: Float, seq_b: &List[Int], score_b: Float) -> List[Int]:
+    if score_b > score_a:
+        let mut out: List[Int] = []
+        for t in seq_b:
+            push(out, t)
+        return out
+    let mut out2: List[Int] = []
+    for t in seq_a:
+        push(out2, t)
+    return out2
+
+fn beam_search(prompt: &List[Int], cfg: &GenConfig, vocab_size: Int) -> List[Int]:
+    # Simplified 2-beam search (no List[Struct] since Rutter lists don't hold user structs).
+    let mut beam0: List[Int] = []
+    let mut beam1: List[Int] = []
+    for id in prompt:
+        push(beam0, id)
+        push(beam1, id)
+    let mut score0 = 0.0
+    let mut score1 = 0.0 - 1000.0
+    let mut done0 = false
+    let mut done1 = true
+
+    let mut step = 0
+    while step < cfg.max_new_tokens:
+        # expand beam0 (primary) and keep best 2 candidates
+        let last0 = beam0[len(beam0) - 1]
+        let scores0 = toy_logits(last0, step, vocab_size)
+        let probs0 = softmax(scores0)
+        # best
+        let mut best0 = 0
+        let mut best0p = probs0[0]
+        let mut i = 1
+        while i < len(probs0):
+            if probs0[i] > best0p:
+                best0p = probs0[i]
+                best0 = i
+            i = i + 1
+        # second best
+        let mut second0 = 0
+        let mut second0p = 0.0 - 1.0
+        let mut j = 0
+        while j < len(probs0):
+            if j != best0 and probs0[j] > second0p:
+                second0p = probs0[j]
+                second0 = j
+            j = j + 1
+
+        let cand0 = append_token(&beam0, best0)
+        let cand0_score = score0 + best0p
+        let cand1 = append_token(&beam0, second0)
+        let cand1_score = score0 + second0p
+
+        # pick top2 among cand0,cand1 (and keep beam1 if it was active)
+        if done0 == false:
+            if cand0_score >= cand1_score:
+                beam1 = cand1
+                score1 = cand1_score
+                beam0 = cand0
+                score0 = cand0_score
+            else:
+                beam1 = cand0
+                score1 = cand0_score
+                beam0 = cand1
+                score0 = cand1_score
+            if best0 == cfg.eos_token_id:
+                done0 = true
+        step = step + 1
+        if done0 and done1:
+            step = cfg.max_new_tokens
+
+    return best_of_two(&beam0, score0, &beam1, score1)
+
+fn main():
+    let prompt = [1, 4]
+    let g = cfg_greedy()
+    let s = cfg_sample()
+    let b = cfg_beam()
+
+    print("greedy:", greedy_search(&prompt, &g, 10))
+    print("sample(topk+topp,temp):", sample_search(&prompt, &s, 10))
+    print("beam:", beam_search(&prompt, &b, 10))
+

@@ -1,0 +1,163 @@
+﻿# Burn nn.conv ported to Rutter (simplified 1D/2D concepts).
+# Source: burn/crates/burn-nn/src/modules/conv/ (conv1d/conv2d) - representative subset.
+# Preserves: Conv1dConfig/Conv1d, Conv2dConfig/Conv2d naming and forward shape logic.
+
+struct Conv1dConfig:
+    channels_in: Int
+    channels_out: Int
+    kernel_size: Int
+    stride: Int
+    padding: Int
+    bias: Bool
+
+fn conv1d_config_new(channels_in: Int, channels_out: Int, kernel_size: Int) -> Conv1dConfig:
+    return Conv1dConfig { channels_in: channels_in, channels_out: channels_out, kernel_size: kernel_size, stride: 1, padding: 0, bias: true }
+
+struct Conv1d:
+    weight: List[Float]   # [channels_out, channels_in, kernel_size]
+    bias: List[Float]
+    has_bias: Bool
+    channels_in: Int
+    channels_out: Int
+    kernel_size: Int
+    stride: Int
+    padding: Int
+
+fn conv1d_init(config: &Conv1dConfig) -> Conv1d:
+    let mut weight: List[Float] = []
+    let mut i = 0
+    while i < config.channels_out * config.channels_in * config.kernel_size:
+        push(weight, 0.0)
+        i = i + 1
+    let mut bias: List[Float] = []
+    if config.bias:
+        let mut j = 0
+        while j < config.channels_out:
+            push(bias, 0.0)
+            j = j + 1
+    return Conv1d { weight: weight, bias: bias, has_bias: config.bias, channels_in: config.channels_in, channels_out: config.channels_out, kernel_size: config.kernel_size, stride: config.stride, padding: config.padding }
+
+fn conv1d_forward(conv: &Conv1d, input: &List[Float], length: Int) -> List[Float]:
+    # input: [channels_in, length] flattened
+    # output: [channels_out, out_len]
+    let out_len = ((length + 2 * conv.padding - conv.kernel_size) / conv.stride) + 1
+    let mut out: List[Float] = []
+    let mut oc = 0
+    while oc < conv.channels_out:
+        let mut p = 0
+        while p < out_len:
+            let mut sum = 0.0
+            let mut ic = 0
+            while ic < conv.channels_in:
+                let mut k = 0
+                while k < conv.kernel_size:
+                    let in_pos = p * conv.stride + k - conv.padding
+                    let mut val = 0.0
+                    if in_pos >= 0:
+                        if in_pos < length:
+                            val = input[ic * length + in_pos]
+                    let w_idx = (oc * conv.channels_in + ic) * conv.kernel_size + k
+                    sum = sum + val * conv.weight[w_idx]
+                    k = k + 1
+                ic = ic + 1
+            if conv.has_bias:
+                sum = sum + conv.bias[oc]
+            push(out, sum)
+            p = p + 1
+        oc = oc + 1
+    return out
+
+struct Conv2dConfig:
+    channels_in: Int
+    channels_out: Int
+    kernel_h: Int
+    kernel_w: Int
+    stride: Int
+    padding: Int
+    bias: Bool
+
+fn conv2d_config_new(channels_in: Int, channels_out: Int, kernel_h: Int, kernel_w: Int) -> Conv2dConfig:
+    return Conv2dConfig { channels_in: channels_in, channels_out: channels_out, kernel_h: kernel_h, kernel_w: kernel_w, stride: 1, padding: 0, bias: true }
+
+struct Conv2d:
+    weight: List[Float]   # [channels_out, channels_in, kernel_h, kernel_w]
+    bias: List[Float]
+    has_bias: Bool
+    channels_in: Int
+    channels_out: Int
+    kernel_h: Int
+    kernel_w: Int
+    stride: Int
+    padding: Int
+
+fn conv2d_init(config: &Conv2dConfig) -> Conv2d:
+    let mut weight: List[Float] = []
+    let mut i = 0
+    while i < config.channels_out * config.channels_in * config.kernel_h * config.kernel_w:
+        push(weight, 0.0)
+        i = i + 1
+    let mut bias: List[Float] = []
+    if config.bias:
+        let mut j = 0
+        while j < config.channels_out:
+            push(bias, 0.0)
+            j = j + 1
+    return Conv2d { weight: weight, bias: bias, has_bias: config.bias, channels_in: config.channels_in, channels_out: config.channels_out, kernel_h: config.kernel_h, kernel_w: config.kernel_w, stride: config.stride, padding: config.padding }
+
+fn conv2d_forward(conv: &Conv2d, input: &List[Float], height: Int, width: Int) -> List[Float]:
+    # input: [channels_in, height, width]
+    let out_h = ((height + 2 * conv.padding - conv.kernel_h) / conv.stride) + 1
+    let out_w = ((width + 2 * conv.padding - conv.kernel_w) / conv.stride) + 1
+    let mut out: List[Float] = []
+    let mut oc = 0
+    while oc < conv.channels_out:
+        let mut oh = 0
+        while oh < out_h:
+            let mut ow = 0
+            while ow < out_w:
+                let mut sum = 0.0
+                let mut ic = 0
+                while ic < conv.channels_in:
+                    let mut kh = 0
+                    while kh < conv.kernel_h:
+                        let mut kw = 0
+                        while kw < conv.kernel_w:
+                            let in_h = oh * conv.stride + kh - conv.padding
+                            let in_w = ow * conv.stride + kw - conv.padding
+                            let mut val = 0.0
+                            if in_h >= 0:
+                                if in_h < height:
+                                    if in_w >= 0:
+                                        if in_w < width:
+                                            val = input[(ic * height + in_h) * width + in_w]
+                            let w_idx = (((oc * conv.channels_in + ic) * conv.kernel_h + kh) * conv.kernel_w) + kw
+                            sum = sum + val * conv.weight[w_idx]
+                            kw = kw + 1
+                        kh = kh + 1
+                    ic = ic + 1
+                if conv.has_bias:
+                    sum = sum + conv.bias[oc]
+                push(out, sum)
+                ow = ow + 1
+            oh = oh + 1
+        oc = oc + 1
+    return out
+
+fn main():
+    let cfg1 = conv1d_config_new(1, 1, 3)
+    let mut conv1 = conv1d_init(&cfg1)
+    conv1.weight = [1.0, 0.0, -1.0]
+    conv1.bias = [0.0]
+    let input1 = [1.0, 2.0, 3.0, 4.0, 5.0]
+    let out1 = conv1d_forward(&conv1, &input1, 5)
+    print("Conv1d out:")
+    print(out1)
+
+    let cfg2 = conv2d_config_new(1, 1, 2, 2)
+    let mut conv2 = conv2d_init(&cfg2)
+    conv2.weight = [1.0, 1.0, 1.0, 1.0]
+    conv2.bias = [0.0]
+    let input2 = [1.0, 2.0, 3.0, 4.0]
+    let out2 = conv2d_forward(&conv2, &input2, 2, 2)
+    print("Conv2d out:")
+    print(out2)

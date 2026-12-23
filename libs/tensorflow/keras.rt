@@ -1,0 +1,202 @@
+﻿# Ported from TensorFlow Keras Model/Sequential API (simplified)
+# Source references:
+# - C:\Users\Light\AppData\Local\Temp\opencode\portsrc\tensorflow\tensorflow\python\keras\engine\sequential.py
+# - C:\Users\Light\AppData\Local\Temp\opencode\portsrc\tensorflow\tensorflow\python\keras\engine\training.py
+# Notes: Rutter has no objects/inheritance and lists of structs are limited;
+#        this is a small fixed-slot Sequential container over Dense layers.
+
+struct DenseLayer:
+    units: Int
+    input_dim: Int
+    kernel: List[Float]
+    bias: List[Float]
+    activation: Str
+
+fn dense_layer(units: Int, input_dim: Int, activation: Str) -> DenseLayer:
+    let mut k: List[Float] = []
+    let mut i = 0
+    while i < input_dim * units:
+        let v = 0.05 * to_float((i % 7) + 1)
+        if i % 2 == 1:
+            push(k, 0.0 - v)
+        else:
+            push(k, v)
+        i = i + 1
+    let mut b: List[Float] = []
+    let mut j = 0
+    while j < units:
+        push(b, 0.0)
+        j = j + 1
+    return DenseLayer { units: units, input_dim: input_dim, kernel: k, bias: b, activation: activation }
+
+fn copy_floats(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for v in xs:
+        push(out, v)
+    return out
+
+fn empty_list() -> List[Float]:
+    let mut out: List[Float] = []
+    return out
+
+fn apply_activation(values: &List[Float], activation: Str) -> List[Float]:
+    if activation == "relu":
+        let mut out: List[Float] = []
+        for v in values:
+            push(out, relu(v))
+        return out
+    if activation == "sigmoid":
+        let mut out2: List[Float] = []
+        for v in values:
+            push(out2, sigmoid(v))
+        return out2
+    if activation == "tanh":
+        let mut out3: List[Float] = []
+        for v in values:
+            push(out3, tanh(v))
+        return out3
+    if activation == "softmax":
+        return softmax(values)
+    return copy_floats(values)
+
+struct Sequential:
+    name: Str
+    n_layers: Int
+    l1_units: Int
+    l1_input: Int
+    l1_kernel: List[Float]
+    l1_bias: List[Float]
+    l1_act: Str
+    l2_units: Int
+    l2_input: Int
+    l2_kernel: List[Float]
+    l2_bias: List[Float]
+    l2_act: Str
+
+fn sequential_new(name: Str) -> Sequential:
+    return Sequential {
+        name: name,
+        n_layers: 0,
+        l1_units: 0, l1_input: 0, l1_kernel: empty_list(), l1_bias: empty_list(), l1_act: "linear",
+        l2_units: 0, l2_input: 0, l2_kernel: empty_list(), l2_bias: empty_list(), l2_act: "linear"
+    }
+
+fn sequential_add_layer1(model: Sequential, layer: DenseLayer) -> Sequential:
+    let lu = layer.units
+    let li = layer.input_dim
+    let lk = layer.kernel
+    let lb = layer.bias
+    let la = layer.activation
+    return Sequential {
+        name: model.name, n_layers: 1,
+        l1_units: lu, l1_input: li, l1_kernel: lk, l1_bias: lb, l1_act: la,
+        l2_units: model.l2_units, l2_input: model.l2_input, l2_kernel: model.l2_kernel, l2_bias: model.l2_bias, l2_act: model.l2_act
+    }
+
+fn sequential_add_layer2(model: Sequential, layer: DenseLayer) -> Sequential:
+    let lu = layer.units
+    let li = layer.input_dim
+    let lk = layer.kernel
+    let lb = layer.bias
+    let la = layer.activation
+    return Sequential {
+        name: model.name, n_layers: 2,
+        l1_units: model.l1_units, l1_input: model.l1_input, l1_kernel: model.l1_kernel, l1_bias: model.l1_bias, l1_act: model.l1_act,
+        l2_units: lu, l2_input: li, l2_kernel: lk, l2_bias: lb, l2_act: la
+    }
+
+fn forward_layer(units: Int, input_dim: Int, kernel: &List[Float], bias: &List[Float], activation: Str, inputs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut j = 0
+    while j < units:
+        let mut sum = 0.0
+        let mut i = 0
+        while i < input_dim and i < len(inputs):
+            sum = sum + inputs[i] * kernel[i * units + j]
+            i = i + 1
+        sum = sum + bias[j]
+        push(out, sum)
+        j = j + 1
+    let act = activation
+    return apply_activation(&out, act)
+
+fn predict_l1(model: &Sequential, inputs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut j = 0
+    while j < model.l1_units:
+        let mut sum = 0.0
+        let mut i = 0
+        while i < model.l1_input and i < len(inputs):
+            sum = sum + inputs[i] * model.l1_kernel[i * model.l1_units + j]
+            i = i + 1
+        sum = sum + model.l1_bias[j]
+        push(out, sum)
+        j = j + 1
+    return apply_activation(&out, model.l1_act)
+
+fn predict_l2(model: &Sequential, inputs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut j = 0
+    while j < model.l2_units:
+        let mut sum = 0.0
+        let mut i = 0
+        while i < model.l2_input and i < len(inputs):
+            sum = sum + inputs[i] * model.l2_kernel[i * model.l2_units + j]
+            i = i + 1
+        sum = sum + model.l2_bias[j]
+        push(out, sum)
+        j = j + 1
+    return apply_activation(&out, model.l2_act)
+
+fn sequential_predict(model: &Sequential, inputs: &List[Float]) -> List[Float]:
+    let mut current = copy_floats(inputs)
+    if model.n_layers >= 1:
+        current = predict_l1(model, &current)
+    if model.n_layers >= 2:
+        current = predict_l2(model, &current)
+    return current
+
+fn sequential_summary(model: &Sequential):
+    print("Model: " + model.name)
+    print("Layers: " + str(model.n_layers))
+    if model.n_layers >= 1:
+        print("  [0] Dense(units=" + str(model.l1_units) + ", input_dim=" + str(model.l1_input) + ", activation=" + model.l1_act + ")")
+    if model.n_layers >= 2:
+        print("  [1] Dense(units=" + str(model.l2_units) + ", input_dim=" + str(model.l2_input) + ", activation=" + model.l2_act + ")")
+
+struct CompileConfig:
+    optimizer: Str
+    loss: Str
+    metric: Str
+
+fn compile_config(optimizer: Str, loss: Str, metric: Str) -> CompileConfig:
+    return CompileConfig { optimizer: optimizer, loss: loss, metric: metric }
+
+fn main():
+    # model = Sequential([Dense(4, activation='relu', input_shape=(2,)), Dense(3, activation='softmax')])
+    let model0 = sequential_new("mnist_like")
+    let model1 = sequential_add_layer1(model0, dense_layer(4, 2, "relu"))
+    let model = sequential_add_layer2(model1, dense_layer(3, 4, "softmax"))
+
+    let cfg = compile_config("adam", "sparse_categorical_crossentropy", "accuracy")
+    print("compile:")
+    print("optimizer=" + cfg.optimizer + " loss=" + cfg.loss + " metric=" + cfg.metric)
+    sequential_summary(&model)
+
+    let x = [0.5, -1.0]
+    let y = sequential_predict(&model, &x)
+    print("predict([0.5, -1.0]):")
+    print(y)
+    print("argmax class:")
+    let mut best = 0
+    let mut ii = 1
+    while ii < len(y):
+        if y[ii] > y[best]:
+            best = ii
+        ii = ii + 1
+    print(best)
+
+
+
+
+

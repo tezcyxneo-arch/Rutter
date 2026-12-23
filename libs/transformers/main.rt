@@ -1,0 +1,167 @@
+﻿# Rutter port demo: HuggingFace transformers (expanded framework coverage, simplified)
+# Source: https://github.com/huggingface/transformers (src/transformers)
+# Ported modules in this directory (each runnable with its own main()):
+#   - activations.rt              : activations.py (GELU/SiLU/Mish/etc.)
+#   - attention.rt                : BERT self-attention (scaled dot-product)
+#   - audio_utils.rt              : audio_utils.py helpers
+#   - auto_classes.rt             : auto config/model/tokenizer mapping
+#   - configuration_utils.rt      : PretrainedConfig + Bert/GPT2/T5/ViT/Llama configs
+#   - feature_extraction_utils.rt : feature extraction / audio feature extractor stubs
+#   - generation.rt               : generation config/logits/greedy (compact)
+#   - generation_config.rt        : GenerationConfig / GenerationMode
+#   - generation_strategies.rt    : greedy/beam/sample + top-k/top-p
+#   - image_processing_utils.rt   : image processor configs/preprocess
+#   - logits_process.rt           : logits processors/warpers
+#   - modeling_outputs.rt         : BaseModelOutput/CausalLM/Seq2Seq/QA/etc.
+#   - model.rt                    : Bert-like forward + heads
+#   - models_bert.rt              : BertModel / BertForMaskedLM stubs
+#   - models_clip.rt              : CLIPModel stub
+#   - models_gpt2.rt              : GPT2 / GPT2LMHeadModel stubs
+#   - models_llama.rt             : LlamaModel / LlamaForCausalLM stubs
+#   - models_t5.rt                : T5Model stub
+#   - models_vit.rt               : ViTModel / image classifier stub
+#   - models_whisper.rt           : Whisper ASR stub
+#   - pipelines.rt                : pipeline task registry/dispatch
+#   - processing_utils.rt         : ProcessorMixin stubs
+#   - tokenization_bpe.rt         : BPE tokenizer (simplified)
+#   - tokenization_utils_base.rt  : BatchEncoding/padding/truncation
+#   - tokenization_wordpiece.rt   : WordPiece tokenizer (simplified)
+#   - tokenizer.rt                : BertTokenizer encode/decode
+#   - trainer.rt                  : Trainer stub
+#   - training_args.rt            : TrainingArguments stub
+#   - utils.rt                    : logging/constants helpers
+#
+# This main.rt is a standalone runnable demo of the core ideas.
+
+fn gelu_new(x: Float) -> Float:
+    let c = 0.7978845608028654
+    return 0.5 * x * (1.0 + tanh(c * (x + 0.044715 * x * x * x)))
+
+fn silu(x: Float) -> Float:
+    return x * sigmoid(x)
+
+struct BatchEncoding:
+    input_ids: List[Int]
+    attention_mask: List[Int]
+    token_type_ids: List[Int]
+
+struct BertTokenizer:
+    vocab_tokens: List[Str]
+    vocab_ids: List[Int]
+    unk_token_id: Int
+    cls_token_id: Int
+    sep_token_id: Int
+    pad_token_id: Int
+
+fn bert_tokenizer_new() -> BertTokenizer:
+    let vocab_tokens = ["[PAD]", "[UNK]", "[CLS]", "[SEP]", "[MASK]", "the", "cat", "sat", "on", "mat", "hello", "world"]
+    let vocab_ids = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+    return BertTokenizer { vocab_tokens: vocab_tokens, vocab_ids: vocab_ids, unk_token_id: 1, cls_token_id: 2, sep_token_id: 3, pad_token_id: 0 }
+
+fn vocab_lookup(self: &BertTokenizer, token: Str) -> Int:
+    let mut i = 0
+    while i < len(self.vocab_tokens):
+        if self.vocab_tokens[i] == token:
+            return self.vocab_ids[i]
+        i = i + 1
+    return self.unk_token_id
+
+fn encode_tokens(self: &BertTokenizer, tokens: &List[Str]) -> BatchEncoding:
+    let mut ids: List[Int] = []
+    push(ids, self.cls_token_id)
+    for t in tokens:
+        push(ids, self.vocab_lookup(t))
+    push(ids, self.sep_token_id)
+    let mut mask: List[Int] = []
+    let mut types: List[Int] = []
+    for id in ids:
+        push(mask, 1)
+        push(types, 0)
+    return BatchEncoding { input_ids: ids, attention_mask: mask, token_type_ids: types }
+
+fn scaled_dot_product(query: &List[Float], key: &List[Float], scale: Float) -> Float:
+    return dot(query, key) * scale
+
+fn attend(query: &List[Float], keys_flat: &List[Float], values_flat: &List[Float], seq_len: Int, dim: Int) -> List[Float]:
+    let mut scores: List[Float] = []
+    let mut i = 0
+    while i < seq_len:
+        let mut key: List[Float] = []
+        let mut j = 0
+        while j < dim:
+            push(key, keys_flat[i * dim + j])
+            j = j + 1
+        push(scores, scaled_dot_product(query, &key, 0.5))
+        i = i + 1
+    let probs = softmax(scores)
+    let mut out: List[Float] = []
+    let mut d = 0
+    while d < dim:
+        let mut sum = 0.0
+        let mut t = 0
+        while t < seq_len:
+            sum = sum + probs[t] * values_flat[t * dim + d]
+            t = t + 1
+        push(out, sum)
+        d = d + 1
+    return out
+
+struct GenerationConfig:
+    max_new_tokens: Int
+    eos_token_id: Int
+
+fn greedy_search(prompt: &List[Int], config: &GenerationConfig, vocab_size: Int) -> List[Int]:
+    let mut generated: List[Int] = []
+    for id in prompt:
+        push(generated, id)
+    let mut step = 0
+    let mut done = false
+    while step < config.max_new_tokens and done == false:
+        let last = generated[len(generated) - 1]
+        let mut logits: List[Float] = []
+        let mut i = 0
+        while i < vocab_size:
+            let mut score = 0.0
+            if i == (last + 1) % vocab_size:
+                score = 2.0
+            push(logits, score)
+            i = i + 1
+        let next_token = argmax(logits)
+        push(generated, next_token)
+        if next_token == config.eos_token_id:
+            done = true
+        step = step + 1
+    return generated
+
+fn main():
+    print("== transformers (Rutter port) ==")
+    print("modules: activations, tokenizer/bpe/wordpiece, configs, outputs, attention, generation(strategies/logits), pipelines, trainer, processors, image/audio utils, auto-classes, model stubs")
+
+    print("== activations ==")
+    print("gelu_new(0.5):", gelu_new(0.5))
+    print("silu(0.5):", silu(0.5))
+    print("relu(-1):", relu(-1.0))
+
+    print("== tokenizer ==")
+    let tok = bert_tokenizer_new()
+    let words = ["hello", "world"]
+    let enc = tok.encode_tokens(&words)
+    print("input_ids:", enc.input_ids)
+    print("attention_mask:", enc.attention_mask)
+
+    print("== attention ==")
+    let query = [1.0, 0.0, 0.5, -0.5]
+    let keys_flat = [1.0, 0.0, 0.5, -0.5, 0.0, 1.0, -0.5, 0.5, 0.5, 0.5, 0.5, 0.5]
+    let values_flat = [1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 0.0, 1.0, 0.0]
+    let ctx = attend(&query, &keys_flat, &values_flat, 3, 4)
+    print("context:", ctx)
+
+    print("== generation ==")
+    let config = GenerationConfig { max_new_tokens: 4, eos_token_id: 9 }
+    let prompt = [2, 5]
+    let out = greedy_search(&prompt, &config, 10)
+    print("generated:", out)
+
+    print("== auto/pipeline names ==")
+    print("models: bert,gpt2,t5,vit,clip,whisper,llama,roberta")
+    print("tasks: text-classification, fill-mask, text-generation, asr, image-classification ...")

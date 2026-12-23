@@ -1,0 +1,100 @@
+# Ported from: langchain_core/document_loaders/base.py and common loader concepts.
+# Document loaders load data as Documents.
+# Rutter has no traits and no List[Struct]; loaders use parallel lists.
+
+struct TextLoader:
+    path: Str
+    encoding: Str
+
+struct CSVLoader:
+    path: Str
+    delimiter: Str
+
+struct WebBaseLoader:
+    url: Str
+
+struct LoadedDocuments:
+    page_contents: List[Str]
+    sources: List[Str]
+    loader_names: List[Str]
+
+fn text_loader(path: Str) -> TextLoader:
+    # Mirrors TextLoader(file_path=...)
+    return TextLoader { path: path, encoding: "utf-8" }
+
+fn csv_loader(path: Str) -> CSVLoader:
+    # Mirrors CSVLoader(file_path=...)
+    return CSVLoader { path: path, delimiter: "," }
+
+fn web_base_loader(url: Str) -> WebBaseLoader:
+    # Mirrors WebBaseLoader(web_path=...)
+    return WebBaseLoader { url: url }
+
+fn empty_loaded_documents() -> LoadedDocuments:
+    let contents: List[Str] = []
+    let sources: List[Str] = []
+    let names: List[Str] = []
+    return LoadedDocuments { page_contents: contents, sources: sources, loader_names: names }
+
+fn add_document(docs: &mut LoadedDocuments, content: Str, source: Str, loader_name: Str):
+    push(docs.page_contents, content)
+    push(docs.sources, source)
+    push(docs.loader_names, loader_name)
+
+fn load_text(loader: &TextLoader, content: Str) -> LoadedDocuments:
+    # Mirrors BaseLoader.load() -> list[Document]
+    let mut out = empty_loaded_documents()
+    add_document(&mut out, content, loader.path, "TextLoader")
+    return out
+
+fn load_csv_row_source(loader: &CSVLoader, row_id: Int) -> Str:
+    return loader.path + "#row=" + str(row_id)
+
+fn load_csv(loader: &CSVLoader, rows: &List[Str]) -> LoadedDocuments:
+    # Simplified CSV row load: each row becomes a Document.
+    let mut out = empty_loaded_documents()
+    let mut i = 0
+    while i < len(rows):
+        add_document(&mut out, rows[i], load_csv_row_source(loader, i), "CSVLoader")
+        i = i + 1
+    return out
+
+fn load_web(loader: &WebBaseLoader, fetched_text: Str) -> LoadedDocuments:
+    # Mirrors WebBaseLoader.load() result (simplified).
+    let mut out = empty_loaded_documents()
+    add_document(&mut out, fetched_text, loader.url, "WebBaseLoader")
+    return out
+
+fn document_repr_at(docs: &LoadedDocuments, index: Int) -> Str:
+    return "Document(loader=" + docs.loader_names[index] + ", source=" + docs.sources[index] + ", content=" + docs.page_contents[index] + ")"
+
+fn lazy_load_count(docs: &LoadedDocuments) -> Int:
+    # Mirrors BaseLoader.lazy_load() being iterable; we return count.
+    return len(docs.page_contents)
+
+fn main():
+    print("== LangChain document_loaders port ==")
+
+    let tl = text_loader("data/notes.txt")
+    let docs = load_text(&tl, "LangChain is a framework for LLM apps.")
+    let mut i = 0
+    while i < lazy_load_count(&docs):
+        print(document_repr_at(&docs, i))
+        i = i + 1
+
+    let cl = csv_loader("data/rows.csv")
+    let mut rows: List[Str] = []
+    push(rows, "name,city")
+    push(rows, "Alice,Paris")
+    let csv_docs = load_csv(&cl, &rows)
+    print("csv docs:")
+    let mut j = 0
+    while j < lazy_load_count(&csv_docs):
+        print(document_repr_at(&csv_docs, j))
+        j = j + 1
+
+    let wl = web_base_loader("https://example.com")
+    let web_docs = load_web(&wl, "<html>Hello</html>")
+    print(document_repr_at(&web_docs, 0))
+    print("lazy_load_count:")
+    print(lazy_load_count(&csv_docs))
