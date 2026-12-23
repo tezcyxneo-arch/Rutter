@@ -1,0 +1,45 @@
+# Port of simple-statistics style numeric helpers for Int lists.
+
+fn sum(xs: &List[Int]) -> Int:
+    let mut total = 0
+    for x in xs:
+        total = total + x
+    return total
+
+fn mean_int(xs: &List[Int]) -> Int:
+    return sum(xs) / len(xs)
+
+fn min_int(xs: &List[Int]) -> Int:
+    let mut best = xs[0]
+    for x in xs:
+        if x < best:
+            best = x
+    return best
+
+fn max_int(xs: &List[Int]) -> Int:
+    let mut best = xs[0]
+    for x in xs:
+        if x > best:
+            best = x
+    return best
+
+fn range_int(xs: &List[Int]) -> Int:
+    return max_int(xs) - min_int(xs)
+
+fn variance_scaled(xs: &List[Int]) -> Int:
+    # Returns sum of squared deviations from integer mean (scaled, integer-only).
+    let m = mean_int(xs)
+    let mut acc = 0
+    for x in xs:
+        let d = x - m
+        acc = acc + d * d
+    return acc
+
+fn main():
+    let xs = [2, 4, 4, 4, 5, 5, 7, 9]
+    print(sum(&xs))
+    print(mean_int(&xs))
+    print(min_int(&xs))
+    print(max_int(&xs))
+    print(range_int(&xs))
+    print(variance_scaled(&xs))
