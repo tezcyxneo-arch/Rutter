@@ -1692,6 +1692,57 @@ impl<'a> Vm<'a> {
                 Some(Value::Float(f)) if f >= 0.0 => Ok(Value::Float(f.sqrt())),
                 _ => Err("Negative or invalid value for sqrt".into()),
             },
+            Builtin::Floor => match args.pop() {
+                Some(Value::Float(x)) => Ok(Value::Int(x.floor() as i64)),
+                _ => Err("floor expects Float".into()),
+            },
+            Builtin::Ceil => match args.pop() {
+                Some(Value::Float(x)) => Ok(Value::Int(x.ceil() as i64)),
+                _ => Err("ceil expects Float".into()),
+            },
+            Builtin::Round => match args.pop() {
+                Some(Value::Float(x)) => Ok(Value::Int(x.round() as i64)),
+                _ => Err("round expects Float".into()),
+            },
+            Builtin::Pow => {
+                if args.len() != 2 {
+                    return Err("pow expects 2 arguments".into());
+                }
+                let b = args.pop().unwrap();
+                let a = args.pop().unwrap();
+                match (a, b) {
+                    (Value::Float(a), Value::Float(b)) => Ok(Value::Float(a.powf(b))),
+                    _ => Err("pow expects (Float, Float)".into()),
+                }
+            }
+            Builtin::Min => {
+                if args.len() != 2 {
+                    return Err("min expects 2 arguments".into());
+                }
+                let b = args.pop().unwrap();
+                let a = args.pop().unwrap();
+                match (a, b) {
+                    (Value::Int(a), Value::Int(b)) => Ok(Value::Int(a.min(b))),
+                    (Value::Float(a), Value::Float(b)) => {
+                        Ok(Value::Float(if a < b { a } else { b }))
+                    }
+                    _ => Err("min expects (Int,Int) or (Float,Float)".into()),
+                }
+            }
+            Builtin::Max => {
+                if args.len() != 2 {
+                    return Err("max expects 2 arguments".into());
+                }
+                let b = args.pop().unwrap();
+                let a = args.pop().unwrap();
+                match (a, b) {
+                    (Value::Int(a), Value::Int(b)) => Ok(Value::Int(a.max(b))),
+                    (Value::Float(a), Value::Float(b)) => {
+                        Ok(Value::Float(if a > b { a } else { b }))
+                    }
+                    _ => Err("max expects (Int,Int) or (Float,Float)".into()),
+                }
+            }
             Builtin::Relu => match args.pop() {
                 Some(Value::Float(f)) => Ok(Value::Float(if f < 0.0 { 0.0 } else { f })),
                 _ => Err("relu expects Float".into()),
