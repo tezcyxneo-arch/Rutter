@@ -1,0 +1,89 @@
+﻿# Burn record ported to Rutter (representative subset).
+# Source: burn/crates/burn-core/src/record/ (recorder, file, memory) concepts.
+# Preserves: RecordSettings/Recorder naming, CompactRecorder/NamedMpkFileRecorder concepts.
+
+struct RecordSettings:
+    name: Str
+    pretty: Bool
+
+fn record_settings_new(name: Str) -> RecordSettings:
+    return RecordSettings { name: name, pretty: false }
+
+struct Record:
+    name: Str
+    keys: List[Str]
+    values: List[Float]
+
+fn record_new(name: Str) -> Record:
+    let mut keys: List[Str] = []
+    let mut values: List[Float] = []
+    return Record { name: name, keys: keys, values: values }
+
+fn record_put(r: &Record, key: Str, value: Float) -> Record:
+    let mut keys: List[Str] = []
+    let mut values: List[Float] = []
+    let mut i = 0
+    let mut replaced = false
+    while i < len(r.keys):
+        if r.keys[i] == key:
+            push(keys, r.keys[i])
+            push(values, value)
+            replaced = true
+        else:
+            push(keys, r.keys[i])
+            push(values, r.values[i])
+        i = i + 1
+    if not replaced:
+        push(keys, key)
+        push(values, value)
+    return Record { name: r.name, keys: keys, values: values }
+
+fn record_get(r: &Record, key: Str) -> Float:
+    let mut i = 0
+    while i < len(r.keys):
+        if r.keys[i] == key:
+            return r.values[i]
+        i = i + 1
+    return 0.0
+
+struct CompactRecorder:
+    settings: RecordSettings
+
+fn compact_recorder_new(name: Str) -> CompactRecorder:
+    return CompactRecorder { settings: record_settings_new(name) }
+
+fn compact_recorder_record(rec: &CompactRecorder, r: &Record) -> Str:
+    # "Serialize" to a simple string (stand-in for msgpack file).
+    let mut out = "record:" + rec.settings.name + "|"
+    let mut i = 0
+    while i < len(r.keys):
+        out = out + r.keys[i] + "=" + str(r.values[i])
+        if i + 1 < len(r.keys):
+            out = out + ","
+        i = i + 1
+    return out
+
+struct NamedMpkFileRecorder:
+    path: Str
+
+fn named_mpk_file_recorder_new(path: Str) -> NamedMpkFileRecorder:
+    return NamedMpkFileRecorder { path: path }
+
+fn named_mpk_file_recorder_save(rec: &NamedMpkFileRecorder, payload: Str) -> Str:
+    # Stand-in for saving; return the would-be location.
+    return rec.path + ".mpk <- " + payload
+
+fn main():
+    let mut r = record_new("Linear")
+    r = record_put(&r, "weight.0", 0.5)
+    r = record_put(&r, "weight.1", -1.0)
+    r = record_put(&r, "bias.0", 0.1)
+    print("record get weight.1:")
+    print(record_get(&r, "weight.1"))
+
+    let rec = compact_recorder_new("model")
+    let payload = compact_recorder_record(&rec, &r)
+    print(payload)
+
+    let file_rec = named_mpk_file_recorder_new("model")
+    print(named_mpk_file_recorder_save(&file_rec, payload))

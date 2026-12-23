@@ -1,0 +1,187 @@
+﻿# sklearn.model_selection (Rutter port)
+# Source inspirations:
+# - sklearn/model_selection/_split.py (train_test_split, KFold, ShuffleSplit concepts)
+# - sklearn/model_selection/_validation.py (cross_val_score concept)
+
+struct SplitIndices:
+    train: List[Int]
+    test: List[Int]
+
+fn _make_range(n: Int) -> List[Int]:
+    let mut out: List[Int] = []
+    let mut i = 0
+    while i < n:
+        push(out, i)
+        i = i + 1
+    return out
+
+fn _lcg_next(state: Int) -> Int:
+    # Deterministic pseudo-random generator (LCG) for shuffle.
+    let mut next = state * 1103515245 + 12345
+    if next < 0:
+        next = 0 - next
+    return next % 2147483647
+
+fn _shuffle_indices(indices: List[Int], seed: Int) -> List[Int]:
+    let mut out = indices
+    let mut state = seed
+    if state < 0:
+        state = 0 - state
+    let mut i = len(out) - 1
+    while i > 0:
+        state = _lcg_next(state)
+        let j = state % (i + 1)
+        let tmp = out[i]
+        out[i] = out[j]
+        out[j] = tmp
+        i = i - 1
+    return out
+
+fn train_test_split_indices(n_samples: Int, test_count: Int, shuffle: Bool, random_state: Int) -> SplitIndices:
+    # Mirrors sklearn.model_selection.train_test_split core behavior for indices.
+    let mut indices = _make_range(n_samples)
+    if shuffle:
+        indices = _shuffle_indices(indices, random_state)
+
+    let mut train: List[Int] = []
+    let mut test: List[Int] = []
+    let train_count = n_samples - test_count
+
+    let mut i = 0
+    while i < n_samples:
+        if i < train_count:
+            push(train, indices[i])
+        else:
+            push(test, indices[i])
+        i = i + 1
+
+    return SplitIndices { train: train, test: test }
+
+fn kfold_n_splits(n_samples: Int, n_splits: Int) -> Int:
+    # Mirrors KFold.get_n_splits basic validation idea.
+    if n_splits > n_samples:
+        return n_samples
+    return n_splits
+
+struct KFold:
+    n_splits: Int
+    shuffle: Bool
+    random_state: Int
+
+fn kfold_new(n_splits: Int, shuffle: Bool, random_state: Int) -> KFold:
+    # Mirrors KFold(n_splits=..., shuffle=..., random_state=...)
+    return KFold { n_splits: n_splits, shuffle: shuffle, random_state: random_state }
+
+fn _kfold_fold_start(n_samples: Int, n_splits: Int, fold: Int) -> Int:
+    let k = kfold_n_splits(n_samples, n_splits)
+    let fold_size = n_samples / k
+    let remainder = n_samples % k
+    let mut start = 0
+    let mut f = 0
+    while f < fold:
+        let mut this_size = fold_size
+        if f < remainder:
+            this_size = this_size + 1
+        start = start + this_size
+        f = f + 1
+    return start
+
+fn _kfold_fold_size(n_samples: Int, n_splits: Int, fold: Int) -> Int:
+    let k = kfold_n_splits(n_samples, n_splits)
+    let fold_size = n_samples / k
+    let remainder = n_samples % k
+    let mut this_size = fold_size
+    if fold < remainder:
+        this_size = this_size + 1
+    return this_size
+
+fn kfold_split_fold(kf: &KFold, n_samples: Int, fold: Int) -> SplitIndices:
+    # Mirrors one yielded fold from KFold.split(X).
+    let mut indices = _make_range(n_samples)
+    if kf.shuffle:
+        indices = _shuffle_indices(indices, kf.random_state)
+
+    let start = _kfold_fold_start(n_samples, kf.n_splits, fold)
+    let this_size = _kfold_fold_size(n_samples, kf.n_splits, fold)
+    let end = start + this_size
+
+    let mut test: List[Int] = []
+    let mut train: List[Int] = []
+    let mut i = 0
+    while i < n_samples:
+        let idx = indices[i]
+        if i >= start:
+            if i < end:
+                push(test, idx)
+            else:
+                push(train, idx)
+        else:
+            push(train, idx)
+        i = i + 1
+    return SplitIndices { train: train, test: test }
+
+fn select_float_rows(values: &List[Float], indices: &List[Int]) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(indices):
+        push(out, values[indices[i]])
+        i = i + 1
+    return out
+
+fn select_int_rows(values: &List[Int], indices: &List[Int]) -> List[Int]:
+    let mut out: List[Int] = []
+    let mut i = 0
+    while i < len(indices):
+        push(out, values[indices[i]])
+        i = i + 1
+    return out
+
+struct ShuffleSplit:
+    n_splits: Int
+    test_size: Int
+    random_state: Int
+
+fn shuffle_split_new(n_splits: Int, test_size: Int, random_state: Int) -> ShuffleSplit:
+    # Mirrors ShuffleSplit(n_splits=..., test_size=..., random_state=...)
+    return ShuffleSplit { n_splits: n_splits, test_size: test_size, random_state: random_state }
+
+fn shuffle_split_get(ss: &ShuffleSplit, n_samples: Int, split_index: Int) -> SplitIndices:
+    # Deterministic per-split shuffle using random_state + split_index.
+    return train_test_split_indices(n_samples, ss.test_size, true, ss.random_state + split_index)
+
+fn cross_val_score_mean_placeholder(scores: &List[Float]) -> Float:
+    # Helper for averaging CV scores (sklearn cross_val_score returns scores then mean used).
+    let mut total = 0.0
+    let mut i = 0
+    while i < len(scores):
+        total = total + scores[i]
+        i = i + 1
+    if len(scores) == 0:
+        return 0.0
+    return total / to_float(len(scores))
+
+fn main():
+    print("=== model_selection demo ===")
+    let split = train_test_split_indices(10, 3, true, 42)
+    print("train_count=" + str(len(split.train)))
+    print("test_count=" + str(len(split.test)))
+    print("test0=" + str(split.test[0]))
+
+    let kf = kfold_new(3, false, 0)
+    let fold0 = kfold_split_fold(&kf, 6, 0)
+    let fold1 = kfold_split_fold(&kf, 6, 1)
+    let fold2 = kfold_split_fold(&kf, 6, 2)
+    print("kfold_folds=" + str(kf.n_splits))
+    print("fold0_test_count=" + str(len(fold0.test)))
+    print("fold0_test0=" + str(fold0.test[0]))
+    print("fold1_test0=" + str(fold1.test[0]))
+    print("fold2_test0=" + str(fold2.test[0]))
+
+    let ss = shuffle_split_new(2, 2, 7)
+    let s0 = shuffle_split_get(&ss, 6, 0)
+    let s1 = shuffle_split_get(&ss, 6, 1)
+    print("shuffle_split0_test0=" + str(s0.test[0]))
+    print("shuffle_split1_test0=" + str(s1.test[0]))
+
+    let scores = [0.8, 0.9, 1.0]
+    print("cv_mean=" + str(cross_val_score_mean_placeholder(&scores)))

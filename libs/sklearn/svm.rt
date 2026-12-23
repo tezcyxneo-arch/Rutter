@@ -1,0 +1,163 @@
+﻿# sklearn.svm (Rutter port, linear)
+# Source inspirations:
+# - sklearn/svm/_classes.py (LinearSVC, LinearSVR)
+# - sklearn/svm/_base.py (decision_function concept)
+# - sklearn/linear_model/_stochastic_gradient.py (hinge / epsilon_insensitive SGD)
+
+struct LinearSVC:
+    coef_: List[Float]
+    intercept_: Float
+    learning_rate: Float
+    max_iter: Int
+    c: Float
+
+fn linear_svc_new(learning_rate: Float, max_iter: Int, c: Float) -> LinearSVC:
+    # Mirrors LinearSVC(...) (linear SVM classifier). In sklearn this wraps liblinear;
+    # this port uses hinge-loss SGD similar to SGDClassifier(loss="hinge").
+    return LinearSVC { coef_: [], intercept_: 0.0, learning_rate: learning_rate, max_iter: max_iter, c: c }
+
+fn _dot_row(X_flat: &List[Float], row: Int, n_features: Int, coef: &List[Float]) -> Float:
+    let mut total = 0.0
+    let mut j = 0
+    while j < n_features:
+        total = total + X_flat[row * n_features + j] * coef[j]
+        j = j + 1
+    return total
+
+fn linear_svc_fit(model: LinearSVC, X_flat: &List[Float], n_features: Int, y: &List[Int]) -> LinearSVC:
+    # Hinge loss SGD. y expected as 0/1; mapped to -1/+1.
+    let n_samples = len(y)
+    let mut coefs: List[Float] = []
+    let mut j = 0
+    while j < n_features:
+        push(coefs, 0.0)
+        j = j + 1
+    let mut b = 0.0
+    let mut epoch = 0
+    while epoch < model.max_iter:
+        let mut i = 0
+        while i < n_samples:
+            let mut yy = -1.0
+            if y[i] == 1:
+                yy = 1.0
+            let score = _dot_row(X_flat, i, n_features, &coefs) + b
+            let margin = yy * score
+            if margin < 1.0:
+                j = 0
+                while j < n_features:
+                    let grad = coefs[j] - model.c * yy * X_flat[i * n_features + j]
+                    coefs[j] = coefs[j] - model.learning_rate * grad
+                    j = j + 1
+                b = b - model.learning_rate * (0.0 - model.c * yy)
+            else:
+                j = 0
+                while j < n_features:
+                    coefs[j] = coefs[j] - model.learning_rate * coefs[j]
+                    j = j + 1
+            i = i + 1
+        epoch = epoch + 1
+    return LinearSVC { coef_: coefs, intercept_: b, learning_rate: model.learning_rate, max_iter: model.max_iter, c: model.c }
+
+fn linear_svc_decision_function(model: &LinearSVC, X_flat: &List[Float], n_features: Int) -> List[Float]:
+    let n_samples = len(X_flat) / n_features
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < n_samples:
+        let mut pred = model.intercept_
+        let mut j = 0
+        while j < n_features:
+            pred = pred + X_flat[i * n_features + j] * model.coef_[j]
+            j = j + 1
+        push(out, pred)
+        i = i + 1
+    return out
+
+fn linear_svc_predict(model: &LinearSVC, X_flat: &List[Float], n_features: Int) -> List[Int]:
+    let scores = linear_svc_decision_function(model, X_flat, n_features)
+    let mut out: List[Int] = []
+    let mut i = 0
+    while i < len(scores):
+        if scores[i] >= 0.0:
+            push(out, 1)
+        else:
+            push(out, 0)
+        i = i + 1
+    return out
+
+struct LinearSVR:
+    coef_: List[Float]
+    intercept_: Float
+    learning_rate: Float
+    max_iter: Int
+    epsilon: Float
+    c: Float
+
+fn linear_svr_new(learning_rate: Float, max_iter: Int, epsilon: Float, c: Float) -> LinearSVR:
+    # Mirrors LinearSVR(epsilon=..., C=...) conceptually.
+    return LinearSVR { coef_: [], intercept_: 0.0, learning_rate: learning_rate, max_iter: max_iter, epsilon: epsilon, c: c }
+
+fn linear_svr_fit(model: LinearSVR, X_flat: &List[Float], n_features: Int, y: &List[Float]) -> LinearSVR:
+    # Epsilon-insensitive loss SGD (sklearn SVR/LinearSVR concept).
+    let n_samples = len(y)
+    let mut coefs: List[Float] = []
+    let mut j = 0
+    while j < n_features:
+        push(coefs, 0.0)
+        j = j + 1
+    let mut b = 0.0
+    let mut epoch = 0
+    while epoch < model.max_iter:
+        let mut i = 0
+        while i < n_samples:
+            let pred = _dot_row(X_flat, i, n_features, &coefs) + b
+            let err = pred - y[i]
+            let mut grad_scale = 0.0
+            if err > model.epsilon:
+                grad_scale = 1.0
+            if err < 0.0 - model.epsilon:
+                grad_scale = 0.0 - 1.0
+            if grad_scale == 0.0:
+                j = 0
+                while j < n_features:
+                    coefs[j] = coefs[j] - model.learning_rate * coefs[j]
+                    j = j + 1
+            else:
+                j = 0
+                while j < n_features:
+                    let grad = coefs[j] + model.c * grad_scale * X_flat[i * n_features + j]
+                    coefs[j] = coefs[j] - model.learning_rate * grad
+                    j = j + 1
+                b = b - model.learning_rate * model.c * grad_scale
+            i = i + 1
+        epoch = epoch + 1
+    return LinearSVR { coef_: coefs, intercept_: b, learning_rate: model.learning_rate, max_iter: model.max_iter, epsilon: model.epsilon, c: model.c }
+
+fn linear_svr_predict(model: &LinearSVR, X_flat: &List[Float], n_features: Int) -> List[Float]:
+    let n_samples = len(X_flat) / n_features
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < n_samples:
+        let mut pred = model.intercept_
+        let mut j = 0
+        while j < n_features:
+            pred = pred + X_flat[i * n_features + j] * model.coef_[j]
+            j = j + 1
+        push(out, pred)
+        i = i + 1
+    return out
+
+fn main():
+    print("=== svm (linear) demo ===")
+    let X = [1.0, 1.0, 1.0, 2.0, 2.0, 1.0, 4.0, 5.0, 5.0, 4.0, 5.0, 5.0]
+    let y = [0, 0, 0, 1, 1, 1]
+    let svc = linear_svc_fit(linear_svc_new(0.01, 2000, 1.0), &X, 2, &y)
+    let preds = linear_svc_predict(&svc, &X, 2)
+    print("svc_pred0=" + str(preds[0]))
+    print("svc_pred5=" + str(preds[5]))
+
+    let Xr = [1.0, 2.0, 3.0, 4.0, 5.0]
+    let yr = [2.0, 4.0, 6.0, 8.0, 10.0]
+    let svr = linear_svr_fit(linear_svr_new(0.01, 3000, 0.1, 1.0), &Xr, 1, &yr)
+    let rp = linear_svr_predict(&svr, &Xr, 1)
+    print("svr_pred0=" + str(rp[0]))
+    print("svr_pred4=" + str(rp[4]))

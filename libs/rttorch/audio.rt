@@ -1,0 +1,90 @@
+# rttorch/audio.rt
+# Ported concepts from torchaudio-like surface (transforms/stubs).
+# Simplified audio signal helpers.
+
+struct Waveform:
+    samples: List[Float]
+    sample_rate: Int
+
+struct MelSpec:
+    data: List[Float]
+    n_mels: Int
+    frames: Int
+
+fn waveform(samples: List[Float], sample_rate: Int) -> Waveform:
+    return Waveform { samples: samples, sample_rate: sample_rate }
+
+fn resample_naive(w: &Waveform, new_sample_rate: Int) -> Waveform:
+    # Stub: keep samples but change metadata (real resampling not implemented).
+    return Waveform { samples: w.samples, sample_rate: new_sample_rate }
+
+fn amplitude_to_db(samples: &List[Float]) -> List[Float]:
+    # Simplified dB scale: 20*log10(abs(x)+eps)
+    let mut out: List[Float] = []
+    for x in samples:
+        let mut v = x
+        if v < 0.0:
+            v = -v
+        v = v + 0.000001
+        # log10 approx using ln/ln(10)
+        let mut y = 0.0
+        if v > 1.0:
+            y = 1.0
+        else:
+            y = -1.0
+        let mut i = 0
+        while i < 25:
+            let mut term = 1.0
+            let mut sum = 1.0
+            let mut n = 1
+            while n < 25:
+                term = term * y / to_float(n)
+                sum = sum + term
+                n = n + 1
+            y = y - (sum - v) / sum
+            i = i + 1
+        let ln10 = 2.302585092994046
+        let db = 20.0 * (y / ln10)
+        push(out, db)
+    return out
+
+fn mel_spectrogram_stub(w: &Waveform, n_mels: Int, frames: Int) -> MelSpec:
+    # Stubbed mel spectrogram: produces a fixed-size energy map from signal mean.
+    let mut total = 0.0
+    for s in w.samples:
+        let mut v = s
+        if v < 0.0:
+            v = -v
+        total = total + v
+    let mut meanv = 0.0
+    if len(w.samples) > 0:
+        meanv = total / to_float(len(w.samples))
+    let mut data: List[Float] = []
+    let mut i = 0
+    let n = n_mels * frames
+    while i < n:
+        push(data, meanv * (1.0 + 0.01 * to_float(i % n_mels)))
+        i = i + 1
+    return MelSpec { data: data, n_mels: n_mels, frames: frames }
+
+fn trim_silence_1d(samples: &List[Float], threshold: Float) -> List[Float]:
+    let mut out: List[Float] = []
+    for s in samples:
+        let mut v = s
+        if v < 0.0:
+            v = -v
+        if v >= threshold:
+            push(out, s)
+    return out
+
+fn main():
+    print("== rttorch.audio demo ==")
+    let w = waveform([0.0, 0.1, -0.2, 0.3, 0.0], 16000)
+    print("sample_rate:", w.sample_rate)
+    let w2 = resample_naive(&w, 8000)
+    print("resampled rate:", w2.sample_rate)
+    print("db:", amplitude_to_db(&w.samples))
+    let mel = mel_spectrogram_stub(&w, 4, 3)
+    print("mel shape:", mel.n_mels, mel.frames, "len:", len(mel.data))
+    let trimmed = [0.001, 0.02, -0.5, 0.0001, 0.3]
+    print("trim:", trim_silence_1d(&trimmed, 0.01))

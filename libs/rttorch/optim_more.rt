@@ -1,0 +1,195 @@
+# rttorch/optim_more.rt
+# Ported concepts from torch/optim (adamw.py, rmsprop.py, adagrad.py).
+# Simplified optimizer steps for 1D parameter lists.
+
+struct AdamW:
+    lr: Float
+    beta1: Float
+    beta2: Float
+    eps: Float
+    weight_decay: Float
+
+struct RMSprop:
+    lr: Float
+    alpha: Float
+    eps: Float
+    weight_decay: Float
+    momentum: Float
+
+struct Adagrad:
+    lr: Float
+    lr_decay: Float
+    eps: Float
+    weight_decay: Float
+    initial_accumulator_value: Float
+
+struct AdamWState:
+    m: List[Float]
+    v: List[Float]
+    step_t: Int
+
+struct RMSpropState:
+    square_avg: List[Float]
+    momentum_buffer: List[Float]
+    step_t: Int
+
+struct AdagradState:
+    sum_sq: List[Float]
+    step_t: Int
+
+fn adamw_create(lr: Float, beta1: Float, beta2: Float, eps: Float, weight_decay: Float) -> AdamW:
+    # Mirrors torch.optim.AdamW defaults
+    return AdamW { lr: lr, beta1: beta1, beta2: beta2, eps: eps, weight_decay: weight_decay }
+
+fn adamw_state_create(n: Int) -> AdamWState:
+    let mut m: List[Float] = []
+    let mut v: List[Float] = []
+    let mut i = 0
+    while i < n:
+        push(m, 0.0)
+        push(v, 0.0)
+        i = i + 1
+    return AdamWState { m: m, v: v, step_t: 0 }
+
+fn adamw_step(params: &List[Float], grads: &List[Float], state: &AdamWState, opt: &AdamW) -> List[Float]:
+    # Decoupled weight decay: param = param - lr*lambda*param
+    let t = state.step_t + 1
+    let mut b1t = 1.0
+    let mut b2t = 1.0
+    let mut k = 0
+    while k < t:
+        b1t = b1t * opt.beta1
+        b2t = b2t * opt.beta2
+        k = k + 1
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(params):
+        let g = grads[i]
+        let mut p = params[i]
+        # decoupled weight decay
+        if opt.weight_decay != 0.0:
+            p = p - opt.lr * opt.weight_decay * p
+        let m1 = opt.beta1 * state.m[i] + (1.0 - opt.beta1) * g
+        let v1 = opt.beta2 * state.v[i] + (1.0 - opt.beta2) * g * g
+        let m_hat = m1 / (1.0 - b1t)
+        let v_hat = v1 / (1.0 - b2t)
+        let new_p = p - opt.lr * m_hat / (sqrt(v_hat) + opt.eps)
+        push(out, new_p)
+        i = i + 1
+    return out
+
+fn adamw_step_state(params: &List[Float], grads: &List[Float], state: &AdamWState, opt: &AdamW) -> AdamWState:
+    let mut m_out: List[Float] = []
+    let mut v_out: List[Float] = []
+    let mut i = 0
+    while i < len(grads):
+        let g = grads[i]
+        let m1 = opt.beta1 * state.m[i] + (1.0 - opt.beta1) * g
+        let v1 = opt.beta2 * state.v[i] + (1.0 - opt.beta2) * g * g
+        push(m_out, m1)
+        push(v_out, v1)
+        i = i + 1
+    return AdamWState { m: m_out, v: v_out, step_t: state.step_t + 1 }
+
+fn rmsprop_create(lr: Float, alpha: Float, eps: Float, weight_decay: Float, momentum: Float) -> RMSprop:
+    return RMSprop { lr: lr, alpha: alpha, eps: eps, weight_decay: weight_decay, momentum: momentum }
+
+fn rmsprop_state_create(n: Int) -> RMSpropState:
+    let mut sq: List[Float] = []
+    let mut mb: List[Float] = []
+    let mut i = 0
+    while i < n:
+        push(sq, 0.0)
+        push(mb, 0.0)
+        i = i + 1
+    return RMSpropState { square_avg: sq, momentum_buffer: mb, step_t: 0 }
+
+fn rmsprop_step(params: &List[Float], grads: &List[Float], state: &RMSpropState, opt: &RMSprop) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(params):
+        let mut g = grads[i]
+        if opt.weight_decay != 0.0:
+            g = g + opt.weight_decay * params[i]
+        let sq = opt.alpha * state.square_avg[i] + (1.0 - opt.alpha) * g * g
+        let denom = sqrt(sq) + opt.eps
+        let mut buf = state.momentum_buffer[i]
+        if opt.momentum > 0.0:
+            buf = opt.momentum * buf + g / denom
+            push(out, params[i] - opt.lr * buf)
+        else:
+            push(out, params[i] - opt.lr * g / denom)
+        i = i + 1
+    return out
+
+fn rmsprop_step_state(params: &List[Float], grads: &List[Float], state: &RMSpropState, opt: &RMSprop) -> RMSpropState:
+    let mut sq_out: List[Float] = []
+    let mut mb_out: List[Float] = []
+    let mut i = 0
+    while i < len(params):
+        let mut g = grads[i]
+        if opt.weight_decay != 0.0:
+            g = g + opt.weight_decay * params[i]
+        let sq = opt.alpha * state.square_avg[i] + (1.0 - opt.alpha) * g * g
+        let denom = sqrt(sq) + opt.eps
+        let mut buf = state.momentum_buffer[i]
+        if opt.momentum > 0.0:
+            buf = opt.momentum * buf + g / denom
+        push(sq_out, sq)
+        push(mb_out, buf)
+        i = i + 1
+    return RMSpropState { square_avg: sq_out, momentum_buffer: mb_out, step_t: state.step_t + 1 }
+
+fn adagrad_create(lr: Float, lr_decay: Float, eps: Float, weight_decay: Float) -> Adagrad:
+    return Adagrad { lr: lr, lr_decay: lr_decay, eps: eps, weight_decay: weight_decay, initial_accumulator_value: 0.0 }
+
+fn adagrad_state_create(n: Int) -> AdagradState:
+    let mut sum_sq: List[Float] = []
+    let mut i = 0
+    while i < n:
+        push(sum_sq, 0.0)
+        i = i + 1
+    return AdagradState { sum_sq: sum_sq, step_t: 0 }
+
+fn adagrad_step(params: &List[Float], grads: &List[Float], state: &AdagradState, opt: &Adagrad) -> List[Float]:
+    let t = state.step_t + 1
+    let clr = opt.lr / (1.0 + (to_float(t - 1) * opt.lr_decay))
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(params):
+        let mut g = grads[i]
+        if opt.weight_decay != 0.0:
+            g = g + opt.weight_decay * params[i]
+        let sum_sq = state.sum_sq[i] + g * g
+        let new_p = params[i] - clr * g / (sqrt(sum_sq) + opt.eps)
+        push(out, new_p)
+        i = i + 1
+    return out
+
+fn adagrad_step_state(params: &List[Float], grads: &List[Float], state: &AdagradState, opt: &Adagrad) -> AdagradState:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(params):
+        let mut g = grads[i]
+        if opt.weight_decay != 0.0:
+            g = g + opt.weight_decay * params[i]
+        push(out, state.sum_sq[i] + g * g)
+        i = i + 1
+    return AdagradState { sum_sq: out, step_t: state.step_t + 1 }
+
+fn main():
+    print("== rttorch.optim_more demo ==")
+    let params = [1.0, -2.0, 0.5]
+    let grads = [0.1, 0.2, -0.1]
+
+    let aw = adamw_create(0.01, 0.9, 0.999, 0.00000001, 0.01)
+    let aws = adamw_state_create(3)
+    print("adamw step1:", adamw_step(&params, &grads, &aws, &aw))
+
+    let rp = rmsprop_create(0.01, 0.99, 0.00000001, 0.0, 0.0)
+    let rs = rmsprop_state_create(3)
+    print("rmsprop step1:", rmsprop_step(&params, &grads, &rs, &rp))
+
+    let ag = adagrad_create(0.1, 0.0, 0.00000001, 0.0)
+    let ags = adagrad_state_create(3)
+    print("adagrad step1:", adagrad_step(&params, &grads, &ags, &ag))

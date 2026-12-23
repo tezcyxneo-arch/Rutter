@@ -1,0 +1,727 @@
+# random.rt - Port of JAX random APIs (inspired by jax/random.py and jax/_src/random/)
+# Source: jax/random.py exports key/split/fold_in/uniform/normal/randint/bernoulli/
+#         permutation/choice/gumbel/exponential/categorical/bits
+# Rutter port: keys are integer states (simplified Threefry/splitmix-style hash).
+# No external RNG; deterministic and pure.
+
+# (inlined lax helpers for standalone runnable demo)
+# lax.rt - Port of core JAX lax primitives (inspired by jax/_src/lax/lax.py)
+# Source: jax/_src/lax/lax.py (add, sub, mul, div, neg, abs, max, min,
+#         sqrt, exp, log, sin, cos, tanh, eq, lt, gt, select, reduce_sum, reduce_max)
+# JAX lax provides low-level, XLA-like primitive operations on arrays.
+# This Rutter port models 1D arrays as List[Float] and scalars as Float/Int.
+
+# --- numeric helpers (self-contained; some Rutter builds lack these builtins) ---
+
+fn abs_float(x: Float) -> Float:
+    if x < 0.0:
+        return 0.0 - x
+    return x
+
+
+fn exp(x: Float) -> Float:
+    # Taylor series approximation for exp(x)
+    let mut term = 1.0
+    let mut sum = 1.0
+    let mut i = 1
+    while i < 30:
+        term = term * x / to_float(i)
+        sum = sum + term
+        i = i + 1
+    return sum
+
+fn log(x: Float) -> Float:
+    # Natural log via Newton steps on exp(y)-x = 0
+    if x <= 0.0:
+        return 0.0 - 999999.0
+    let mut y = 0.0
+    if x > 1.5:
+        y = 1.0
+    if x > 4.0:
+        y = 2.0
+    if x > 10.0:
+        y = 2.5
+    let mut k = 0
+    while k < 30:
+        let ey = exp(y)
+        y = y - (ey - x) / ey
+        k = k + 1
+    return y
+
+fn tanh(x: Float) -> Float:
+    # tanh(x) = (exp(2x)-1)/(exp(2x)+1)
+    let e2 = exp(2.0 * x)
+    return (e2 - 1.0) / (e2 + 1.0)
+
+fn relu(x: Float) -> Float:
+    if x > 0.0:
+        return x
+    return 0.0
+
+fn sigmoid(x: Float) -> Float:
+    # sigmoid(x) = 1/(1+exp(-x))
+    if x >= 0.0:
+        let z = exp(0.0 - x)
+        return 1.0 / (1.0 + z)
+    let z = exp(x)
+    return z / (1.0 + z)
+
+fn dot(xs: &List[Float], ys: &List[Float]) -> Float:
+    let mut total = 0.0
+    let mut i = 0
+    while i < len(xs) and i < len(ys):
+        total = total + xs[i] * ys[i]
+        i = i + 1
+    return total
+
+fn argmax(xs: &List[Float]) -> Int:
+    if len(xs) == 0:
+        return 0
+    let mut best = 0
+    let mut best_v = xs[0]
+    let mut i = 1
+    while i < len(xs):
+        if xs[i] > best_v:
+            best_v = xs[i]
+            best = i
+        i = i + 1
+    return best
+
+fn softmax(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    if len(xs) == 0:
+        return []
+    let mut max_v = xs[0]
+    let mut i = 1
+    while i < len(xs):
+        if xs[i] > max_v:
+            max_v = xs[i]
+        i = i + 1
+    let mut sum = 0.0
+    i = 0
+    while i < len(xs):
+        let e = exp(xs[i] - max_v)
+        push(&mut out, e)
+        sum = sum + e
+        i = i + 1
+    # normalize (build new list to avoid index assignment issues)
+    let mut norm: List[Float] = []
+    i = 0
+    while i < len(out):
+        push(&mut norm, out[i] / sum)
+        i = i + 1
+    return norm
+
+# --- scalar primitives (mirror lax scalar semantics) ---
+
+fn add(x: Float, y: Float) -> Float:
+    return x + y
+
+fn sub(x: Float, y: Float) -> Float:
+    return x - y
+
+fn mul(x: Float, y: Float) -> Float:
+    return x * y
+
+fn div(x: Float, y: Float) -> Float:
+    return x / y
+
+fn neg(x: Float) -> Float:
+    return 0.0 - x
+
+fn lax_abs(x: Float) -> Float:
+    if x < 0.0:
+        return 0.0 - x
+    return x
+
+fn lax_max(x: Float, y: Float) -> Float:
+    if x > y:
+        return x
+    return y
+
+fn lax_min(x: Float, y: Float) -> Float:
+    if x < y:
+        return x
+    return y
+
+fn lax_sqrt(x: Float) -> Float:
+    return sqrt(x)
+
+fn lax_tanh(x: Float) -> Float:
+    return tanh(x)
+
+fn lax_exp(x: Float) -> Float:
+    # Taylor series approximation for exp(x), source concept: lax.exp
+    let mut term = 1.0
+    let mut sum = 1.0
+    let mut i = 1
+    while i < 20:
+        term = term * x / to_float(i)
+        sum = sum + term
+        i = i + 1
+    return sum
+
+fn lax_log(x: Float) -> Float:
+    # Natural log via Newton steps on exp(y)-x = 0, source concept: lax.log
+    if x <= 0.0:
+        return 0.0
+    let mut y = 0.0
+    let mut k = 0
+    while k < 20:
+        let ey = lax_exp(y)
+        y = y - (ey - x) / ey
+        k = k + 1
+    return y
+
+fn lax_sin(x: Float) -> Float:
+    # Taylor series, source concept: lax.sin
+    let mut term = x
+    let mut sum = x
+    let mut i = 1
+    while i < 12:
+        let n = to_float(2 * i) * to_float(2 * i + 1)
+        term = 0.0 - term * x * x / n
+        sum = sum + term
+        i = i + 1
+    return sum
+
+fn lax_cos(x: Float) -> Float:
+    # Taylor series, source concept: lax.cos
+    let mut term = 1.0
+    let mut sum = 1.0
+    let mut i = 1
+    while i < 12:
+        let n = to_float(2 * i - 1) * to_float(2 * i)
+        term = 0.0 - term * x * x / n
+        sum = sum + term
+        i = i + 1
+    return sum
+
+# --- comparison primitives (return Bool, like lax.eq/lt/gt) ---
+
+fn eq(x: Float, y: Float) -> Bool:
+    return x == y
+
+fn lt(x: Float, y: Float) -> Bool:
+    return x < y
+
+fn gt(x: Float, y: Float) -> Bool:
+    return x > y
+
+fn le(x: Float, y: Float) -> Bool:
+    return x <= y
+
+fn ge(x: Float, y: Float) -> Bool:
+    return x >= y
+
+# --- array/list primitives (1D, mirroring lax array ops) ---
+
+fn add_array(xs: &List[Float], ys: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(xs) and i < len(ys):
+        push(&mut out, xs[i] + ys[i])
+        i = i + 1
+    return out
+
+fn sub_array(xs: &List[Float], ys: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(xs) and i < len(ys):
+        push(&mut out, xs[i] - ys[i])
+        i = i + 1
+    return out
+
+fn mul_array(xs: &List[Float], ys: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(xs) and i < len(ys):
+        push(&mut out, xs[i] * ys[i])
+        i = i + 1
+    return out
+
+fn div_array(xs: &List[Float], ys: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(xs) and i < len(ys):
+        push(&mut out, xs[i] / ys[i])
+        i = i + 1
+    return out
+
+fn neg_array(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for i in 0..len(xs):
+        push(&mut out, 0.0 - xs[i])
+    return out
+
+fn abs_array(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for i in 0..len(xs):
+        let v = xs[i]
+        if v < 0.0:
+            push(&mut out, 0.0 - v)
+        else:
+            push(&mut out, v)
+    return out
+
+fn sqrt_array(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for i in 0..len(xs):
+        push(&mut out, sqrt(xs[i]))
+    return out
+
+fn exp_array(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for i in 0..len(xs):
+        push(&mut out, lax_exp(xs[i]))
+    return out
+
+fn tanh_array(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for i in 0..len(xs):
+        push(&mut out, tanh(xs[i]))
+    return out
+
+fn reduce_sum(xs: &List[Float]) -> Float:
+    # lax.reduce_sum
+    let mut total = 0.0
+    for i in 0..len(xs):
+        total = total + xs[i]
+    return total
+
+fn reduce_max(xs: &List[Float]) -> Float:
+    # lax.reduce_max
+    if len(xs) == 0:
+        return 0.0
+    let mut best = xs[0]
+    for i in 1..len(xs):
+        if xs[i] > best:
+            best = xs[i]
+    return best
+
+fn dot_general(lhs: &List[Float], rhs: &List[Float]) -> Float:
+    # lax.dot_general (1D vector dot case)
+    return dot(lhs, rhs)
+
+fn select(pred: Bool, on_true: Float, on_false: Float) -> Float:
+    # lax.select
+    if pred:
+        return on_true
+    return on_false
+
+fn broadcast_in_dim(value: Float, n: Int) -> List[Float]:
+    # lax.broadcast_in_dim (scalar -> 1D)
+    let mut out: List[Float] = []
+    for i in 0..n:
+        push(&mut out, value)
+    return out
+
+fn slice_array(xs: &List[Float], start: Int, limit: Int) -> List[Float]:
+    # lax.slice (1D)
+    let mut out: List[Float] = []
+    let mut i = start
+    while i < limit and i < len(xs):
+        push(&mut out, xs[i])
+        i = i + 1
+    return out
+
+fn concatenate(xs: &List[Float], ys: &List[Float]) -> List[Float]:
+    # lax.concatenate (1D)
+    let mut out: List[Float] = []
+    for i in 0..len(xs):
+        push(&mut out, xs[i])
+    for i in 0..len(ys):
+        push(&mut out, ys[i])
+    return out
+
+fn pad_array(xs: &List[Float], pad_before: Int, pad_after: Int, value: Float) -> List[Float]:
+    # lax.pad (1D)
+    let mut out: List[Float] = []
+    for i in 0..pad_before:
+        push(&mut out, value)
+    for i in 0..len(xs):
+        push(&mut out, xs[i])
+    for i in 0..pad_after:
+        push(&mut out, value)
+    return out
+
+
+# --- extra lax primitives (iota, cumsum, cumprod, reverse, where) ---
+
+fn iota(n: Int) -> List[Float]:
+    # lax.iota
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < n:
+        push(&mut out, to_float(i))
+        i = i + 1
+    return out
+
+fn cumsum(xs: &List[Float]) -> List[Float]:
+    # lax.cumsum
+    let mut out: List[Float] = []
+    let mut total = 0.0
+    let mut i = 0
+    while i < len(xs):
+        total = total + xs[i]
+        push(&mut out, total)
+        i = i + 1
+    return out
+
+fn cumprod(xs: &List[Float]) -> List[Float]:
+    # lax.cumprod
+    let mut out: List[Float] = []
+    let mut p = 1.0
+    let mut i = 0
+    while i < len(xs):
+        p = p * xs[i]
+        push(&mut out, p)
+        i = i + 1
+    return out
+
+fn reduce_prod(xs: &List[Float]) -> Float:
+    # lax.reduce_prod
+    let mut p = 1.0
+    let mut i = 0
+    while i < len(xs):
+        p = p * xs[i]
+        i = i + 1
+    return p
+
+fn reverse(xs: &List[Float]) -> List[Float]:
+    # lax.rev
+    let mut out: List[Float] = []
+    let mut i = len(xs) - 1
+    while i >= 0:
+        push(&mut out, xs[i])
+        i = i - 1
+    return out
+
+fn where_select(mask: &List[Bool], on_true: &List[Float], on_false: &List[Float]) -> List[Float]:
+    # lax.select_n / jnp.where
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(mask) and i < len(on_true) and i < len(on_false):
+        if mask[i]:
+            push(&mut out, on_true[i])
+        else:
+            push(&mut out, on_false[i])
+        i = i + 1
+    return out
+
+fn integer_pow(x: Float, n: Int) -> Float:
+    # lax.integer_pow
+    let mut result = 1.0
+    let mut i = 0
+    while i < n:
+        result = result * x
+        i = i + 1
+    return result
+
+
+
+# --- PRNG key helpers (jax.random.key / PRNGKey / key_data / wrap_key_data) ---
+
+struct PRNGKey:
+    state: Int
+
+fn PRNGKey(seed: Int) -> PRNGKey:
+    # Legacy-style constructor name preserved
+    return PRNGKey { state: seed }
+
+fn key(seed: Int) -> PRNGKey:
+    # jax.random.key(seed)
+    return PRNGKey { state: seed }
+
+fn key_data(k: &PRNGKey) -> Int:
+    # jax.random.key_data
+    return k.state
+
+fn wrap_key_data(x: Int) -> PRNGKey:
+    # jax.random.wrap_key_data
+    return PRNGKey { state: x }
+
+fn clone_key(k: &PRNGKey) -> PRNGKey:
+    # jax.random.clone
+    return PRNGKey { state: k.state }
+
+# --- integer hash / mixing (stands in for Threefry/Philox mixing) ---
+
+fn abs_int(x: Int) -> Int:
+    if x < 0:
+        return 0 - x
+    return x
+
+fn mix32(x: Int) -> Int:
+    # Simple deterministic mixer (LCG-like), keeps values in signed range.
+    let mut z = (x % 2147483647)
+    if z < 0:
+        z = 0 - z
+    z = (z * 48271 + 12345) % 2147483647
+    if z < 0:
+        z = 0 - z
+    z = (z * 48271 + 1) % 2147483647
+    if z < 0:
+        z = 0 - z
+    return z
+
+# --- fold_in / split (jax.random.fold_in / split) ---
+
+fn fold_in(k: &PRNGKey, data: Int) -> PRNGKey:
+    # jax.random.fold_in
+    let mixed = (data % 2147483647)
+    let mut d = mixed
+    if d < 0:
+        d = 0 - d
+    let s = mix32(k.state + d + 1)
+    return PRNGKey { state: s }
+
+struct KeyPair:
+    first: PRNGKey
+    second: PRNGKey
+
+fn split2(k: &PRNGKey) -> KeyPair:
+    # jax.random.split(key, 2)
+    let s1 = mix32(k.state + 1)
+    let s2 = mix32(k.state + 2)
+    return KeyPair { first: PRNGKey { state: s1 }, second: PRNGKey { state: s2 } }
+
+fn split(k: &PRNGKey, n: Int) -> List[Int]:
+    # jax.random.split(key, n) -> list of key states (Rutter-friendly)
+    let mut out: List[Int] = []
+    let mut i = 0
+    while i < n:
+        push(&mut out, mix32(k.state + i + 1))
+        i = i + 1
+    return out
+
+fn key_from_int(x: Int) -> PRNGKey:
+    return PRNGKey { state: x }
+
+# --- bits (jax.random.bits) ---
+
+fn bits(k: &PRNGKey) -> Int:
+    # jax.random.bits (returns non-negative integer bits)
+    return mix32(k.state)
+
+# --- uniform (jax.random.uniform) ---
+
+fn uniform01(k: &PRNGKey) -> Float:
+    # uniform in [0,1)
+    let b = mix32(k.state)
+    return to_float(b % 1000000) / 1000000.0
+
+fn uniform(k: &PRNGKey, minval: Float, maxval: Float) -> Float:
+    # jax.random.uniform(key, minval=..., maxval=...)
+    let u = uniform01(k)
+    return minval + u * (maxval - minval)
+
+fn uniform_list(k: &PRNGKey, n: Int, minval: Float, maxval: Float) -> List[Float]:
+    let keys = split(k, n)
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < n:
+        let ki = key_from_int(keys[i])
+        push(&mut out, uniform(&ki, minval, maxval))
+        i = i + 1
+    return out
+
+# --- normal (jax.random.normal) ---
+
+fn normal(k: &PRNGKey) -> Float:
+    # jax.random.normal(key) via Box-Muller
+    let k2 = fold_in(k, 1)
+    let mut u1 = uniform01(k)
+    let u2 = uniform01(&k2)
+    if u1 < 0.000001:
+        u1 = 0.000001
+    let two_pi = 6.283185307179586
+    let r = sqrt(0.0 - 2.0 * log(u1))
+    let theta = two_pi * u2
+    # cos(theta) approximation via lax cos
+    return r * lax_cos(theta)
+
+fn normal_list(k: &PRNGKey, n: Int) -> List[Float]:
+    let keys = split(k, n)
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < n:
+        let ki = key_from_int(keys[i])
+        push(&mut out, normal(&ki))
+        i = i + 1
+    return out
+
+# --- randint (jax.random.randint) ---
+
+fn randint(k: &PRNGKey, minval: Int, maxval: Int) -> Int:
+    # jax.random.randint(key, shape=(), minval, maxval)
+    let span = maxval - minval
+    if span <= 0:
+        return minval
+    let b = mix32(k.state)
+    return minval + (b % span)
+
+fn randint_list(k: &PRNGKey, n: Int, minval: Int, maxval: Int) -> List[Int]:
+    let keys = split(k, n)
+    let mut out: List[Int] = []
+    let mut i = 0
+    while i < n:
+        let ki = key_from_int(keys[i])
+        push(&mut out, randint(&ki, minval, maxval))
+        i = i + 1
+    return out
+
+# --- bernoulli (jax.random.bernoulli) ---
+
+fn bernoulli(k: &PRNGKey, p: Float) -> Int:
+    # jax.random.bernoulli(key, p) -> 0/1
+    let u = uniform01(k)
+    if u < p:
+        return 1
+    return 0
+
+fn bernoulli_list(k: &PRNGKey, n: Int, p: Float) -> List[Int]:
+    let keys = split(k, n)
+    let mut out: List[Int] = []
+    let mut i = 0
+    while i < n:
+        let ki = key_from_int(keys[i])
+        push(&mut out, bernoulli(&ki, p))
+        i = i + 1
+    return out
+
+# --- categorical / choice (jax.random.categorical / choice) ---
+
+fn categorical(k: &PRNGKey, logits: &List[Float]) -> Int:
+    # jax.random.categorical(key, logits)
+    let probs = softmax(logits)
+    let u = uniform01(k)
+    let mut cum = 0.0
+    let mut i = 0
+    while i < len(probs):
+        cum = cum + probs[i]
+        if u < cum:
+            return i
+        i = i + 1
+    if len(probs) == 0:
+        return 0
+    return len(probs) - 1
+
+fn choice(k: &PRNGKey, n: Int) -> Int:
+    # jax.random.choice(key, n) uniform categorical over 0..n
+    return randint(k, 0, n)
+
+# --- permutation (jax.random.permutation) ---
+
+fn permutation(k: &PRNGKey, n: Int) -> List[Int]:
+    # jax.random.permutation(key, n) Fisher-Yates
+    let mut arr: List[Int] = []
+    let mut i = 0
+    while i < n:
+        push(&mut arr, i)
+        i = i + 1
+    # Fisher-Yates shuffle
+    let mut idx = n - 1
+    while idx > 0:
+        let ki = fold_in(k, idx)
+        let j = randint(&ki, 0, idx + 1)
+        let tmp = arr[idx]
+        arr[idx] = arr[j]
+        arr[j] = tmp
+        idx = idx - 1
+    return arr
+
+# --- gumbel (jax.random.gumbel) ---
+
+fn gumbel(k: &PRNGKey) -> Float:
+    # jax.random.gumbel(key) = -log(-log(u))
+    let mut u = uniform01(k)
+    if u < 0.000001:
+        u = 0.000001
+    if u > 0.999999:
+        u = 0.999999
+    return 0.0 - log(0.0 - log(u))
+
+# --- exponential (jax.random.exponential) ---
+
+fn exponential(k: &PRNGKey) -> Float:
+    # jax.random.exponential(key)
+    let mut u = uniform01(k)
+    if u < 0.000001:
+        u = 0.000001
+    return 0.0 - log(u)
+
+# --- rademacher / laplace / poisson (small extras, names from jax.random) ---
+
+fn rademacher(k: &PRNGKey) -> Int:
+    # jax.random.rademacher: -1 or +1
+    let b = bernoulli(k, 0.5)
+    if b == 1:
+        return 1
+    return 0 - 1
+
+fn laplace(k: &PRNGKey) -> Float:
+    # jax.random.laplace
+    let mut u = uniform(k, 0.0 - 0.5, 0.5)
+    # Laplace(0,1): -sign(u)*log(1-2|u|)
+    let mut absu = u
+    if absu < 0.0:
+        absu = 0.0 - absu
+    let mut s = 1.0
+    if u < 0.0:
+        s = 0.0 - 1.0
+    let mut inner = 1.0 - 2.0 * absu
+    let mut v = inner
+    if v < 0.000001:
+        v = 0.000001
+    return 0.0 - s * log(v)
+
+fn poisson(k: &PRNGKey, lam: Float) -> Int:
+    # jax.random.poisson (Knuth)
+    let l = exp(0.0 - lam)
+    let mut count = 0
+    let mut p = 1.0
+    let mut i = 0
+    while i < 1000:
+        let ki = fold_in(k, i)
+        let u = uniform01(&ki)
+        p = p * u
+        if p <= l:
+            return count
+        count = count + 1
+        i = i + 1
+    return count
+
+fn main():
+    print("=== jax.random (Rutter port) ===")
+    let k = key(0)
+    print("key(0).state =", k.state)
+    let p = split2(&k)
+    print("split first.state =", p.first.state)
+    print("split second.state =", p.second.state)
+
+    let k1 = fold_in(&k, 42)
+    print("fold_in(k,42).state =", k1.state)
+    print("bits(k) =", bits(&k))
+
+    print("uniform(k,0,1) =", uniform(&k, 0.0, 1.0))
+    print("uniform(k,-1,1) =", uniform(&k, 0.0 - 1.0, 1.0))
+    print("normal(k) =", normal(&k))
+    print("randint(k,0,10) =", randint(&k, 0, 10))
+    print("bernoulli(k,0.7) =", bernoulli(&k, 0.7))
+
+    let logits = [0.1, 2.0, 0.5]
+    print("categorical(k,[0.1,2.0,0.5]) =", categorical(&k, &logits))
+    print("choice(k,5) =", choice(&k, 5))
+    print("permutation(k,5) =", permutation(&k, 5))
+    print("gumbel(k) =", gumbel(&k))
+    print("exponential(k) =", exponential(&k))
+    print("rademacher(k) =", rademacher(&k))
+    print("laplace(k) =", laplace(&k))
+    print("poisson(k,3.0) =", poisson(&k, 3.0))
+
+    let us = uniform_list(&k, 4, 0.0, 1.0)
+    print("uniform_list(k,4,0,1) =", us)
+    let ns = normal_list(&k, 4)
+    print("normal_list(k,4) =", ns)
+    print("=== done ===")

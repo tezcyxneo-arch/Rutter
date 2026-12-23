@@ -1,0 +1,64 @@
+﻿# Burn autodiff concept ported to Rutter.
+# Source: burn/crates/burn-autodiff/src/ (tensor/ad/backend) concepts.
+# Preserves: Autodiff<B> idea, Gradients, backward-style API (simplified scalar/tape demo).
+
+struct Var:
+    value: Float
+    grad: Float
+    requires_grad: Bool
+
+fn var_new(value: Float, requires_grad: Bool) -> Var:
+    return Var { value: value, grad: 0.0, requires_grad: requires_grad }
+
+struct Gradients:
+    values: List[Float]
+
+fn gradients_new() -> Gradients:
+    let mut v: List[Float] = []
+    return Gradients { values: v }
+
+# A tiny tape concept is represented by explicit backward functions.
+# In real Burn, Autodiff backend builds a graph; here we demonstrate gradient accumulation.
+
+enum OpKind:
+    Add
+    Mul
+
+fn backward_add(grad_out: Float) -> List[Float]:
+    # d/dl (l+r)=1, d/dr (l+r)=1
+    let mut out: List[Float] = []
+    push(out, grad_out)
+    push(out, grad_out)
+    return out
+
+fn backward_mul(grad_out: Float, left_val: Float, right_val: Float) -> List[Float]:
+    # d/dl (l*r)=r, d/dr (l*r)=l
+    let mut out: List[Float] = []
+    push(out, grad_out * right_val)
+    push(out, grad_out * left_val)
+    return out
+
+fn main():
+    # Example: z = (a*b + c), dz/da=b, dz/db=a, dz/dc=1
+    let a = var_new(2.0, true)
+    let b = var_new(3.0, true)
+    let c = var_new(5.0, true)
+
+    let ab = a.value * b.value
+    let z = ab + c.value
+
+    let grad_z = 1.0
+    let g_add = backward_add(grad_z)     # [d/ab, d/c]
+    let g_mul = backward_mul(g_add[0], a.value, b.value) # [d/a, d/b]
+
+    print("z:")
+    print(z)
+    print("grad a:")
+    print(g_mul[0])
+    print("grad b:")
+    print(g_mul[1])
+    print("grad c:")
+    print(g_add[1])
+
+    # Show Autodiff<B> naming concept
+    print("backend concept: Autodiff<NdArray>")

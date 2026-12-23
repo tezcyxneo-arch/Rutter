@@ -1,0 +1,130 @@
+# rttorch/linalg.rt
+# Ported concepts from torch/linalg and basic tensor linear algebra.
+# Simplified 1D/2D linear algebra helpers.
+
+struct Matrix:
+    data: List[Float]
+    rows: Int
+    cols: Int
+
+fn matrix(data: List[Float], rows: Int, cols: Int) -> Matrix:
+    return Matrix { data: data, rows: rows, cols: cols }
+
+fn mat_get(m: &Matrix, r: Int, c: Int) -> Float:
+    return m.data[r * m.cols + c]
+
+fn mat_set(data: &List[Float], rows: Int, cols: Int, r: Int, c: Int, v: Float) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(data):
+        push(out, data[i])
+        i = i + 1
+    out[r * cols + c] = v
+    return out
+
+fn matmul(a: &Matrix, b: &Matrix) -> Matrix:
+    # (r x k) * (k x c) -> (r x c)
+    let mut out: List[Float] = []
+    let mut r = 0
+    while r < a.rows:
+        let mut c = 0
+        while c < b.cols:
+            let mut acc = 0.0
+            let mut k = 0
+            while k < a.cols:
+                acc = acc + mat_get(a, r, k) * mat_get(b, k, c)
+                k = k + 1
+            push(out, acc)
+            c = c + 1
+        r = r + 1
+    return Matrix { data: out, rows: a.rows, cols: b.cols }
+
+fn transpose(m: &Matrix) -> Matrix:
+    let mut out: List[Float] = []
+    let mut c = 0
+    while c < m.cols:
+        let mut r = 0
+        while r < m.rows:
+            push(out, mat_get(m, r, c))
+            r = r + 1
+        c = c + 1
+    return Matrix { data: out, rows: m.cols, cols: m.rows }
+
+fn dot(a: &List[Float], b: &List[Float]) -> Float:
+    let mut total = 0.0
+    let mut i = 0
+    while i < len(a):
+        total = total + a[i] * b[i]
+        i = i + 1
+    return total
+
+fn vector_norm(xs: &List[Float]) -> Float:
+    let mut sumsq = 0.0
+    for x in xs:
+        sumsq = sumsq + x * x
+    return sqrt(sumsq)
+
+fn normalize(xs: &List[Float]) -> List[Float]:
+    let n = vector_norm(xs)
+    let mut out: List[Float] = []
+    if n == 0.0:
+        for x in xs:
+            push(out, x)
+        return out
+    for x in xs:
+        push(out, x / n)
+    return out
+
+fn eye(n: Int) -> Matrix:
+    let mut out: List[Float] = []
+    let mut r = 0
+    while r < n:
+        let mut c = 0
+        while c < n:
+            if r == c:
+                push(out, 1.0)
+            else:
+                push(out, 0.0)
+            c = c + 1
+        r = r + 1
+    return Matrix { data: out, rows: n, cols: n }
+
+fn trace(m: &Matrix) -> Float:
+    let mut t = 0.0
+    let mut i = 0
+    let mut n = m.rows
+    if m.cols < n:
+        n = m.cols
+    while i < n:
+        t = t + mat_get(m, i, i)
+        i = i + 1
+    return t
+
+fn diag(m: &Matrix) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    let mut n = m.rows
+    if m.cols < n:
+        n = m.cols
+    while i < n:
+        push(out, mat_get(m, i, i))
+        i = i + 1
+    return out
+
+fn main():
+    print("== rttorch.linalg demo ==")
+    let a = matrix([1.0, 2.0, 3.0, 4.0], 2, 2)
+    let b = matrix([5.0, 6.0, 7.0, 8.0], 2, 2)
+    let c = matmul(&a, &b)
+    print("matmul:", c.data)
+    let t = transpose(&a)
+    print("transpose:", t.data)
+    let v1 = [1.0, 2.0, 3.0]
+    let v2 = [4.0, 5.0, 6.0]
+    print("dot:", dot(&v1, &v2))
+    print("norm:", vector_norm(&v1))
+    print("normalize:", normalize(&v1))
+    let id = eye(3)
+    print("eye:", id.data)
+    print("trace:", trace(&a))
+    print("diag:", diag(&a))

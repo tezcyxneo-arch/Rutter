@@ -1,0 +1,87 @@
+﻿# Burn nn.embedding ported to Rutter.
+# Source: burn/crates/burn-nn/src/modules/embedding.rs
+# Preserves: EmbeddingConfig, Embedding, forward (lookup).
+
+struct EmbeddingConfig:
+    n_embedding: Int
+    d_model: Int
+
+fn embedding_config_new(n_embedding: Int, d_model: Int) -> EmbeddingConfig:
+    return EmbeddingConfig { n_embedding: n_embedding, d_model: d_model }
+
+struct Embedding:
+    weight: List[Float]   # [n_embedding, d_model] row-major
+    n_embedding: Int
+    d_model: Int
+
+fn embedding_init(config: &EmbeddingConfig) -> Embedding:
+    # Default init: zeros (real Burn uses Normal(0,1)).
+    let mut weight: List[Float] = []
+    let mut i = 0
+    while i < config.n_embedding * config.d_model:
+        push(weight, 0.0)
+        i = i + 1
+    return Embedding { weight: weight, n_embedding: config.n_embedding, d_model: config.d_model }
+
+fn embedding_from_weights(weight: List[Float], n_embedding: Int, d_model: Int) -> Embedding:
+    return Embedding { weight: weight, n_embedding: n_embedding, d_model: d_model }
+
+fn embedding_get_row(emb: &Embedding, index: Int) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut j = 0
+    let base = index * emb.d_model
+    while j < emb.d_model:
+        push(out, emb.weight[base + j])
+        j = j + 1
+    return out
+
+# Forward: indices [seq_len] -> output [seq_len * d_model] flattened, plus shape info.
+struct EmbeddingOutput:
+    data: List[Float]
+    batch_size: Int
+    seq_length: Int
+    d_model: Int
+
+fn embedding_forward(emb: &Embedding, indices: &List[Int], batch_size: Int, seq_length: Int) -> EmbeddingOutput:
+    # input shape conceptually [batch_size, seq_length]
+    let mut out: List[Float] = []
+    let mut b = 0
+    while b < batch_size:
+        let mut s = 0
+        while s < seq_length:
+            let idx = indices[b * seq_length + s]
+            let mut j = 0
+            let base = idx * emb.d_model
+            while j < emb.d_model:
+                push(out, emb.weight[base + j])
+                j = j + 1
+            s = s + 1
+        b = b + 1
+    return EmbeddingOutput { data: out, batch_size: batch_size, seq_length: seq_length, d_model: emb.d_model }
+
+fn embedding_to_string(emb: &Embedding) -> Str:
+    return "Embedding { n_embedding: " + str(emb.n_embedding) + ", d_model: " + str(emb.d_model) + " }"
+
+fn main():
+    let config = embedding_config_new(5, 3)
+    let mut emb = embedding_init(&config)
+
+    # Set some rows explicitly.
+    emb.weight = [
+        0.1, 0.2, 0.3,
+        1.0, 1.1, 1.2,
+        2.0, 2.1, 2.2,
+        3.0, 3.1, 3.2,
+        4.0, 4.1, 4.2
+    ]
+
+    print(embedding_to_string(&emb))
+    print("row 2:")
+    print(embedding_get_row(&emb, 2))
+
+    let indices = [1, 2, 4, 0]
+    let out = embedding_forward(&emb, &indices, 2, 2)
+    print("forward indices [1,2,4,0] batch=2 seq=2:")
+    print(out.data)
+    print("output shape [batch, seq, d_model]:")
+    print([out.batch_size, out.seq_length, out.d_model])

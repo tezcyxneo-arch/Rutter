@@ -1,0 +1,71 @@
+# Ported from: langchain_core/language_models/llms.py and fake LLM concepts.
+# LLMs take a string prompt and return a string (or generations).
+# Rutter has no traits; we model LLMs as concrete structs.
+
+struct FakeListLLM:
+    model_name: Str
+    responses: List[Str]
+    cursor: Int
+
+struct LLMResultLike:
+    text: Str
+    model_name: Str
+    prompt_tokens: Int
+    completion_tokens: Int
+    total_tokens: Int
+
+fn fake_list_llm(model_name: Str, responses: List[Str]) -> FakeListLLM:
+    # Mirrors FakeListLLM(responses=[...])
+    return FakeListLLM { model_name: model_name, responses: responses, cursor: 0 }
+
+fn llm_invoke(llm: &mut FakeListLLM, prompt: Str) -> Str:
+    # Mirrors BaseLLM.invoke(prompt) -> str
+    if len(llm.responses) == 0:
+        return "Echo(" + llm.model_name + "): " + prompt
+    let idx = llm.cursor % len(llm.responses)
+    let text = llm.responses[idx]
+    llm.cursor = llm.cursor + 1
+    return text
+
+fn llm_generate(llm: &mut FakeListLLM, prompt: Str) -> LLMResultLike:
+    # Mirrors BaseLLM.generate(...) returning LLMResult (simplified).
+    let text = llm_invoke(llm, prompt)
+    let prompt_tokens = len(prompt) / 4
+    let completion_tokens = len(text) / 4
+    let total = prompt_tokens + completion_tokens
+    return LLMResultLike { text: text, model_name: llm.model_name, prompt_tokens: prompt_tokens, completion_tokens: completion_tokens, total_tokens: total }
+
+fn llm_result_repr(result: &LLMResultLike) -> Str:
+    return "LLMResult(model=" + result.model_name + ", total_tokens=" + str(result.total_tokens) + ", text=" + result.text + ")"
+
+fn batch_invoke(llm: &mut FakeListLLM, prompts: &List[Str]) -> List[Str]:
+    # Mirrors BaseLLM.batch(inputs)
+    let mut out: List[Str] = []
+    let mut i = 0
+    while i < len(prompts):
+        push(out, llm_invoke(llm, prompts[i]))
+        i = i + 1
+    return out
+
+fn main():
+    print("== LangChain llms port ==")
+
+    let mut responses: List[Str] = []
+    push(responses, "Paris")
+    push(responses, "Berlin")
+    let mut llm = fake_list_llm("fake-llm", responses)
+
+    print(llm_invoke(&mut llm, "Capital of France?"))
+    let res = llm_generate(&mut llm, "Capital of Germany?")
+    print(llm_result_repr(&res))
+
+    let mut prompts: List[Str] = []
+    push(prompts, "One")
+    push(prompts, "Two")
+    let mut llm2 = fake_list_llm("fake-llm-2", [])
+    let outs = batch_invoke(&mut llm2, &prompts)
+    print("batch:")
+    let mut i = 0
+    while i < len(outs):
+        print(outs[i])
+        i = i + 1

@@ -1,0 +1,94 @@
+﻿# Candle linear layer (ported from candle-nn/src/linear.rs).
+# Source: https://github.com/huggingface/candle (candle-nn/src/linear.rs)
+
+struct Linear:
+    weight: List[Float]
+    bias: List[Float]
+    in_dim: Int
+    out_dim: Int
+    has_bias: Bool
+
+fn linear_new(weight: List[Float], in_dim: Int, out_dim: Int) -> Linear:
+    return Linear { weight: weight, bias: [], in_dim: in_dim, out_dim: out_dim, has_bias: false }
+
+fn linear_with_bias(weight: List[Float], bias: List[Float], in_dim: Int, out_dim: Int) -> Linear:
+    return Linear { weight: weight, bias: bias, in_dim: in_dim, out_dim: out_dim, has_bias: true }
+
+# candle_nn::linear / linear_no_bias naming
+fn linear(in_dim: Int, out_dim: Int, weight: List[Float], bias: List[Float]) -> Linear:
+    return linear_with_bias(weight, bias, in_dim, out_dim)
+
+fn linear_no_bias(in_dim: Int, out_dim: Int, weight: List[Float]) -> Linear:
+    return linear_new(weight, in_dim, out_dim)
+
+fn weight(self: &Linear) -> List[Float]:
+    let mut out: List[Float] = []
+    for x in self.weight:
+        push(out, x)
+    return out
+
+fn bias(self: &Linear) -> List[Float]:
+    let mut out: List[Float] = []
+    for x in self.bias:
+        push(out, x)
+    return out
+
+fn forward(self: &Linear, x: &List[Float]) -> List[Float]:
+    # weight shape: [out_dim, in_dim], x shape: [in_dim]
+    let mut out: List[Float] = []
+    let mut o = 0
+    while o < self.out_dim:
+        let mut sumv = 0.0
+        let mut i = 0
+        while i < self.in_dim:
+            sumv = sumv + self.weight[o * self.in_dim + i] * x[i]
+            i = i + 1
+        if self.has_bias:
+            sumv = sumv + self.bias[o]
+        push(out, sumv)
+        o = o + 1
+    return out
+
+fn forward_batch(self: &Linear, xs: &List[Float], batch: Int) -> List[Float]:
+    # xs is flat [batch, in_dim]
+    let mut out: List[Float] = []
+    let mut b = 0
+    while b < batch:
+        let mut o = 0
+        while o < self.out_dim:
+            let mut sumv = 0.0
+            let mut i = 0
+            while i < self.in_dim:
+                sumv = sumv + self.weight[o * self.in_dim + i] * xs[b * self.in_dim + i]
+                i = i + 1
+            if self.has_bias:
+                sumv = sumv + self.bias[o]
+            push(out, sumv)
+            o = o + 1
+        b = b + 1
+    return out
+
+fn main():
+    print("== candle linear demo ==")
+    let w = [0.2, 0.1, -0.3, 0.5, 0.0, 0.1]
+    let b = [0.1, -0.2]
+    let layer = linear(3, 2, w, b)
+    let x = [1.0, 2.0, 3.0]
+    let y = layer.forward(&x)
+    print("forward:")
+    print(y)
+    print("weight[0]:")
+    let ww = layer.weight()
+    print(ww[0])
+    print("bias:")
+    print(layer.bias())
+
+    let layer2 = linear_no_bias(2, 2, [1.0, 0.0, 0.0, 1.0])
+    let x2 = [3.0, 4.0]
+    print("no_bias identity:")
+    print(layer2.forward(&x2))
+
+    let batch_x = [1.0, 2.0, 3.0, 0.0, 1.0, 0.0]
+    let yb = layer.forward_batch(&batch_x, 2)
+    print("batch forward (2x3):")
+    print(yb)

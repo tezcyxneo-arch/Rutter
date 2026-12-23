@@ -1,0 +1,153 @@
+﻿# Candle (HuggingFace) port demo in Rutter.
+# Expanded port inspired by candle-core / candle-nn / candle-datasets / examples.
+# Source: C:\Users\Light\AppData\Local\Temp\opencode\portsrc\candle
+#
+# Modules in this port (each runnable standalone):
+#   dtype.rt, shape.rt, device.rt, tensor.rt, functional.rt,
+#   nn.rt, linear.rt, conv.rt, layer_norm.rt, embedding.rt,
+#   optim.rt, loss.rt, backprop.rt, datasets.rt, vision.rt,
+#   nlp.rt, audio.rt, utils.rt
+
+enum DType:
+    F32
+    I64
+
+struct Tensor:
+    data: List[Float]
+    shape: List[Int]
+    dtype: DType
+
+fn tensor_from_vec(data: List[Float], shape: List[Int], dtype: DType) -> Tensor:
+    return Tensor { data: data, shape: shape, dtype: dtype }
+
+fn matmul(self: &Tensor, rhs: &Tensor) -> Tensor:
+    let m = self.shape[0]
+    let k = self.shape[1]
+    let n = rhs.shape[1]
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < m:
+        let mut j = 0
+        while j < n:
+            let mut s = 0.0
+            let mut p = 0
+            while p < k:
+                s = s + self.data[i * k + p] * rhs.data[p * n + j]
+                p = p + 1
+            push(out, s)
+            j = j + 1
+        i = i + 1
+    return Tensor { data: out, shape: [m, n], dtype: self.dtype }
+
+fn add(self: &Tensor, rhs: &Tensor) -> Tensor:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(self.data):
+        push(out, self.data[i] + rhs.data[i])
+        i = i + 1
+    let mut shape: List[Int] = []
+    for d in self.shape:
+        push(shape, d)
+    return Tensor { data: out, shape: shape, dtype: self.dtype }
+
+fn relu_t(self: &Tensor) -> Tensor:
+    let mut out: List[Float] = []
+    for x in self.data:
+        push(out, relu(x))
+    let mut shape: List[Int] = []
+    for d in self.shape:
+        push(shape, d)
+    return Tensor { data: out, shape: shape, dtype: self.dtype }
+
+struct Linear:
+    weight: List[Float]
+    bias: List[Float]
+    in_dim: Int
+    out_dim: Int
+
+fn linear_new(weight: List[Float], bias: List[Float], in_dim: Int, out_dim: Int) -> Linear:
+    return Linear { weight: weight, bias: bias, in_dim: in_dim, out_dim: out_dim }
+
+fn forward(self: &Linear, x: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut o = 0
+    while o < self.out_dim:
+        let mut sumv = 0.0
+        let mut i = 0
+        while i < self.in_dim:
+            sumv = sumv + self.weight[o * self.in_dim + i] * x[i]
+            i = i + 1
+        sumv = sumv + self.bias[o]
+        push(out, sumv)
+        o = o + 1
+    return out
+
+fn softmax_1d(xs: &List[Float]) -> List[Float]:
+    return softmax(xs)
+
+fn log_approx(x: Float) -> Float:
+    if x <= 0.0:
+        return -1000000000.0
+    let mut g = x - 1.0
+    if g > 2.0:
+        g = 2.0
+    if g < -0.999:
+        g = -0.999
+    let mut iter = 0
+    while iter < 20:
+        let mut term = 1.0
+        let mut ey = 1.0
+        let mut k = 1
+        while k < 20:
+            term = term * g / to_float(k)
+            ey = ey + term
+            k = k + 1
+        g = g - 1.0 + x / ey
+        iter = iter + 1
+    return g
+
+fn exp_approx(x: Float) -> Float:
+    let mut term = 1.0
+    let mut sumv = 1.0
+    let mut k = 1
+    while k < 25:
+        term = term * x / to_float(k)
+        sumv = sumv + term
+        k = k + 1
+    return sumv
+
+fn cross_entropy(logits: &List[Float], target: Int) -> Float:
+    let mut maxv = logits[0]
+    for x in logits:
+        if x > maxv:
+            maxv = x
+    let mut sumexp = 0.0
+    for x in logits:
+        sumexp = sumexp + exp_approx(x - maxv)
+    let logsum = maxv + log_approx(sumexp)
+    return -(logits[target] - logsum)
+
+fn main():
+    print("== candle port (expanded) demo ==")
+    print("modules: dtype shape device tensor functional nn linear conv layer_norm embedding optim loss backprop datasets vision nlp audio utils")
+
+    let a = tensor_from_vec([1.0, 2.0, 3.0, 4.0], [2, 2], DType.F32)
+    let b = tensor_from_vec([1.0, 0.0, 0.0, 1.0], [2, 2], DType.F32)
+    let c = a.matmul(&b)
+    print("matmul identity:")
+    print(c.data)
+
+    let t = tensor_from_vec([-1.0, 2.0, -3.0, 4.0], [2, 2], DType.F32)
+    let r = t.relu_t()
+    print("relu tensor:")
+    print(r.data)
+
+    let layer = linear_new([0.2, 0.1, -0.3, 0.5, 0.0, 0.1], [0.1, -0.2], 3, 2)
+    let x = [1.0, 2.0, 3.0]
+    let logits = layer.forward(&x)
+    print("linear logits:")
+    print(logits)
+    print("softmax:")
+    print(softmax_1d(&logits))
+    print("cross_entropy(target=1):")
+    print(cross_entropy(&logits, 1))

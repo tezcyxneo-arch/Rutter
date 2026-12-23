@@ -1,0 +1,71 @@
+# Ported from: langchain_core/tools/base.py and @tool concept.
+# Tools are callable actions for agents/models.
+
+struct Tool:
+    name: Str
+    description: Str
+    return_direct: Bool
+
+struct ToolCall:
+    name: Str
+    args: Str
+    id: Str
+
+struct ToolMessage:
+    name: Str
+    content: Str
+    tool_call_id: Str
+    status: Str
+
+fn tool(name: Str, description: Str) -> Tool:
+    # Mirrors @tool / Tool(name=..., description=...)
+    return Tool { name: name, description: description, return_direct: false }
+
+fn tool_call(name: Str, args: Str, id: Str) -> ToolCall:
+    # Mirrors ToolCall dict
+    return ToolCall { name: name, args: args, id: id }
+
+fn tool_message(name: Str, content: Str, tool_call_id: Str) -> ToolMessage:
+    # Mirrors ToolMessage(content=..., tool_call_id=...)
+    return ToolMessage { name: name, content: content, tool_call_id: tool_call_id, status: "success" }
+
+fn tool_error_message(name: Str, content: Str, tool_call_id: Str) -> ToolMessage:
+    return ToolMessage { name: name, content: content, tool_call_id: tool_call_id, status: "error" }
+
+fn invoke_tool(tool_def: &Tool, input: Str) -> Str:
+    # Mirrors BaseTool.invoke / _run dispatch (simplified).
+    if tool_def.name == "search":
+        return "search results for: " + input
+    if tool_def.name == "calculator":
+        return "calculator result: " + input
+    if tool_def.name == "get_weather":
+        return "weather for " + input + ": sunny"
+    return tool_def.name + " got: " + input
+
+fn run_tool_call(tool_def: &Tool, call: &ToolCall) -> ToolMessage:
+    # Mirrors ToolNode/tool invocation producing ToolMessage.
+    if call.name != tool_def.name:
+        return tool_error_message(tool_def.name, "tool name mismatch: " + call.name, call.id)
+    let out = invoke_tool(tool_def, call.args)
+    return tool_message(tool_def.name, out, call.id)
+
+fn tool_repr(tool_def: &Tool) -> Str:
+    return "Tool(name=" + tool_def.name + ", description=" + tool_def.description + ")"
+
+fn main():
+    print("== LangChain tools port ==")
+
+    let search = tool("search", "Search the web for information")
+    print(tool_repr(&search))
+    print(invoke_tool(&search, "LangChain"))
+
+    let weather = tool("get_weather", "Get weather for a city")
+    let call = tool_call("get_weather", "Paris", "call-1")
+    let msg = run_tool_call(&weather, &call)
+    print("tool_message:")
+    print(msg.name + " [" + msg.status + "] " + msg.content)
+
+    let bad = tool_call("other", "x", "call-2")
+    let err = run_tool_call(&weather, &bad)
+    print("error:")
+    print(err.status + ": " + err.content)

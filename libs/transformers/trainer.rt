@@ -1,0 +1,91 @@
+﻿# Ported concepts from:
+# - transformers/src/transformers/trainer.py (Trainer stub)
+# - transformers/src/transformers/trainer_utils.py (EvalPrediction)
+# Simplified Trainer stub.
+
+struct TrainingArguments:
+    output_dir: Str
+    learning_rate: Float
+    num_train_epochs: Float
+    per_device_train_batch_size: Int
+    max_steps: Int
+    logging_steps: Int
+    seed: Int
+
+fn default_args() -> TrainingArguments:
+    return TrainingArguments {
+        output_dir: "./results",
+        learning_rate: 0.00005,
+        num_train_epochs: 3.0,
+        per_device_train_batch_size: 8,
+        max_steps: -1,
+        logging_steps: 100,
+        seed: 42,
+    }
+
+struct EvalPrediction:
+    predictions: List[Float]
+    label_ids: List[Int]
+
+struct TrainOutput:
+    global_step: Int
+    training_loss: Float
+    metrics: List[Float]
+
+struct TrainerState:
+    epoch: Float
+    global_step: Int
+    max_steps: Int
+    best_metric: Float
+    logging_steps: Int
+
+fn trainer_state_new(max_steps: Int, logging_steps: Int) -> TrainerState:
+    return TrainerState { epoch: 0.0, global_step: 0, max_steps: max_steps, best_metric: 0.0, logging_steps: logging_steps }
+
+struct Trainer:
+    model_name: Str
+    args: TrainingArguments
+    state: TrainerState
+
+fn trainer_new(model_name: Str, args: TrainingArguments) -> Trainer:
+    let steps = 100
+    let state = trainer_state_new(steps, args.logging_steps)
+    return Trainer { model_name: model_name, args: args, state: state }
+
+fn train(tr: &Trainer) -> TrainOutput:
+    # Stub: simulate training loop.
+    let mut loss = 1.0
+    let mut step = 0
+    let max_steps = tr.state.max_steps
+    while step < max_steps:
+        # fake loss decay
+        loss = loss * 0.99
+        step = step + 1
+    let mut metrics: List[Float] = []
+    push(metrics, loss)
+    return TrainOutput { global_step: max_steps, training_loss: loss, metrics: metrics }
+
+fn evaluate(tr: &Trainer) -> EvalPrediction:
+    # Stub: return dummy predictions/labels.
+    let preds = [0.1, 0.9, 0.8, 0.2]
+    let labels = [1, 1]
+    return EvalPrediction { predictions: preds, label_ids: labels }
+
+fn save_model(tr: &Trainer) -> Str:
+    return tr.args.output_dir + "/pytorch_model.bin"
+
+fn main():
+    let args = default_args()
+    let tr = trainer_new("bert-base-uncased", args)
+    print("trainer model:", tr.model_name)
+    print("lr:", tr.args.learning_rate)
+
+    let out = train(&tr)
+    print("global_step:", out.global_step)
+    print("training_loss:", out.training_loss)
+
+    let ev = evaluate(&tr)
+    print("eval preds len:", len(ev.predictions))
+    print("eval labels:", ev.label_ids)
+
+    print("save to:", save_model(&tr))

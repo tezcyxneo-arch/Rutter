@@ -1,0 +1,193 @@
+﻿# Ported from tensorflow/python/ops/linalg/linalg_ops.py and math_ops.matmul
+# Source:
+# - C:\Users\Light\AppData\Local\Temp\opencode\portsrc\tensorflow\tensorflow\python\ops\linalg\linalg_ops.py
+# - C:\Users\Light\AppData\Local\Temp\opencode\portsrc\tensorflow\tensorflow\python\ops\math_ops.py (matmul)
+# Notes: Rutter port uses flat row-major matrices (List[Float]) with explicit shapes.
+
+struct Matrix:
+    rows: Int
+    cols: Int
+    data: List[Float]
+
+fn matrix(rows: Int, cols: Int, data: List[Float]) -> Matrix:
+    return Matrix { rows: rows, cols: cols, data: data }
+
+fn matrix_zeros(rows: Int, cols: Int) -> Matrix:
+    let mut data: List[Float] = []
+    let mut i = 0
+    let total = rows * cols
+    while i < total:
+        push(data, 0.0)
+        i = i + 1
+    return Matrix { rows: rows, cols: cols, data: data }
+
+fn matrix_get(m: &Matrix, r: Int, c: Int) -> Float:
+    return m.data[r * m.cols + c]
+
+fn matrix_set(data: &List[Float], cols: Int, r: Int, c: Int, value: Float) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(data):
+        if i == r * cols + c:
+            push(out, value)
+        else:
+            push(out, data[i])
+        i = i + 1
+    return out
+
+# tf.linalg.eye
+fn eye(n: Int) -> Matrix:
+    let mut data: List[Float] = []
+    let mut r = 0
+    while r < n:
+        let mut c = 0
+        while c < n:
+            if r == c:
+                push(data, 1.0)
+            else:
+                push(data, 0.0)
+            c = c + 1
+        r = r + 1
+    return Matrix { rows: n, cols: n, data: data }
+
+# tf.linalg.diag (1D -> 2D diag matrix)
+fn diag(values: &List[Float]) -> Matrix:
+    let n = len(values)
+    let mut data: List[Float] = []
+    let mut r = 0
+    while r < n:
+        let mut c = 0
+        while c < n:
+            if r == c:
+                push(data, values[r])
+            else:
+                push(data, 0.0)
+            c = c + 1
+        r = r + 1
+    return Matrix { rows: n, cols: n, data: data }
+
+# tf.transpose
+fn transpose(m: &Matrix) -> Matrix:
+    let mut data: List[Float] = []
+    let mut c = 0
+    while c < m.cols:
+        let mut r = 0
+        while r < m.rows:
+            push(data, matrix_get(m, r, c))
+            r = r + 1
+        c = c + 1
+    return Matrix { rows: m.cols, cols: m.rows, data: data }
+
+# tf.matmul
+fn matmul(a: &Matrix, b: &Matrix) -> Matrix:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < a.rows:
+        let mut j = 0
+        while j < b.cols:
+            let mut sum = 0.0
+            let mut k = 0
+            while k < a.cols and k < b.rows:
+                sum = sum + matrix_get(a, i, k) * matrix_get(b, k, j)
+                k = k + 1
+            push(out, sum)
+            j = j + 1
+        i = i + 1
+    return Matrix { rows: a.rows, cols: b.cols, data: out }
+
+# matrix-vector multiply
+fn matvec(a: &Matrix, x: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < a.rows:
+        let mut sum = 0.0
+        let mut j = 0
+        while j < a.cols and j < len(x):
+            sum = sum + matrix_get(a, i, j) * x[j]
+            j = j + 1
+        push(out, sum)
+        i = i + 1
+    return out
+
+# tf.linalg.norm (vector L2)
+fn norm_l2(x: &List[Float]) -> Float:
+    let mut sum_sq = 0.0
+    for v in x:
+        sum_sq = sum_sq + v * v
+    return sqrt(sum_sq)
+
+# tf.linalg.norm (vector L1)
+fn norm_l1(x: &List[Float]) -> Float:
+    let mut total = 0.0
+    for v in x:
+        total = total + abs(v)
+    return total
+
+# tf.linalg.trace
+fn trace(m: &Matrix) -> Float:
+    let mut total = 0.0
+    let mut i = 0
+    while i < m.rows and i < m.cols:
+        total = total + matrix_get(m, i, i)
+        i = i + 1
+    return total
+
+# tf.linalg.det for 2x2
+fn det2(m: &Matrix) -> Float:
+    if m.rows != 2 or m.cols != 2:
+        return 0.0
+    let a = matrix_get(m, 0, 0)
+    let b = matrix_get(m, 0, 1)
+    let c = matrix_get(m, 1, 0)
+    let d = matrix_get(m, 1, 1)
+    return a * d - b * c
+
+# tf.linalg.inv for 2x2
+fn inv2(m: &Matrix) -> Matrix:
+    let d = det2(m)
+    if d == 0.0:
+        return matrix_zeros(2, 2)
+    let a = matrix_get(m, 0, 0)
+    let b = matrix_get(m, 0, 1)
+    let c = matrix_get(m, 1, 0)
+    let dd = matrix_get(m, 1, 1)
+    let data = [dd / d, (0.0 - b) / d, (0.0 - c) / d, a / d]
+    return Matrix { rows: 2, cols: 2, data: data }
+
+fn print_matrix(m: &Matrix):
+    print("Matrix(" + str(m.rows) + "x" + str(m.cols) + ")")
+    print(m.data)
+
+fn main():
+    let a = matrix(2, 3, [1.0, 2.0, 3.0, 4.0, 5.0, 6.0])
+    let b = matrix(3, 2, [7.0, 8.0, 9.0, 10.0, 11.0, 12.0])
+    print("A:")
+    print_matrix(&a)
+    print("B:")
+    print_matrix(&b)
+    let c = matmul(&a, &b)
+    print("matmul(A,B):")
+    print_matrix(&c)
+    print("transpose(A):")
+    let at = transpose(&a)
+    print_matrix(&at)
+    print("eye(3):")
+    let i3 = eye(3)
+    print_matrix(&i3)
+    print("diag([1,2,3]):")
+    let dv = [1.0, 2.0, 3.0]
+    let dm = diag(&dv)
+    print_matrix(&dm)
+    let v = [3.0, 4.0]
+    print("norm_l2([3,4])=" + str(norm_l2(&v)))
+    let v2 = [3.0, 0.0 - 4.0]
+    print("norm_l1([3,-4])=" + str(norm_l1(&v2)))
+    let m2 = matrix(2, 2, [4.0, 7.0, 2.0, 6.0])
+    print("det2:")
+    print(det2(&m2))
+    print("inv2:")
+    let inv = inv2(&m2)
+    print_matrix(&inv)
+    print("trace(eye(3))=" + str(trace(&i3)))
+
+

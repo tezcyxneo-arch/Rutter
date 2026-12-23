@@ -1,0 +1,190 @@
+﻿# sklearn.decomposition (Rutter port)
+# Source inspirations:
+# - sklearn/decomposition/_pca.py (PCA)
+
+struct PCA:
+    n_components: Int
+    components_: List[Float]
+    mean_: List[Float]
+    explained_variance_: List[Float]
+    n_features: Int
+
+fn pca_new(n_components: Int) -> PCA:
+    # Mirrors PCA(n_components=...)
+    return PCA { n_components: n_components, components_: [], mean_: [], explained_variance_: [], n_features: 0 }
+
+fn _vec_dot(a: &List[Float], b: &List[Float]) -> Float:
+    let mut total = 0.0
+    let mut i = 0
+    while i < len(a):
+        total = total + a[i] * b[i]
+        i = i + 1
+    return total
+
+fn _vec_norm(a: &List[Float]) -> Float:
+    return sqrt(_vec_dot(a, a))
+
+fn pca_fit(model: PCA, X_flat: &List[Float], n_samples: Int, n_features: Int) -> PCA:
+    # PCA via covariance matrix + power iteration (deflation).
+    # Source: sklearn/decomposition/_pca.py (SVD based); this is a simplified numeric translation.
+    # mean
+    let mut mean: List[Float] = []
+    let mut j = 0
+    while j < n_features:
+        let mut s = 0.0
+        let mut i = 0
+        while i < n_samples:
+            s = s + X_flat[i * n_features + j]
+            i = i + 1
+        push(mean, s / to_float(n_samples))
+        j = j + 1
+
+    # centered data
+    let mut Xc: List[Float] = []
+    let mut i = 0
+    while i < n_samples:
+        let mut j = 0
+        while j < n_features:
+            push(Xc, X_flat[i * n_features + j] - mean[j])
+            j = j + 1
+        i = i + 1
+
+    # covariance (n_features x n_features)
+    let mut cov: List[Float] = []
+    j = 0
+    while j < n_features * n_features:
+        push(cov, 0.0)
+        j = j + 1
+    i = 0
+    while i < n_samples:
+        let mut r = 0
+        while r < n_features:
+            let mut c = 0
+            while c < n_features:
+                cov[r * n_features + c] = cov[r * n_features + c] + Xc[i * n_features + r] * Xc[i * n_features + c]
+                c = c + 1
+            r = r + 1
+        i = i + 1
+    let denom = to_float(n_samples - 1)
+    let mut k = 0
+    while k < n_features * n_features:
+        if denom > 0.0:
+            cov[k] = cov[k] / denom
+        k = k + 1
+
+    # power iteration with deflation for components
+    let mut components: List[Float] = []
+    let mut explained: List[Float] = []
+    let mut comp = 0
+    while comp < model.n_components:
+        # init vector
+        let mut v: List[Float] = []
+        j = 0
+        while j < n_features:
+            if j == comp:
+                push(v, 1.0)
+            else:
+                push(v, 0.0)
+            j = j + 1
+        let mut it = 0
+        while it < 100:
+            # w = cov * v
+            let mut w: List[Float] = []
+            let mut r = 0
+            while r < n_features:
+                let mut s = 0.0
+                let mut c = 0
+                while c < n_features:
+                    s = s + cov[r * n_features + c] * v[c]
+                    c = c + 1
+                push(w, s)
+                r = r + 1
+            let nrm = _vec_norm(&w)
+            if nrm == 0.0:
+                it = 100
+            else:
+                j = 0
+                while j < n_features:
+                    v[j] = w[j] / nrm
+                    j = j + 1
+            it = it + 1
+
+        # eigenvalue (Rayleigh quotient)
+        let mut Av: List[Float] = []
+        let mut r = 0
+        while r < n_features:
+            let mut s = 0.0
+            let mut c = 0
+            while c < n_features:
+                s = s + cov[r * n_features + c] * v[c]
+                c = c + 1
+            push(Av, s)
+            r = r + 1
+        let eig = _vec_dot(&v, &Av)
+        push(explained, eig)
+
+        j = 0
+        while j < n_features:
+            push(components, v[j])
+            j = j + 1
+
+        # deflate: cov = cov - eig * v * v^T
+        let mut r2 = 0
+        while r2 < n_features:
+            let mut c2 = 0
+            while c2 < n_features:
+                cov[r2 * n_features + c2] = cov[r2 * n_features + c2] - eig * v[r2] * v[c2]
+                c2 = c2 + 1
+            r2 = r2 + 1
+
+        comp = comp + 1
+
+    return PCA { n_components: model.n_components, components_: components, mean_: mean, explained_variance_: explained, n_features: n_features }
+
+fn pca_transform(model: &PCA, X_flat: &List[Float], n_samples: Int) -> List[Float]:
+    # Project centered data onto components.
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < n_samples:
+        let mut comp = 0
+        while comp < model.n_components:
+            let mut s = 0.0
+            let mut j = 0
+            while j < model.n_features:
+                let xc = X_flat[i * model.n_features + j] - model.mean_[j]
+                s = s + xc * model.components_[comp * model.n_features + j]
+                j = j + 1
+            push(out, s)
+            comp = comp + 1
+        i = i + 1
+    return out
+
+fn pca_inverse_transform(model: &PCA, X_transformed: &List[Float], n_samples: Int) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < n_samples:
+        let mut j = 0
+        while j < model.n_features:
+            let mut s = model.mean_[j]
+            let mut comp = 0
+            while comp < model.n_components:
+                s = s + X_transformed[i * model.n_components + comp] * model.components_[comp * model.n_features + j]
+                comp = comp + 1
+            push(out, s)
+            j = j + 1
+        i = i + 1
+    return out
+
+fn main():
+    print("=== decomposition (PCA) demo ===")
+    # 4 samples, 2 features
+    let X = [2.5, 2.4, 0.5, 0.7, 2.2, 2.9, 1.9, 2.2]
+    let p = pca_fit(pca_new(1), &X, 4, 2)
+    let Xt = pca_transform(&p, &X, 4)
+    print("pca_comp0=" + str(p.components_[0]))
+    print("pca_comp1=" + str(p.components_[1]))
+    print("explained_var0=" + str(p.explained_variance_[0]))
+    print("transformed0=" + str(Xt[0]))
+    print("transformed1=" + str(Xt[1]))
+    let Xinv = pca_inverse_transform(&p, &Xt, 4)
+    print("inverse0_0=" + str(Xinv[0]))

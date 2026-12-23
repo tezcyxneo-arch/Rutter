@@ -1,0 +1,34 @@
+# rttorch/jit.rt
+# Ported concepts from torch/jit (TorchScript stubs).
+# Rutter has no JIT compiler; provide recognizable API names.
+
+struct ScriptModule:
+    name: Str
+    optimized: Bool
+
+fn script(name: Str) -> ScriptModule:
+    # torch.jit.script stub
+    return ScriptModule { name: name, optimized: false }
+
+fn trace(name: Str) -> ScriptModule:
+    # torch.jit.trace stub
+    return ScriptModule { name: name, optimized: false }
+
+fn freeze(m: &ScriptModule) -> ScriptModule:
+    return ScriptModule { name: m.name, optimized: true }
+
+fn save(m: &ScriptModule) -> Str:
+    return "jit::saved(" + m.name + ")"
+
+fn load(name: Str) -> ScriptModule:
+    return ScriptModule { name: name, optimized: true }
+
+fn main():
+    print("== rttorch.jit demo ==")
+    let m = script("model")
+    print("scripted:", m.name, "optimized:", m.optimized)
+    let f = freeze(&m)
+    print("frozen:", f.optimized)
+    print("save:", save(&f))
+    let l = load("model")
+    print("loaded:", l.name)

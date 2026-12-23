@@ -1,0 +1,161 @@
+﻿# Burn lr_scheduler ported to Rutter.
+# Source: burn/crates/burn-optim/src/lr_scheduler/{step.rs, linear.rs, exponential.rs, cosine.rs} (representative subset)
+# Preserves: StepLrSchedulerConfig/StepLrScheduler, LinearLrSchedulerConfig/LinearLrScheduler,
+#           ExponentialLrSchedulerConfig/ExponentialLrScheduler, CosineAnnealingLrSchedulerConfig.
+
+struct StepLrSchedulerConfig:
+    init_lr: Float
+    step_size: Int
+    gamma: Float
+
+fn step_lr_config_new(init_lr: Float, step_size: Int) -> StepLrSchedulerConfig:
+    return StepLrSchedulerConfig { init_lr: init_lr, step_size: step_size, gamma: 0.1 }
+
+struct StepLrScheduler:
+    config: StepLrSchedulerConfig
+    num_iters: Int
+
+fn step_lr_init(config: &StepLrSchedulerConfig) -> StepLrScheduler:
+    return StepLrScheduler { config: StepLrSchedulerConfig { init_lr: config.init_lr, step_size: config.step_size, gamma: config.gamma }, num_iters: 0 }
+
+fn step_lr_step(sched: &StepLrScheduler) -> Float:
+    # Mirrors Burn: if rem == 0 and iter>0 then lr = prev_lr * gamma
+    let mut lr = sched.config.init_lr
+    let mut i = 0
+    while i < sched.num_iters:
+        i = i + 1
+        if sched.config.step_size > 0:
+            if i % sched.config.step_size == 0:
+                lr = lr * sched.config.gamma
+    return lr
+
+fn step_lr_advance(sched: StepLrScheduler) -> StepLrScheduler:
+    return StepLrScheduler { config: sched.config, num_iters: sched.num_iters + 1 }
+
+struct LinearLrSchedulerConfig:
+    initial_lr: Float
+    final_lr: Float
+    num_iters: Int
+
+fn linear_lr_config_new(initial_lr: Float, final_lr: Float, num_iters: Int) -> LinearLrSchedulerConfig:
+    return LinearLrSchedulerConfig { initial_lr: initial_lr, final_lr: final_lr, num_iters: num_iters }
+
+struct LinearLrScheduler:
+    config: LinearLrSchedulerConfig
+    iter_idx: Int
+
+fn linear_lr_init(config: &LinearLrSchedulerConfig) -> LinearLrScheduler:
+    return LinearLrScheduler { config: LinearLrSchedulerConfig { initial_lr: config.initial_lr, final_lr: config.final_lr, num_iters: config.num_iters }, iter_idx: 0 }
+
+fn linear_lr_step(sched: &LinearLrScheduler) -> Float:
+    if sched.config.num_iters <= 0:
+        return sched.config.initial_lr
+    let mut t = sched.iter_idx
+    if t > sched.config.num_iters:
+        t = sched.config.num_iters
+    let p = to_float(t) / to_float(sched.config.num_iters)
+    return sched.config.initial_lr + (sched.config.final_lr - sched.config.initial_lr) * p
+
+fn linear_lr_advance(sched: LinearLrScheduler) -> LinearLrScheduler:
+    return LinearLrScheduler { config: sched.config, iter_idx: sched.iter_idx + 1 }
+
+struct ExponentialLrSchedulerConfig:
+    initial_lr: Float
+    gamma: Float
+
+fn exponential_lr_config_new(initial_lr: Float, gamma: Float) -> ExponentialLrSchedulerConfig:
+    return ExponentialLrSchedulerConfig { initial_lr: initial_lr, gamma: gamma }
+
+struct ExponentialLrScheduler:
+    config: ExponentialLrSchedulerConfig
+    num_iters: Int
+
+fn exponential_lr_init(config: &ExponentialLrSchedulerConfig) -> ExponentialLrScheduler:
+    return ExponentialLrScheduler { config: ExponentialLrSchedulerConfig { initial_lr: config.initial_lr, gamma: config.gamma }, num_iters: 0 }
+
+fn pow_float(base: Float, exp: Int) -> Float:
+    let mut out = 1.0
+    let mut i = 0
+    while i < exp:
+        out = out * base
+        i = i + 1
+    return out
+
+fn exponential_lr_step(sched: &ExponentialLrScheduler) -> Float:
+    return sched.config.initial_lr * pow_float(sched.config.gamma, sched.num_iters)
+
+fn exponential_lr_advance(sched: ExponentialLrScheduler) -> ExponentialLrScheduler:
+    return ExponentialLrScheduler { config: sched.config, num_iters: sched.num_iters + 1 }
+
+struct CosineAnnealingLrSchedulerConfig:
+    min_lr: Float
+    max_lr: Float
+    num_iters: Int
+
+fn cosine_lr_config_new(min_lr: Float, max_lr: Float, num_iters: Int) -> CosineAnnealingLrSchedulerConfig:
+    return CosineAnnealingLrSchedulerConfig { min_lr: min_lr, max_lr: max_lr, num_iters: num_iters }
+
+struct CosineAnnealingLrScheduler:
+    config: CosineAnnealingLrSchedulerConfig
+    iter_idx: Int
+
+fn cosine_lr_init(config: &CosineAnnealingLrSchedulerConfig) -> CosineAnnealingLrScheduler:
+    return CosineAnnealingLrScheduler { config: CosineAnnealingLrSchedulerConfig { min_lr: config.min_lr, max_lr: config.max_lr, num_iters: config.num_iters }, iter_idx: 0 }
+
+fn approx_cos(x: Float) -> Float:
+    # Taylor: cos(x) ~ 1 - x^2/2 + x^4/24 - x^6/720
+    let x2 = x * x
+    let x4 = x2 * x2
+    let x6 = x4 * x2
+    return 1.0 - x2 / 2.0 + x4 / 24.0 - x6 / 720.0
+
+fn cosine_lr_step(sched: &CosineAnnealingLrScheduler) -> Float:
+    if sched.config.num_iters <= 0:
+        return sched.config.max_lr
+    let mut t = sched.iter_idx
+    if t > sched.config.num_iters:
+        t = sched.config.num_iters
+    let pi = 3.141592653589793
+    let p = to_float(t) / to_float(sched.config.num_iters)
+    let cosv = approx_cos(pi * p)
+    return sched.config.min_lr + 0.5 * (sched.config.max_lr - sched.config.min_lr) * (1.0 + cosv)
+
+fn cosine_lr_advance(sched: CosineAnnealingLrScheduler) -> CosineAnnealingLrScheduler:
+    return CosineAnnealingLrScheduler { config: sched.config, iter_idx: sched.iter_idx + 1 }
+
+fn main():
+    let step_cfg = step_lr_config_new(0.1, 2)
+    let mut step = step_lr_init(&step_cfg)
+    print("StepLr:")
+    let mut i = 0
+    while i < 6:
+        print(step_lr_step(&step))
+        step = step_lr_advance(step)
+        i = i + 1
+
+    let lin_cfg = linear_lr_config_new(0.1, 0.01, 5)
+    let mut lin = linear_lr_init(&lin_cfg)
+    print("LinearLr:")
+    i = 0
+    while i < 6:
+        print(linear_lr_step(&lin))
+        lin = linear_lr_advance(lin)
+        i = i + 1
+
+    let ex_cfg = exponential_lr_config_new(0.1, 0.9)
+    let mut ex = exponential_lr_init(&ex_cfg)
+    print("ExponentialLr:")
+    i = 0
+    while i < 5:
+        print(exponential_lr_step(&ex))
+        ex = exponential_lr_advance(ex)
+        i = i + 1
+
+    let cos_cfg = cosine_lr_config_new(0.0, 0.1, 4)
+    let mut cos = cosine_lr_init(&cos_cfg)
+    print("CosineAnnealingLr:")
+    i = 0
+    while i < 5:
+        print(cosine_lr_step(&cos))
+        cos = cosine_lr_advance(cos)
+        i = i + 1

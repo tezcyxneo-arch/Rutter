@@ -1,0 +1,66 @@
+﻿# Ported from TensorFlow SavedModel API concepts (stub)
+# Source references:
+# - C:\Users\Light\AppData\Local\Temp\opencode\portsrc\tensorflow\tensorflow\python\saved_model\save.py
+# - C:\Users\Light\AppData\Local\Temp\opencode\portsrc\tensorflow\tensorflow\python\saved_model\load.py
+# Notes: Real SavedModel uses protobuf + filesystem + signatures.
+#        This Rutter stub models the API shape for config/manifest metadata.
+
+struct SignatureDef:
+    name: Str
+    method: Str
+    inputs: List[Str]
+    outputs: List[Str]
+
+struct SavedModel:
+    export_dir: Str
+    tags: List[Str]
+    signatures: List[Str]
+    producer_version: Int
+
+fn signature_def(name: Str, method: Str, input_name: Str, output_name: Str) -> SignatureDef:
+    let mut inputs: List[Str] = []
+    let mut outputs: List[Str] = []
+    push(inputs, input_name)
+    push(outputs, output_name)
+    return SignatureDef { name: name, method: method, inputs: inputs, outputs: outputs }
+
+fn saved_model_new(export_dir: Str, tag: Str) -> SavedModel:
+    let mut tags: List[Str] = []
+    push(tags, tag)
+    let mut sigs: List[Str] = []
+    return SavedModel { export_dir: export_dir, tags: tags, signatures: sigs, producer_version: 1 }
+
+fn saved_model_add_signature(model: &SavedModel, sig_name: Str) -> SavedModel:
+    let mut tags: List[Str] = []
+    for t in model.tags:
+        push(tags, t)
+    let mut sigs: List[Str] = []
+    for s in model.signatures:
+        push(sigs, s)
+    push(sigs, sig_name)
+    return SavedModel {
+        export_dir: model.export_dir,
+        tags: tags,
+        signatures: sigs,
+        producer_version: model.producer_version
+    }
+
+fn saved_model_summary(model: &SavedModel):
+    print("SavedModel")
+    print("  export_dir: " + model.export_dir)
+    print("  producer_version: " + str(model.producer_version))
+    print("  tags:")
+    for t in model.tags:
+        print("    - " + t)
+    print("  signatures:")
+    for s in model.signatures:
+        print("    - " + s)
+
+fn main():
+    let sig = signature_def("serving_default", "predict", "input_1", "output_1")
+    print("SignatureDef: " + sig.name + " method=" + sig.method)
+
+    let m0 = saved_model_new("export/my_model", "serve")
+    let m1 = saved_model_add_signature(&m0, "serving_default")
+    let m2 = saved_model_add_signature(&m1, "classify")
+    saved_model_summary(&m2)

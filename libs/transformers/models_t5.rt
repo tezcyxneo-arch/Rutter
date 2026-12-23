@@ -1,0 +1,43 @@
+﻿# Ported concepts from:
+# - transformers/src/transformers/models/t5/modeling_t5.py (T5Model, T5ForConditionalGeneration)
+# Simplified T5 model stubs.
+
+struct T5Config:
+    vocab_size: Int
+    d_model: Int
+    d_ff: Int
+    num_layers: Int
+    num_heads: Int
+
+fn t5_small_config() -> T5Config:
+    return T5Config { vocab_size: 32128, d_model: 512, d_ff: 2048, num_layers: 6, num_heads: 8 }
+
+struct T5Output:
+    encoder_last_hidden_state: List[Float]
+    decoder_last_hidden_state: List[Float]
+
+fn t5_forward(cfg: &T5Config, input_ids: &List[Int], decoder_input_ids: &List[Int]) -> T5Output:
+    let mut enc: List[Float] = []
+    for id in input_ids:
+        push(enc, to_float(id) * 0.01)
+    let mut dec: List[Float] = []
+    for id in decoder_input_ids:
+        push(dec, to_float(id) * 0.01)
+    return T5Output { encoder_last_hidden_state: enc, decoder_last_hidden_state: dec }
+
+fn t5_generate_dummy(cfg: &T5Config, input_ids: &List[Int]) -> List[Int]:
+    # Stub: return a fixed "generated" sequence.
+    let mut out: List[Int] = []
+    push(out, 0) # pad/decoder start
+    push(out, 1)
+    push(out, 2)
+    return out
+
+fn main():
+    let cfg = t5_small_config()
+    let inp = [7, 8, 9, 1]
+    let dec = [0, 7]
+    let out = t5_forward(&cfg, &inp, &dec)
+    print("T5 enc_len:", len(out.encoder_last_hidden_state))
+    print("T5 dec_len:", len(out.decoder_last_hidden_state))
+    print("T5 generated:", t5_generate_dummy(&cfg, &inp))

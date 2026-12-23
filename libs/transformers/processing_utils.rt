@@ -1,0 +1,31 @@
+﻿# Ported concepts from:
+# - transformers/src/transformers/processing_utils.py (ProcessorMixin idea)
+# Simplified processor base.
+
+struct ProcessorMixin:
+    name: Str
+    tokenizer_name: Str
+    feature_extractor_name: Str
+
+fn processor_new(name: Str, tokenizer_name: Str, feature_extractor_name: Str) -> ProcessorMixin:
+    return ProcessorMixin { name: name, tokenizer_name: tokenizer_name, feature_extractor_name: feature_extractor_name }
+
+fn clip_processor() -> ProcessorMixin:
+    return processor_new("CLIPProcessor", "CLIPTokenizer", "CLIPImageProcessor")
+
+fn whisper_processor() -> ProcessorMixin:
+    return processor_new("WhisperProcessor", "WhisperTokenizer", "WhisperFeatureExtractor")
+
+fn layoutlmv3_processor() -> ProcessorMixin:
+    return processor_new("LayoutLMv3Processor", "LayoutLMv3Tokenizer", "LayoutLMv3ImageProcessor")
+
+fn processor_repr(p: &ProcessorMixin) -> Str:
+    return p.name + "(tokenizer=" + p.tokenizer_name + ", feature_extractor=" + p.feature_extractor_name + ")"
+
+fn main():
+    let clip = clip_processor()
+    let whisper = whisper_processor()
+    print(processor_repr(&clip))
+    print(processor_repr(&whisper))
+    let lmv3 = layoutlmv3_processor()
+    print(processor_repr(&lmv3))

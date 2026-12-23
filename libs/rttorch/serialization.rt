@@ -1,0 +1,82 @@
+# rttorch/serialization.rt
+# Ported concepts from torch/serialization.py (save/load/state_dict patterns).
+# Rutter has no pickle/filesystem object serialization; this module models
+# state-dict like structures and simple string encoding.
+
+struct TensorState:
+    name: Str
+    data: List[Float]
+    rows: Int
+    cols: Int
+
+struct StateDict:
+    entries: List[TensorState]
+
+fn tensor_state(name: Str, data: List[Float], rows: Int, cols: Int) -> TensorState:
+    return TensorState { name: name, data: data, rows: rows, cols: cols }
+
+fn state_dict_new() -> StateDict:
+    let mut entries: List[TensorState] = []
+    return StateDict { entries: entries }
+
+fn state_dict_set(sd: &StateDict, entry: &TensorState) -> StateDict:
+    let mut entries: List[TensorState] = []
+    let mut replaced = false
+    for e in sd.entries:
+        if e.name == entry.name:
+            push(entries, TensorState { name: entry.name, data: entry.data, rows: entry.rows, cols: entry.cols })
+            replaced = true
+        else:
+            push(entries, e)
+    if !replaced:
+        push(entries, TensorState { name: entry.name, data: entry.data, rows: entry.rows, cols: entry.cols })
+    return StateDict { entries: entries }
+
+fn state_dict_get(sd: &StateDict, name: Str) -> TensorState:
+    for e in sd.entries:
+        if e.name == name:
+            return e
+    let mut empty: List[Float] = []
+    return TensorState { name: name, data: empty, rows: 0, cols: 0 }
+
+fn state_dict_keys(sd: &StateDict) -> List[Str]:
+    let mut out: List[Str] = []
+    for e in sd.entries:
+        push(out, e.name)
+    return out
+
+fn state_dict_size(sd: &StateDict) -> Int:
+    return len(sd.entries)
+
+fn save_state_dict(sd: &StateDict) -> Str:
+    # Mirrors torch.save semantics conceptually; returns a serialized string.
+    let mut s = "state_dict{"
+    let mut i = 0
+    while i < len(sd.entries):
+        let e = sd.entries[i]
+        s = s + e.name + ":rows=" + str(e.rows) + ",cols=" + str(e.cols) + ",n=" + str(len(e.data))
+        if i + 1 < len(sd.entries):
+            s = s + ";"
+        i = i + 1
+    s = s + "}"
+    return s
+
+fn load_state_dict_placeholder(serialized: Str) -> Str:
+    # Placeholder for torch.load; real parsing not implemented.
+    # Returns the string back to show round-trip intent.
+    return serialized
+
+fn main():
+    print("== rttorch.serialization demo ==")
+    let mut sd = state_dict_new()
+    let w = tensor_state("linear.weight", [0.1, -0.2, 0.3, 0.4], 2, 2)
+    let b = tensor_state("linear.bias", [0.01, -0.02], 1, 2)
+    sd = state_dict_set(&sd, &w)
+    sd = state_dict_set(&sd, &b)
+    print("keys:", state_dict_keys(&sd))
+    print("size:", state_dict_size(&sd))
+    let got = state_dict_get(&sd, "linear.weight")
+    print("got name:", got.name, "rows:", got.rows, "cols:", got.cols)
+    let blob = save_state_dict(&sd)
+    print("saved:", blob)
+    print("loaded:", load_state_dict_placeholder(blob))

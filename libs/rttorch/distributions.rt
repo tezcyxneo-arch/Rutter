@@ -1,0 +1,123 @@
+# rttorch/distributions.rt
+# Ported concepts from torch/distributions (basic distributions).
+# Simplified distribution objects with sample/log_prob helpers.
+
+struct Normal:
+    mean: Float
+    std: Float
+
+struct Bernoulli:
+    probs: Float
+
+struct Uniform:
+    low: Float
+    high: Float
+
+struct Categorical:
+    probs: List[Float]
+
+fn normal(mean: Float, std: Float) -> Normal:
+    return Normal { mean: mean, std: std }
+
+fn bernoulli(probs: Float) -> Bernoulli:
+    return Bernoulli { probs: probs }
+
+fn uniform_dist(low: Float, high: Float) -> Uniform:
+    return Uniform { low: low, high: high }
+
+fn categorical(probs: List[Float]) -> Categorical:
+    return Categorical { probs: probs }
+
+fn log_approx(x: Float) -> Float:
+    let mut v = x
+    if v < 0.0000000001:
+        v = 0.0000000001
+    let mut y = 0.0
+    if v > 1.0:
+        y = 1.0
+    if v < 1.0:
+        y = -1.0
+    let mut i = 0
+    while i < 30:
+        # exp approx
+        let mut term = 1.0
+        let mut sum = 1.0
+        let mut n = 1
+        while n < 30:
+            term = term * y / to_float(n)
+            sum = sum + term
+            n = n + 1
+        y = y - (sum - v) / sum
+        i = i + 1
+    return y
+
+fn normal_log_prob(d: &Normal, x: Float) -> Float:
+    # -0.5*log(2*pi*std^2) - ((x-mean)^2)/(2*std^2)
+    let var = d.std * d.std
+    let pi2 = 6.283185307179586
+    let z = x - d.mean
+    return -0.5 * log_approx(pi2 * var) - (z * z) / (2.0 * var)
+
+fn normal_sample(d: &Normal, pseudo_uniform: Float) -> Float:
+    # Deterministic pseudo-sample: map uniform [0,1] to mean + std*(2u-1)*1.5
+    let u = pseudo_uniform
+    return d.mean + d.std * (2.0 * u - 1.0) * 1.5
+
+fn bernoulli_log_prob(d: &Bernoulli, value: Float) -> Float:
+    let mut p = d.probs
+    if p < 0.0000001:
+        p = 0.0000001
+    if p > 0.9999999:
+        p = 0.9999999
+    if value >= 0.5:
+        return log_approx(p)
+    return log_approx(1.0 - p)
+
+fn bernoulli_sample(d: &Bernoulli, pseudo_uniform: Float) -> Int:
+    if pseudo_uniform < d.probs:
+        return 1
+    return 0
+
+fn uniform_log_prob(d: &Uniform, x: Float) -> Float:
+    if x < d.low or x > d.high:
+        return -1000000000.0
+    let w = d.high - d.low
+    return -log_approx(w)
+
+fn uniform_sample(d: &Uniform, pseudo_uniform: Float) -> Float:
+    return d.low + (d.high - d.low) * pseudo_uniform
+
+fn categorical_log_prob(d: &Categorical, index: Int) -> Float:
+    let mut p = d.probs[index]
+    if p < 0.0000000001:
+        p = 0.0000000001
+    return log_approx(p)
+
+fn categorical_sample(d: &Categorical, pseudo_uniform: Float) -> Int:
+    # cumulative prob sample
+    let mut cum = 0.0
+    let mut i = 0
+    while i < len(d.probs):
+        cum = cum + d.probs[i]
+        if pseudo_uniform <= cum:
+            return i
+        i = i + 1
+    return len(d.probs) - 1
+
+fn main():
+    print("== rttorch.distributions demo ==")
+    let n = normal(0.0, 1.0)
+    print("normal log_prob(0):", normal_log_prob(&n, 0.0))
+    print("normal sample(0.3):", normal_sample(&n, 0.3))
+
+    let b = bernoulli(0.7)
+    print("bernoulli log_prob(1):", bernoulli_log_prob(&b, 1.0))
+    print("bernoulli sample(0.2):", bernoulli_sample(&b, 0.2))
+
+    let u = uniform_dist(-1.0, 2.0)
+    print("uniform log_prob(0):", uniform_log_prob(&u, 0.0))
+    print("uniform sample(0.25):", uniform_sample(&u, 0.25))
+
+    let c = categorical([0.1, 0.2, 0.7])
+    print("categorical log_prob(2):", categorical_log_prob(&c, 2))
+    print("categorical sample(0.5):", categorical_sample(&c, 0.5))

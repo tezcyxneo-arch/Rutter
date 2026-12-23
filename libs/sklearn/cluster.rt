@@ -1,0 +1,163 @@
+﻿# sklearn.cluster (Rutter port)
+# Source inspirations:
+# - sklearn/cluster/_kmeans.py (KMeans)
+
+struct KMeans:
+    n_clusters: Int
+    max_iter: Int
+    centers: List[Float]
+    n_features: Int
+    inertia_: Float
+
+fn kmeans_new(n_clusters: Int, max_iter: Int) -> KMeans:
+    # Mirrors KMeans(n_clusters=..., max_iter=...)
+    return KMeans { n_clusters: n_clusters, max_iter: max_iter, centers: [], n_features: 0, inertia_: 0.0 }
+
+fn _dist_sq(X_flat: &List[Float], row: Int, n_features: Int, centers: &List[Float], c: Int) -> Float:
+    let mut total = 0.0
+    let mut j = 0
+    while j < n_features:
+        let d = X_flat[row * n_features + j] - centers[c * n_features + j]
+        total = total + d * d
+        j = j + 1
+    return total
+
+fn _nearest_center(X_flat: &List[Float], row: Int, n_features: Int, centers: &List[Float], n_clusters: Int) -> Int:
+    let mut best = 0
+    let mut best_dist = _dist_sq(X_flat, row, n_features, centers, 0)
+    let mut c = 1
+    while c < n_clusters:
+        let dist = _dist_sq(X_flat, row, n_features, centers, c)
+        if dist < best_dist:
+            best_dist = dist
+            best = c
+        c = c + 1
+    return best
+
+fn kmeans_fit(model: KMeans, X_flat: &List[Float], n_samples: Int, n_features: Int) -> KMeans:
+    # Lloyd's algorithm inspired by sklearn.cluster.KMeans.fit.
+    # Initialization: first n_clusters samples (deterministic, like init="deterministic" idea).
+    let mut centers: List[Float] = []
+    let mut c = 0
+    while c < model.n_clusters:
+        let mut j = 0
+        while j < n_features:
+            push(centers, X_flat[c * n_features + j])
+            j = j + 1
+        c = c + 1
+
+    let mut iter = 0
+    while iter < model.max_iter:
+        # assignment
+        let mut labels: List[Int] = []
+        let mut i = 0
+        while i < n_samples:
+            push(labels, _nearest_center(X_flat, i, n_features, &centers, model.n_clusters))
+            i = i + 1
+
+        # update
+        let mut new_centers: List[Float] = []
+        c = 0
+        while c < model.n_clusters:
+            let mut j = 0
+            while j < n_features:
+                push(new_centers, 0.0)
+                j = j + 1
+            c = c + 1
+
+        let mut counts: List[Int] = []
+        c = 0
+        while c < model.n_clusters:
+            push(counts, 0)
+            c = c + 1
+
+        i = 0
+        while i < n_samples:
+            let label = labels[i]
+            counts[label] = counts[label] + 1
+            let mut j = 0
+            while j < n_features:
+                new_centers[label * n_features + j] = new_centers[label * n_features + j] + X_flat[i * n_features + j]
+                j = j + 1
+            i = i + 1
+
+        c = 0
+        while c < model.n_clusters:
+            if counts[c] > 0:
+                let mut j = 0
+                while j < n_features:
+                    new_centers[c * n_features + j] = new_centers[c * n_features + j] / to_float(counts[c])
+                    j = j + 1
+            else:
+                let mut j = 0
+                while j < n_features:
+                    new_centers[c * n_features + j] = centers[c * n_features + j]
+                    j = j + 1
+            c = c + 1
+
+        centers = new_centers
+        iter = iter + 1
+
+    # inertia
+    let mut inertia = 0.0
+    let mut i = 0
+    while i < n_samples:
+        let label = _nearest_center(X_flat, i, n_features, &centers, model.n_clusters)
+        inertia = inertia + _dist_sq(X_flat, i, n_features, &centers, label)
+        i = i + 1
+
+    return KMeans { n_clusters: model.n_clusters, max_iter: model.max_iter, centers: centers, n_features: n_features, inertia_: inertia }
+
+fn kmeans_predict(model: &KMeans, X_flat: &List[Float], n_samples: Int, n_features: Int) -> List[Int]:
+    let mut out: List[Int] = []
+    let mut i = 0
+    while i < n_samples:
+        let mut best = 0
+        # distance to center 0
+        let mut best_dist = 0.0
+        let mut j0 = 0
+        while j0 < n_features:
+            let d0 = X_flat[i * n_features + j0] - model.centers[0 * n_features + j0]
+            best_dist = best_dist + d0 * d0
+            j0 = j0 + 1
+        let mut c = 1
+        while c < model.n_clusters:
+            let mut dist = 0.0
+            let mut j = 0
+            while j < n_features:
+                let d = X_flat[i * n_features + j] - model.centers[c * n_features + j]
+                dist = dist + d * d
+                j = j + 1
+            if dist < best_dist:
+                best_dist = dist
+                best = c
+            c = c + 1
+        push(out, best)
+        i = i + 1
+    return out
+
+fn kmeans_fit_predict(model: KMeans, X_flat: &List[Float], n_samples: Int, n_features: Int) -> List[Int]:
+    let fitted = kmeans_fit(model, X_flat, n_samples, n_features)
+    return kmeans_predict(&fitted, X_flat, n_samples, n_features)
+
+fn main():
+    print("=== cluster (KMeans) demo ===")
+    # Two obvious clusters in 2D
+    let X = [
+        1.0, 2.0,
+        1.5, 1.8,
+        1.2, 2.1,
+        5.0, 8.0,
+        6.0, 9.0,
+        5.5, 8.5
+    ]
+    let km = kmeans_fit(kmeans_new(2, 20), &X, 6, 2)
+    let labels = kmeans_predict(&km, &X, 6, 2)
+    print("label0=" + str(labels[0]))
+    print("label1=" + str(labels[1]))
+    print("label3=" + str(labels[3]))
+    print("label4=" + str(labels[4]))
+    print("inertia=" + str(km.inertia_))
+    print("center0_0=" + str(km.centers[0]))
+
+

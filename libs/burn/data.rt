@@ -1,0 +1,93 @@
+﻿# Burn data/dataloader ported to Rutter (representative subset).
+# Source: burn/crates/burn-dataset/src/{dataset, transform, dataloader} concepts.
+# Preserves: Dataset/Batcher/DataLoader naming and batching flow.
+
+struct Dataset:
+    items: List[Float]   # flattened samples (demo)
+    sample_len: Int
+
+fn dataset_new(items: List[Float], sample_len: Int) -> Dataset:
+    return Dataset { items: items, sample_len: sample_len }
+
+fn dataset_len(ds: &Dataset) -> Int:
+    if ds.sample_len <= 0:
+        return 0
+    return len(ds.items) / ds.sample_len
+
+fn dataset_get(ds: &Dataset, index: Int) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    let base = index * ds.sample_len
+    while i < ds.sample_len:
+        push(out, ds.items[base + i])
+        i = i + 1
+    return out
+
+struct Batch:
+    data: List[Float]
+    batch_size: Int
+    sample_len: Int
+
+struct DataLoader:
+    dataset: Dataset
+    batch_size: Int
+    shuffle: Bool
+
+fn dataloader_new(dataset: Dataset, batch_size: Int, shuffle: Bool) -> DataLoader:
+    return DataLoader { dataset: dataset, batch_size: batch_size, shuffle: shuffle }
+
+fn dataloader_num_batches(loader: &DataLoader) -> Int:
+    let mut n = 0
+    if loader.dataset.sample_len > 0:
+        n = len(loader.dataset.items) / loader.dataset.sample_len
+    if loader.batch_size <= 0:
+        return 0
+    let mut batches = n / loader.batch_size
+    if n % loader.batch_size != 0:
+        batches = batches + 1
+    return batches
+
+fn dataloader_next_batch(loader: &DataLoader, batch_index: Int) -> Batch:
+    # Deterministic "shuffle" placeholder: just offsets indices (conceptual).
+    let mut total = 0
+    if loader.dataset.sample_len > 0:
+        total = len(loader.dataset.items) / loader.dataset.sample_len
+    let start = batch_index * loader.batch_size
+    let mut count = 0
+    let mut data: List[Float] = []
+    let mut i = 0
+    while i < loader.batch_size:
+        let mut idx = start + i
+        if idx >= total:
+            i = i + 1
+            continue
+        if loader.shuffle:
+            idx = (idx * 7 + 3) % total
+        let base = idx * loader.dataset.sample_len
+        let mut j = 0
+        while j < loader.dataset.sample_len:
+            push(data, loader.dataset.items[base + j])
+            j = j + 1
+        count = count + 1
+        i = i + 1
+    return Batch { data: data, batch_size: count, sample_len: loader.dataset.sample_len }
+
+fn main():
+    # 4 samples of length 3
+    let ds = dataset_new([1.0,2.0,3.0, 4.0,5.0,6.0, 7.0,8.0,9.0, 10.0,11.0,12.0], 3)
+    print("dataset len:")
+    print(dataset_len(&ds))
+    print("sample 2:")
+    print(dataset_get(&ds, 2))
+
+    let loader = dataloader_new(ds, 2, false)
+    print("num batches:")
+    print(dataloader_num_batches(&loader))
+    let b0 = dataloader_next_batch(&loader, 0)
+    print("batch 0 size:")
+    print(b0.batch_size)
+    print("batch 0 data:")
+    print(b0.data)
+    let b1 = dataloader_next_batch(&loader, 1)
+    print("batch 1 data:")
+    print(b1.data)

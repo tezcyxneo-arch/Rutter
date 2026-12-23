@@ -1,0 +1,177 @@
+﻿# Ported concepts from:
+# - transformers/src/transformers/generation/logits_process.py
+# LogitsProcessor / LogitsWarper simplified implementations.
+
+fn copy_scores(scores: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for s in scores:
+        push(out, s)
+    return out
+
+fn temperature_logits_warper(scores: &List[Float], temperature: Float) -> List[Float]:
+    # TemperatureLogitsWarper
+    let mut out: List[Float] = []
+    if temperature <= 0.0:
+        return copy_scores(scores)
+    for s in scores:
+        push(out, s / temperature)
+    return out
+
+fn min_length_logits_processor(scores: &List[Float], input_len: Int, min_length: Int, eos_token_id: Int) -> List[Float]:
+    # MinLengthLogitsProcessor: block EOS before min_length
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(scores):
+        let mut v = scores[i]
+        if input_len < min_length and i == eos_token_id:
+            v = 0.0 - 1000000000.0
+        push(out, v)
+        i = i + 1
+    return out
+
+fn repetition_penalty_logits_processor(scores: &List[Float], input_ids: &List[Int], penalty: Float) -> List[Float]:
+    # RepetitionPenaltyLogitsProcessor (simplified)
+    if penalty == 1.0:
+        return copy_scores(scores)
+    let mut out = copy_scores(scores)
+    for token_id in input_ids:
+        if token_id >= 0 and token_id < len(out):
+            let score = out[token_id]
+            if score < 0.0:
+                out[token_id] = score * penalty
+            else:
+                out[token_id] = score / penalty
+    return out
+
+fn no_repeat_ngram_logits_processor(scores: &List[Float], input_ids: &List[Int], ngram_size: Int) -> List[Float]:
+    # NoRepeatNGramLogitsProcessor (simplified for bigrams/trigrams)
+    if ngram_size <= 0 or len(input_ids) < ngram_size - 1:
+        return copy_scores(scores)
+    let mut out = copy_scores(scores)
+    # block tokens that would create a seen ngram of size ngram_size
+    let n = ngram_size
+    let start = len(input_ids) - (n - 1)
+    let mut i = 0
+    while i + n - 1 <= len(input_ids):
+        let mut match_prev = true
+        let mut j = 0
+        while j < n - 1:
+            if input_ids[i + j] != input_ids[start + j]:
+                match_prev = false
+            j = j + 1
+        if match_prev:
+            let banned = input_ids[i + n - 1]
+            if banned >= 0 and banned < len(out):
+                out[banned] = 0.0 - 1000000000.0
+        i = i + 1
+    return out
+
+fn forced_bos_logits_processor(scores: &List[Float], bos_token_id: Int) -> List[Float]:
+    # Force BOS as first token.
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(scores):
+        if i == bos_token_id:
+            push(out, 0.0)
+        else:
+            push(out, 0.0 - 1000000000.0)
+        i = i + 1
+    return out
+
+fn top_k_logits_warper(scores: &List[Float], top_k: Int) -> List[Float]:
+    # TopKLogitsWarper: keep top_k, mask others.
+    if top_k <= 0 or top_k >= len(scores):
+        return copy_scores(scores)
+    let threshold = kth_largest(scores, top_k)
+    let mut out: List[Float] = []
+    for s in scores:
+        if s >= threshold:
+            push(out, s)
+        else:
+            push(out, 0.0 - 1000000000.0)
+    return out
+
+fn kth_largest(scores: &List[Float], k: Int) -> Float:
+    let mut used: List[Bool] = []
+    for s in scores:
+        push(used, false)
+    let mut count = 0
+    let mut current = 0.0 - 1000000000.0
+    while count < k:
+        let mut best_idx = -1
+        let mut best_val = 0.0 - 1000000000.0
+        let mut i = 0
+        while i < len(scores):
+            if used[i] == false:
+                if best_idx == -1 or scores[i] > best_val:
+                    best_val = scores[i]
+                    best_idx = i
+            i = i + 1
+        if best_idx == -1:
+            return current
+        used[best_idx] = true
+        current = best_val
+        count = count + 1
+    return current
+
+fn top_p_logits_warper(scores: &List[Float], top_p: Float) -> List[Float]:
+    # TopPLogitsWarper (nucleus): keep smallest set with cumprob >= top_p.
+    if top_p >= 1.0:
+        return copy_scores(scores)
+    let probs = softmax(scores)
+    let mut used: List[Bool] = []
+    let mut i = 0
+    while i < len(probs):
+        push(used, false)
+        i = i + 1
+    let mut sorted: List[Int] = []
+    let mut picked = 0
+    while picked < len(probs):
+        let mut best = -1
+        let mut best_p = 0.0 - 1.0
+        let mut j = 0
+        while j < len(probs):
+            if used[j] == false:
+                if best == -1 or probs[j] > best_p:
+                    best = j
+                    best_p = probs[j]
+            j = j + 1
+        push(sorted, best)
+        used[best] = true
+        picked = picked + 1
+
+    let mut cum = 0.0
+    let mut keep: List[Bool] = []
+    i = 0
+    while i < len(probs):
+        push(keep, false)
+        i = i + 1
+    let mut k = 0
+    let mut done = false
+    while k < len(sorted) and done == false:
+        let idx = sorted[k]
+        keep[idx] = true
+        cum = cum + probs[idx]
+        if cum >= top_p:
+            done = true
+        k = k + 1
+
+    let mut out: List[Float] = []
+    i = 0
+    while i < len(scores):
+        if keep[i]:
+            push(out, scores[i])
+        else:
+            push(out, 0.0 - 1000000000.0)
+        i = i + 1
+    return out
+
+fn main():
+    let scores = [0.1, 2.0, 0.5, 0.3, 1.0]
+    print("temp:", temperature_logits_warper(&scores, 0.7))
+    print("top_k2:", top_k_logits_warper(&scores, 2))
+    print("top_p0.8:", top_p_logits_warper(&scores, 0.8))
+
+    let input_ids = [1, 2, 2]
+    print("rep_penalty:", repetition_penalty_logits_processor(&scores, &input_ids, 1.2))
+    print("min_len block eos:", min_length_logits_processor(&scores, 1, 5, 1))

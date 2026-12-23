@@ -1,0 +1,110 @@
+﻿# Ported concepts from:
+# - transformers/src/transformers/generation/configuration_utils.py
+# GenerationConfig and GenerationMode.
+
+enum GenerationMode:
+    GreedySearch
+    Sample
+    BeamSearch
+    BeamSample
+    AssistedGeneration
+
+struct GenerationConfig:
+    max_length: Int
+    max_new_tokens: Int
+    min_length: Int
+    min_new_tokens: Int
+    do_sample: Bool
+    num_beams: Int
+    num_return_sequences: Int
+    temperature: Float
+    top_k: Int
+    top_p: Float
+    repetition_penalty: Float
+    length_penalty: Float
+    no_repeat_ngram_size: Int
+    eos_token_id: Int
+    pad_token_id: Int
+    bos_token_id: Int
+    early_stopping: Bool
+
+fn generation_config_default() -> GenerationConfig:
+    return GenerationConfig {
+        max_length: 20,
+        max_new_tokens: 20,
+        min_length: 0,
+        min_new_tokens: 0,
+        do_sample: false,
+        num_beams: 1,
+        num_return_sequences: 1,
+        temperature: 1.0,
+        top_k: 50,
+        top_p: 1.0,
+        repetition_penalty: 1.0,
+        length_penalty: 1.0,
+        no_repeat_ngram_size: 0,
+        eos_token_id: 2,
+        pad_token_id: 0,
+        bos_token_id: 1,
+        early_stopping: false,
+    }
+
+fn generation_config_greedy() -> GenerationConfig:
+    let mut cfg = generation_config_default()
+    cfg.do_sample = false
+    cfg.num_beams = 1
+    cfg.max_new_tokens = 8
+    return cfg
+
+fn generation_config_sample() -> GenerationConfig:
+    let mut cfg = generation_config_default()
+    cfg.do_sample = true
+    cfg.num_beams = 1
+    cfg.temperature = 0.8
+    cfg.top_k = 50
+    cfg.top_p = 0.95
+    cfg.max_new_tokens = 8
+    return cfg
+
+fn generation_config_beam() -> GenerationConfig:
+    let mut cfg = generation_config_default()
+    cfg.do_sample = false
+    cfg.num_beams = 4
+    cfg.length_penalty = 1.0
+    cfg.early_stopping = true
+    cfg.max_new_tokens = 8
+    return cfg
+
+fn get_generation_mode(cfg: &GenerationConfig) -> GenerationMode:
+    # Simplified from GenerationConfig.get_generation_mode
+    if cfg.do_sample == false and cfg.num_beams == 1:
+        return GenerationMode.GreedySearch
+    if cfg.do_sample and cfg.num_beams == 1:
+        return GenerationMode.Sample
+    if cfg.do_sample == false and cfg.num_beams > 1:
+        return GenerationMode.BeamSearch
+    if cfg.do_sample and cfg.num_beams > 1:
+        return GenerationMode.BeamSample
+    return GenerationMode.GreedySearch
+
+fn mode_name(mode: GenerationMode) -> Str:
+    match mode:
+        GenerationMode.GreedySearch:
+            return "greedy_search"
+        GenerationMode.Sample:
+            return "sample"
+        GenerationMode.BeamSearch:
+            return "beam_search"
+        GenerationMode.BeamSample:
+            return "beam_sample"
+        GenerationMode.AssistedGeneration:
+            return "assisted_generation"
+
+fn main():
+    let g = generation_config_greedy()
+    let s = generation_config_sample()
+    let b = generation_config_beam()
+
+    print("greedy:", mode_name(get_generation_mode(&g)), "max_new_tokens:", g.max_new_tokens)
+    print("sample:", mode_name(get_generation_mode(&s)), "temp:", s.temperature, "top_p:", s.top_p)
+    print("beam:", mode_name(get_generation_mode(&b)), "num_beams:", b.num_beams)

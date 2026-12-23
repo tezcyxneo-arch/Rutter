@@ -1,0 +1,125 @@
+﻿# Ported concepts from:
+# - transformers/src/transformers/modeling_outputs.py
+# Simplified output dataclasses for common model heads.
+
+struct BaseModelOutput:
+    last_hidden_state: List[Float]
+    hidden_states: List[Float]
+    attentions: List[Float]
+
+struct BaseModelOutputWithPooling:
+    last_hidden_state: List[Float]
+    pooler_output: List[Float]
+    hidden_states: List[Float]
+    attentions: List[Float]
+
+struct BaseModelOutputWithPast:
+    last_hidden_state: List[Float]
+    past_key_values_len: Int
+    hidden_states: List[Float]
+    attentions: List[Float]
+
+struct CausalLMOutput:
+    loss: Float
+    logits: List[Float]
+    past_key_values_len: Int
+    hidden_states: List[Float]
+    attentions: List[Float]
+
+struct MaskedLMOutput:
+    loss: Float
+    logits: List[Float]
+    hidden_states: List[Float]
+    attentions: List[Float]
+
+struct SequenceClassifierOutput:
+    loss: Float
+    logits: List[Float]
+    hidden_states: List[Float]
+    attentions: List[Float]
+
+struct TokenClassifierOutput:
+    loss: Float
+    logits: List[Float]
+    hidden_states: List[Float]
+    attentions: List[Float]
+
+struct QuestionAnsweringModelOutput:
+    loss: Float
+    start_logits: List[Float]
+    end_logits: List[Float]
+    hidden_states: List[Float]
+    attentions: List[Float]
+
+struct Seq2SeqLMOutput:
+    loss: Float
+    logits: List[Float]
+    past_key_values_len: Int
+    decoder_hidden_states: List[Float]
+    encoder_last_hidden_state: List[Float]
+
+struct ImageClassifierOutput:
+    loss: Float
+    logits: List[Float]
+    hidden_states: List[Float]
+
+struct BaseModelOutputWithPoolingAndNoAttention:
+    last_hidden_state: List[Float]
+    pooler_output: List[Float]
+    hidden_states: List[Float]
+
+fn base_model_output(last_hidden_state: List[Float]) -> BaseModelOutput:
+    return BaseModelOutput { last_hidden_state: last_hidden_state, hidden_states: [], attentions: [] }
+
+fn base_model_output_with_pooling(last_hidden_state: List[Float], pooler_output: List[Float]) -> BaseModelOutputWithPooling:
+    return BaseModelOutputWithPooling { last_hidden_state: last_hidden_state, pooler_output: pooler_output, hidden_states: [], attentions: [] }
+
+fn causal_lm_output(logits: List[Float]) -> CausalLMOutput:
+    return CausalLMOutput { loss: 0.0, logits: logits, past_key_values_len: 0, hidden_states: [], attentions: [] }
+
+fn masked_lm_output(logits: List[Float]) -> MaskedLMOutput:
+    return MaskedLMOutput { loss: 0.0, logits: logits, hidden_states: [], attentions: [] }
+
+fn sequence_classifier_output(logits: List[Float]) -> SequenceClassifierOutput:
+    return SequenceClassifierOutput { loss: 0.0, logits: logits, hidden_states: [], attentions: [] }
+
+fn qa_output(start_logits: List[Float], end_logits: List[Float]) -> QuestionAnsweringModelOutput:
+    return QuestionAnsweringModelOutput { loss: 0.0, start_logits: start_logits, end_logits: end_logits, hidden_states: [], attentions: [] }
+
+fn seq2seq_lm_output(logits: List[Float], encoder_last_hidden_state: List[Float]) -> Seq2SeqLMOutput:
+    return Seq2SeqLMOutput { loss: 0.0, logits: logits, past_key_values_len: 0, decoder_hidden_states: [], encoder_last_hidden_state: encoder_last_hidden_state }
+
+fn image_classifier_output(logits: List[Float]) -> ImageClassifierOutput:
+    return ImageClassifierOutput { loss: 0.0, logits: logits, hidden_states: [] }
+
+fn main():
+    let hs = [0.1, 0.2, 0.3, 0.4]
+    let base = base_model_output(hs)
+    print("BaseModelOutput.last_hidden_state len:", len(base.last_hidden_state))
+
+    let hs2 = [0.1, 0.2, 0.3, 0.4]
+    let pooled = [0.5, 0.6]
+    let bop = base_model_output_with_pooling(hs2, pooled)
+    print("pooler_output:", bop.pooler_output)
+
+    let logits = [0.1, 0.9, -0.2]
+    let clm = causal_lm_output(logits)
+    print("CausalLMOutput logits_len:", len(clm.logits))
+    let logits2 = [0.1, 0.9, -0.2]
+    print("next_token:", argmax(logits2))
+
+    let logits3 = [0.1, 0.9, -0.2]
+    let mlm = masked_lm_output(logits3)
+    print("MaskedLMOutput loss:", mlm.loss)
+
+    let sc = sequence_classifier_output([0.2, 0.8])
+    print("SequenceClassifierOutput logits_len:", len(sc.logits))
+
+    let qa = qa_output([0.1, 0.7, 0.2], [0.0, 0.1, 0.9])
+    print("QA start/end lens:", len(qa.start_logits), len(qa.end_logits))
+
+    let s2s = seq2seq_lm_output([0.3, 0.4, 0.3], [0.1, 0.2, 0.3, 0.4])
+    print("Seq2Seq encoder_len:", len(s2s.encoder_last_hidden_state))
+
+    let img = image_classifier_output([0.1, 0.2, 0.7])
+    print("ImageClassifier logits_len:", len(img.logits))

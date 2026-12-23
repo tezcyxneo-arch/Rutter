@@ -1,0 +1,77 @@
+# rttorch/vision.rt
+# Ported concepts from torchvision-like surface (transforms/datasets/models stubs).
+# Rutter port provides recognizable names and simple tensor/list transforms.
+
+struct ImageTensor:
+    data: List[Float]
+    channels: Int
+    height: Int
+    width: Int
+
+struct Normalize:
+    mean: Float
+    std: Float
+
+struct Resize:
+    height: Int
+    width: Int
+
+fn image_tensor(data: List[Float], channels: Int, height: Int, width: Int) -> ImageTensor:
+    return ImageTensor { data: data, channels: channels, height: height, width: width }
+
+fn normalize_create(mean: Float, std: Float) -> Normalize:
+    # torchvision.transforms.Normalize
+    return Normalize { mean: mean, std: std }
+
+fn normalize_apply(t: &Normalize, data: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for x in data:
+        push(out, (x - t.mean) / t.std)
+    return out
+
+fn resize_create(height: Int, width: Int) -> Resize:
+    # torchvision.transforms.Resize (stub metadata only)
+    return Resize { height: height, width: width }
+
+fn to_tensor_flat(pixels: &List[Int]) -> List[Float]:
+    # torchvision.transforms.ToTensor-like (scale 0..255 to 0..1)
+    let mut out: List[Float] = []
+    for p in pixels:
+        push(out, to_float(p) / 255.0)
+    return out
+
+fn center_crop_1d(data: &List[Float], crop_size: Int) -> List[Float]:
+    # Simplified 1D crop stand-in.
+    let mut out: List[Float] = []
+    let n = len(data)
+    let mut start = 0
+    if n > crop_size:
+        start = (n - crop_size) / 2
+    let mut i = 0
+    let mut idx = start
+    while i < crop_size and idx < n:
+        push(out, data[idx])
+        i = i + 1
+        idx = idx + 1
+    return out
+
+fn horizontal_flip_1d(data: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = len(data) - 1
+    while i >= 0:
+        push(out, data[i])
+        i = i - 1
+    return out
+
+fn main():
+    print("== rttorch.vision demo ==")
+    let pixels = [0, 128, 255]
+    let t = to_tensor_flat(&pixels)
+    print("to_tensor:", t)
+    let n = normalize_create(0.5, 0.5)
+    print("normalize:", normalize_apply(&n, &t))
+    let img = image_tensor(t, 1, 1, 3)
+    print("image shape:", img.channels, img.height, img.width)
+    let v = [1.0, 2.0, 3.0, 4.0, 5.0]
+    print("center_crop_1d:", center_crop_1d(&v, 3))
+    print("hflip:", horizontal_flip_1d(&v))

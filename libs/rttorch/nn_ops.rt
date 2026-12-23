@@ -1,0 +1,273 @@
+# rttorch/nn_ops.rt
+# Ported concepts from torch/nn/modules (conv, pooling, batchnorm, embedding, dropout, flatten).
+# Simplified but recognizable Rutter implementations.
+
+struct Conv1d:
+    in_channels: Int
+    out_channels: Int
+    kernel_size: Int
+    stride: Int
+    weight: List[Float]
+    bias: List[Float]
+    use_bias: Bool
+
+struct MaxPool1d:
+    kernel_size: Int
+    stride: Int
+
+struct AvgPool1d:
+    kernel_size: Int
+    stride: Int
+
+struct BatchNorm1d:
+    num_features: Int
+    eps: Float
+    momentum: Float
+    weight: List[Float]
+    bias: List[Float]
+    running_mean: List[Float]
+    running_var: List[Float]
+
+struct LayerNorm1D:
+    normalized_shape: Int
+    eps: Float
+    weight: List[Float]
+    bias: List[Float]
+
+struct Embedding:
+    num_embeddings: Int
+    embedding_dim: Int
+    weight: List[Float]
+
+struct Dropout:
+    p: Float
+    training: Bool
+
+struct Flatten:
+    start_dim: Int
+    end_dim: Int
+
+fn conv1d_create(in_channels: Int, out_channels: Int, kernel_size: Int, stride: Int, use_bias: Bool) -> Conv1d:
+    # Mirrors torch.nn.Conv1d weight shape (out_channels, in_channels, kernel_size)
+    let mut weight: List[Float] = []
+    let mut i = 0
+    let total = out_channels * in_channels * kernel_size
+    while i < total:
+        let mut v = 0.01 * to_float((i % 7) - 3)
+        push(weight, v)
+        i = i + 1
+    let mut bias: List[Float] = []
+    let mut j = 0
+    while j < out_channels:
+        push(bias, 0.0)
+        j = j + 1
+    return Conv1d { in_channels: in_channels, out_channels: out_channels, kernel_size: kernel_size, stride: stride, weight: weight, bias: bias, use_bias: use_bias }
+
+fn conv1d_forward(m: &Conv1d, input: &List[Float]) -> List[Float]:
+    # Simplified single-channel-group 1D conv over a flat 1D signal.
+    # Treats input length as L and produces out_channels * L_out (flattened).
+    let l_in = len(input)
+    let mut l_out = 0
+    if m.stride > 0:
+        l_out = (l_in - m.kernel_size) / m.stride + 1
+    if l_out < 0:
+        l_out = 0
+    let mut out: List[Float] = []
+    let mut oc = 0
+    while oc < m.out_channels:
+        let mut t = 0
+        while t < l_out:
+            let mut acc = 0.0
+            let mut k = 0
+            while k < m.kernel_size:
+                let in_idx = t * m.stride + k
+                let w_idx = (oc * m.in_channels * m.kernel_size) + k
+                if in_idx < l_in:
+                    acc = acc + m.weight[w_idx] * input[in_idx]
+                k = k + 1
+            if m.use_bias:
+                acc = acc + m.bias[oc]
+            push(out, acc)
+            t = t + 1
+        oc = oc + 1
+    return out
+
+fn maxpool1d_create(kernel_size: Int, stride: Int) -> MaxPool1d:
+    return MaxPool1d { kernel_size: kernel_size, stride: stride }
+
+fn maxpool1d_forward(m: &MaxPool1d, input: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i + m.kernel_size <= len(input):
+        let mut best = input[i]
+        let mut j = 1
+        while j < m.kernel_size:
+            let v = input[i + j]
+            if v > best:
+                best = v
+            j = j + 1
+        push(out, best)
+        i = i + m.stride
+    return out
+
+fn avgpool1d_create(kernel_size: Int, stride: Int) -> AvgPool1d:
+    return AvgPool1d { kernel_size: kernel_size, stride: stride }
+
+fn avgpool1d_forward(m: &AvgPool1d, input: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i + m.kernel_size <= len(input):
+        let mut sum = 0.0
+        let mut j = 0
+        while j < m.kernel_size:
+            sum = sum + input[i + j]
+            j = j + 1
+        push(out, sum / to_float(m.kernel_size))
+        i = i + m.stride
+    return out
+
+fn batchnorm1d_create(num_features: Int) -> BatchNorm1d:
+    let mut weight: List[Float] = []
+    let mut bias: List[Float] = []
+    let mut rm: List[Float] = []
+    let mut rv: List[Float] = []
+    let mut i = 0
+    while i < num_features:
+        push(weight, 1.0)
+        push(bias, 0.0)
+        push(rm, 0.0)
+        push(rv, 1.0)
+        i = i + 1
+    return BatchNorm1d { num_features: num_features, eps: 0.00001, momentum: 0.1, weight: weight, bias: bias, running_mean: rm, running_var: rv }
+
+fn batchnorm1d_forward(m: &BatchNorm1d, input: &List[Float]) -> List[Float]:
+    # Simplified per-feature normalization over a 1D vector.
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(input):
+        let mut meanv = 0.0
+        let mut varv = 1.0
+        if i < len(m.running_mean):
+            meanv = m.running_mean[i]
+            varv = m.running_var[i]
+        let mut gamma = 1.0
+        let mut beta = 0.0
+        if i < len(m.weight):
+            gamma = m.weight[i]
+            beta = m.bias[i]
+        let xhat = (input[i] - meanv) / sqrt(varv + m.eps)
+        push(out, gamma * xhat + beta)
+        i = i + 1
+    return out
+
+fn layernorm1d_create(normalized_shape: Int) -> LayerNorm1D:
+    let mut weight: List[Float] = []
+    let mut bias: List[Float] = []
+    let mut i = 0
+    while i < normalized_shape:
+        push(weight, 1.0)
+        push(bias, 0.0)
+        i = i + 1
+    return LayerNorm1D { normalized_shape: normalized_shape, eps: 0.00001, weight: weight, bias: bias }
+
+fn layernorm1d_forward(m: &LayerNorm1D, input: &List[Float]) -> List[Float]:
+    let mut meanv = 0.0
+    for x in input:
+        meanv = meanv + x
+    if len(input) > 0:
+        meanv = meanv / to_float(len(input))
+    let mut varv = 0.0
+    for x in input:
+        let d = x - meanv
+        varv = varv + d * d
+    if len(input) > 0:
+        varv = varv / to_float(len(input))
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(input):
+        let xhat = (input[i] - meanv) / sqrt(varv + m.eps)
+        let mut gamma = 1.0
+        let mut beta = 0.0
+        if i < len(m.weight):
+            gamma = m.weight[i]
+            beta = m.bias[i]
+        push(out, gamma * xhat + beta)
+        i = i + 1
+    return out
+
+fn embedding_create(num_embeddings: Int, embedding_dim: Int) -> Embedding:
+    let mut weight: List[Float] = []
+    let mut i = 0
+    let total = num_embeddings * embedding_dim
+    while i < total:
+        push(weight, 0.01 * to_float((i % 11) - 5))
+        i = i + 1
+    return Embedding { num_embeddings: num_embeddings, embedding_dim: embedding_dim, weight: weight }
+
+fn embedding_forward(m: &Embedding, index: Int) -> List[Float]:
+    let mut out: List[Float] = []
+    if index < 0 or index >= m.num_embeddings:
+        let mut i = 0
+        while i < m.embedding_dim:
+            push(out, 0.0)
+            i = i + 1
+        return out
+    let base = index * m.embedding_dim
+    let mut j = 0
+    while j < m.embedding_dim:
+        push(out, m.weight[base + j])
+        j = j + 1
+    return out
+
+fn dropout_create(p: Float, training: Bool) -> Dropout:
+    return Dropout { p: p, training: training }
+
+fn dropout_forward(m: &Dropout, input: &List[Float]) -> List[Float]:
+    # Deterministic stub: in training, zero elements where index is "dropped" by pattern.
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(input):
+        if m.training and m.p > 0.0:
+            # drop every n-th element based on p
+            let step = to_int(1.0 / m.p)
+            if step > 0 and (i % step) == 0:
+                push(out, 0.0)
+            else:
+                push(out, input[i])
+        else:
+            push(out, input[i])
+        i = i + 1
+    return out
+
+fn flatten_create(start_dim: Int, end_dim: Int) -> Flatten:
+    return Flatten { start_dim: start_dim, end_dim: end_dim }
+
+fn flatten_forward(m: &Flatten, input: &List[Float]) -> List[Float]:
+    # For 1D flat representation this is identity; kept for API parity.
+    return input
+
+fn main():
+    print("== rttorch.nn_ops demo ==")
+    let conv = conv1d_create(1, 2, 3, 1, true)
+    let signal = [1.0, 2.0, 3.0, 4.0, 5.0]
+    print("conv1d:", conv1d_forward(&conv, &signal))
+
+    let mp = maxpool1d_create(2, 2)
+    print("maxpool1d:", maxpool1d_forward(&mp, &signal))
+    let ap = avgpool1d_create(2, 2)
+    print("avgpool1d:", avgpool1d_forward(&ap, &signal))
+
+    let bn = batchnorm1d_create(5)
+    print("batchnorm1d:", batchnorm1d_forward(&bn, &signal))
+
+    let ln = layernorm1d_create(5)
+    print("layernorm1d:", layernorm1d_forward(&ln, &signal))
+
+    let emb = embedding_create(10, 4)
+    print("embedding(3):", embedding_forward(&emb, 3))
+
+    let drop = dropout_create(0.5, true)
+    print("dropout:", dropout_forward(&drop, &signal))
+
+    let fl = flatten_create(1, -1)
+    print("flatten:", flatten_forward(&fl, &signal))

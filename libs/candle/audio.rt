@@ -1,0 +1,106 @@
+﻿# Candle audio helpers (ported conceptually from candle-examples audio pipelines).
+# Source: https://github.com/huggingface/candle (audio examples: whisper/audio preprocessing patterns)
+
+fn clamp_pcm(x: Float) -> Float:
+    let mut v = x
+    if v > 1.0:
+        v = 1.0
+    if v < -1.0:
+        v = -1.0
+    return v
+
+fn normalize_pcm(samples: &List[Float]) -> List[Float]:
+    let mut maxv = 0.0
+    for s in samples:
+        let mut a = s
+        if a < 0.0:
+            a = -a
+        if a > maxv:
+            maxv = a
+    let mut out: List[Float] = []
+    if maxv == 0.0:
+        let mut i = 0
+        while i < len(samples):
+            push(out, samples[i])
+            i = i + 1
+    else:
+        let mut j = 0
+        while j < len(samples):
+            push(out, samples[j] / maxv)
+            j = j + 1
+    return out
+
+fn frame_signal(samples: &List[Float], frame_len: Int, hop: Int) -> List[Float]:
+    # Returns flattened frames [num_frames * frame_len], zero-padded.
+    let mut out: List[Float] = []
+    let n = len(samples)
+    let mut start = 0
+    while start < n:
+        let mut i = 0
+        while i < frame_len:
+            let idx = start + i
+            if idx < n:
+                push(out, samples[idx])
+            else:
+                push(out, 0.0)
+            i = i + 1
+        start = start + hop
+    return out
+
+fn hann_window(frame_len: Int) -> List[Float]:
+    # Hann window: 0.5 - 0.5*cos(2*pi*n/(N-1))
+    let mut out: List[Float] = []
+    let mut n = 0
+    while n < frame_len:
+        let denom = frame_len - 1
+        let mut w = 1.0
+        if denom > 0:
+            # cosine approximation via Taylor
+            let x = 2.0 * 3.141592653589793 * to_float(n) / to_float(denom)
+            let x2 = x * x
+            let x4 = x2 * x2
+            let x6 = x4 * x2
+            let cosx = 1.0 - x2 / 2.0 + x4 / 24.0 - x6 / 720.0
+            w = 0.5 - 0.5 * cosx
+        push(out, w)
+        n = n + 1
+    return out
+
+fn apply_window(frame: &List[Float], window: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(frame):
+        push(out, frame[i] * window[i])
+        i = i + 1
+    return out
+
+fn energy(frame: &List[Float]) -> Float:
+    let mut s = 0.0
+    for x in frame:
+        s = s + x * x
+    return s / to_float(len(frame))
+
+fn main():
+    print("== candle audio demo ==")
+    let pcm = [0.0, 0.2, -0.4, 0.8, -1.2]
+    print("clamped:")
+    let mut clamped: List[Float] = []
+    for x in pcm:
+        push(clamped, clamp_pcm(x))
+    print(clamped)
+    print("normalized:")
+    print(normalize_pcm(&clamped))
+
+    let frames = frame_signal(&clamped, 4, 2)
+    print("frames flat (len=4,hop=2):")
+    print(frames)
+
+    let win = hann_window(4)
+    print("hann window:")
+    print(win)
+    let frame0 = [0.0, 0.2, -0.4, 0.8]
+    let windowed = apply_window(&frame0, &win)
+    print("windowed frame0:")
+    print(windowed)
+    print("energy:")
+    print(energy(&frame0))

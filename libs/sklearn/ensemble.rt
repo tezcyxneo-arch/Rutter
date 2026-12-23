@@ -1,0 +1,328 @@
+﻿# sklearn.ensemble (Rutter port)
+# Source inspirations:
+# - sklearn/ensemble/_bagging.py (BaggingClassifier concept)
+# - sklearn/ensemble/_forest.py (RandomForestClassifier concept simplified)
+# - sklearn/ensemble/_gb.py (GradientBoostingRegressor simplified)
+
+struct DecisionStumpClassifier:
+    feature_index: Int
+    threshold: Float
+    left_label: Int
+    right_label: Int
+
+fn _gini(y: &List[Int], indices: &List[Int]) -> Float:
+    if len(indices) == 0:
+        return 0.0
+    let mut c0 = 0
+    let mut c1 = 0
+    let mut i = 0
+    while i < len(indices):
+        if y[indices[i]] == 0:
+            c0 = c0 + 1
+        else:
+            c1 = c1 + 1
+        i = i + 1
+    let n = to_float(len(indices))
+    let p0 = to_float(c0) / n
+    let p1 = to_float(c1) / n
+    return 1.0 - p0 * p0 - p1 * p1
+
+fn _majority_label(y: &List[Int], indices: &List[Int]) -> Int:
+    let mut c0 = 0
+    let mut c1 = 0
+    let mut i = 0
+    while i < len(indices):
+        if y[indices[i]] == 0:
+            c0 = c0 + 1
+        else:
+            c1 = c1 + 1
+        i = i + 1
+    if c1 >= c0:
+        return 1
+    return 0
+
+fn stump_fit(X_flat: &List[Float], y: &List[Int], n_samples: Int, n_features: Int) -> DecisionStumpClassifier:
+    let mut best_feat = 0
+    let mut best_thr = 0.0
+    let mut best_score = 999999999.0
+    let mut best_left: List[Int] = []
+    let mut best_right: List[Int] = []
+    let mut f = 0
+    while f < n_features:
+        let mut i = 0
+        while i < n_samples:
+            let thr = X_flat[i * n_features + f]
+            let mut left: List[Int] = []
+            let mut right: List[Int] = []
+            let mut k = 0
+            while k < n_samples:
+                if X_flat[k * n_features + f] <= thr:
+                    push(left, k)
+                else:
+                    push(right, k)
+                k = k + 1
+            if len(left) > 0:
+                if len(right) > 0:
+                    let score = (to_float(len(left)) * _gini(y, &left) + to_float(len(right)) * _gini(y, &right)) / to_float(n_samples)
+                    if score < best_score:
+                        best_score = score
+                        best_feat = f
+                        best_thr = thr
+                        best_left = left
+                        best_right = right
+            i = i + 1
+        f = f + 1
+    let mut left_label = 0
+    let mut right_label = 1
+    if len(best_left) > 0:
+        left_label = _majority_label(y, &best_left)
+    if len(best_right) > 0:
+        right_label = _majority_label(y, &best_right)
+    return DecisionStumpClassifier { feature_index: best_feat, threshold: best_thr, left_label: left_label, right_label: right_label }
+
+struct BaggingClassifier:
+    # Small fixed ensemble of 3 stumps (Rutter-friendly, no generics).
+    s1: DecisionStumpClassifier
+    s2: DecisionStumpClassifier
+    s3: DecisionStumpClassifier
+    n_estimators: Int
+
+fn bagging_classifier_new() -> BaggingClassifier:
+    let s = DecisionStumpClassifier { feature_index: 0, threshold: 0.0, left_label: 0, right_label: 0 }
+    return BaggingClassifier { s1: s, s2: DecisionStumpClassifier { feature_index: 0, threshold: 0.0, left_label: 0, right_label: 0 }, s3: DecisionStumpClassifier { feature_index: 0, threshold: 0.0, left_label: 0, right_label: 0 }, n_estimators: 3 }
+
+fn bagging_classifier_fit(model: BaggingClassifier, X_flat: &List[Float], y: &List[Int], n_samples: Int, n_features: Int) -> BaggingClassifier:
+    # Deterministic "bootstrap" by rotating sample offsets to create diversity.
+    let s1 = stump_fit(X_flat, y, n_samples, n_features)
+
+    let mut X2: List[Float] = []
+    let mut y2: List[Int] = []
+    let mut i = 1
+    while i < n_samples:
+        let mut j = 0
+        while j < n_features:
+            push(X2, X_flat[i * n_features + j])
+            j = j + 1
+        push(y2, y[i])
+        i = i + 1
+    let mut s2 = s1
+    if n_samples > 2:
+        s2 = stump_fit(&X2, &y2, n_samples - 1, n_features)
+
+    let mut X3: List[Float] = []
+    let mut y3: List[Int] = []
+    i = 0
+    while i < n_samples - 1:
+        let mut j = 0
+        while j < n_features:
+            push(X3, X_flat[i * n_features + j])
+            j = j + 1
+        push(y3, y[i])
+        i = i + 1
+    let mut s3 = s1
+    if n_samples > 2:
+        s3 = stump_fit(&X3, &y3, n_samples - 1, n_features)
+
+    return BaggingClassifier { s1: s1, s2: s2, s3: s3, n_estimators: 3 }
+
+fn bagging_classifier_predict(model: &BaggingClassifier, X_flat: &List[Float], n_samples: Int, n_features: Int) -> List[Int]:
+    let mut out: List[Int] = []
+    let mut i = 0
+    while i < n_samples:
+        let mut row: List[Float] = []
+        let mut j = 0
+        while j < n_features:
+            push(row, X_flat[i * n_features + j])
+            j = j + 1
+        let mut v1 = model.s1.right_label
+        if row[model.s1.feature_index] <= model.s1.threshold:
+            v1 = model.s1.left_label
+        let mut v2 = model.s2.right_label
+        if row[model.s2.feature_index] <= model.s2.threshold:
+            v2 = model.s2.left_label
+        let mut v3 = model.s3.right_label
+        if row[model.s3.feature_index] <= model.s3.threshold:
+            v3 = model.s3.left_label
+        let votes = v1 + v2 + v3
+        if votes >= 2:
+            push(out, 1)
+        else:
+            push(out, 0)
+        i = i + 1
+    return out
+
+struct StumpRegressor:
+    feature_index: Int
+    threshold: Float
+    left_value: Float
+    right_value: Float
+
+fn _mean_y(y: &List[Float], indices: &List[Int]) -> Float:
+    if len(indices) == 0:
+        return 0.0
+    let mut total = 0.0
+    let mut i = 0
+    while i < len(indices):
+        total = total + y[indices[i]]
+        i = i + 1
+    return total / to_float(len(indices))
+
+fn _mse(y: &List[Float], indices: &List[Int]) -> Float:
+    if len(indices) == 0:
+        return 0.0
+    let m = _mean_y(y, indices)
+    let mut total = 0.0
+    let mut i = 0
+    while i < len(indices):
+        let d = y[indices[i]] - m
+        total = total + d * d
+        i = i + 1
+    return total / to_float(len(indices))
+
+fn stump_reg_fit(X_flat: &List[Float], y: &List[Float], n_samples: Int, n_features: Int) -> StumpRegressor:
+    let mut best_feat = 0
+    let mut best_thr = 0.0
+    let mut best_score = 999999999.0
+    let mut best_left: List[Int] = []
+    let mut best_right: List[Int] = []
+    let mut f = 0
+    while f < n_features:
+        let mut i = 0
+        while i < n_samples:
+            let thr = X_flat[i * n_features + f]
+            let mut left: List[Int] = []
+            let mut right: List[Int] = []
+            let mut k = 0
+            while k < n_samples:
+                if X_flat[k * n_features + f] <= thr:
+                    push(left, k)
+                else:
+                    push(right, k)
+                k = k + 1
+            if len(left) > 0:
+                if len(right) > 0:
+                    let score = (to_float(len(left)) * _mse(y, &left) + to_float(len(right)) * _mse(y, &right)) / to_float(n_samples)
+                    if score < best_score:
+                        best_score = score
+                        best_feat = f
+                        best_thr = thr
+                        best_left = left
+                        best_right = right
+            i = i + 1
+        f = f + 1
+    let mut left_value = 0.0
+    let mut right_value = 0.0
+    if len(best_left) > 0:
+        left_value = _mean_y(y, &best_left)
+    if len(best_right) > 0:
+        right_value = _mean_y(y, &best_right)
+    return StumpRegressor { feature_index: best_feat, threshold: best_thr, left_value: left_value, right_value: right_value }
+
+struct GradientBoostingRegressor:
+    # 3-stage additive model (Rutter-friendly fixed size).
+    learning_rate: Float
+    initial_: Float
+    s1: StumpRegressor
+    s2: StumpRegressor
+    s3: StumpRegressor
+
+fn gbr_new(learning_rate: Float) -> GradientBoostingRegressor:
+    let s = StumpRegressor { feature_index: 0, threshold: 0.0, left_value: 0.0, right_value: 0.0 }
+    return GradientBoostingRegressor { learning_rate: learning_rate, initial_: 0.0, s1: s, s2: StumpRegressor { feature_index: 0, threshold: 0.0, left_value: 0.0, right_value: 0.0 }, s3: StumpRegressor { feature_index: 0, threshold: 0.0, left_value: 0.0, right_value: 0.0 } }
+
+fn gbr_fit(model: GradientBoostingRegressor, X_flat: &List[Float], y: &List[Float], n_samples: Int, n_features: Int) -> GradientBoostingRegressor:
+    # Gradient boosting on squared loss: fit trees to residuals.
+    # Source: sklearn/ensemble/_gb.py
+    let mut mean_y = 0.0
+    let mut i = 0
+    while i < n_samples:
+        mean_y = mean_y + y[i]
+        i = i + 1
+    mean_y = mean_y / to_float(n_samples)
+
+    let mut pred: List[Float] = []
+    i = 0
+    while i < n_samples:
+        push(pred, mean_y)
+        i = i + 1
+
+    # stage 1
+    let mut resid1: List[Float] = []
+    i = 0
+    while i < n_samples:
+        push(resid1, y[i] - pred[i])
+        i = i + 1
+    let s1 = stump_reg_fit(X_flat, &resid1, n_samples, n_features)
+    i = 0
+    while i < n_samples:
+        let v = X_flat[i * n_features + s1.feature_index]
+        let mut sv = s1.right_value
+        if v <= s1.threshold:
+            sv = s1.left_value
+        pred[i] = pred[i] + model.learning_rate * sv
+        i = i + 1
+
+    # stage 2
+    let mut resid2: List[Float] = []
+    i = 0
+    while i < n_samples:
+        push(resid2, y[i] - pred[i])
+        i = i + 1
+    let s2 = stump_reg_fit(X_flat, &resid2, n_samples, n_features)
+    i = 0
+    while i < n_samples:
+        let v = X_flat[i * n_features + s2.feature_index]
+        let mut sv = s2.right_value
+        if v <= s2.threshold:
+            sv = s2.left_value
+        pred[i] = pred[i] + model.learning_rate * sv
+        i = i + 1
+
+    # stage 3
+    let mut resid3: List[Float] = []
+    i = 0
+    while i < n_samples:
+        push(resid3, y[i] - pred[i])
+        i = i + 1
+    let s3 = stump_reg_fit(X_flat, &resid3, n_samples, n_features)
+
+    return GradientBoostingRegressor { learning_rate: model.learning_rate, initial_: mean_y, s1: s1, s2: s2, s3: s3 }
+
+fn gbr_predict(model: &GradientBoostingRegressor, X_flat: &List[Float], n_samples: Int, n_features: Int) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < n_samples:
+        let mut p = model.initial_
+        let v1 = X_flat[i * n_features + model.s1.feature_index]
+        if v1 <= model.s1.threshold:
+            p = p + model.learning_rate * model.s1.left_value
+        else:
+            p = p + model.learning_rate * model.s1.right_value
+        let v2 = X_flat[i * n_features + model.s2.feature_index]
+        if v2 <= model.s2.threshold:
+            p = p + model.learning_rate * model.s2.left_value
+        else:
+            p = p + model.learning_rate * model.s2.right_value
+        let v3 = X_flat[i * n_features + model.s3.feature_index]
+        if v3 <= model.s3.threshold:
+            p = p + model.learning_rate * model.s3.left_value
+        else:
+            p = p + model.learning_rate * model.s3.right_value
+        push(out, p)
+        i = i + 1
+    return out
+
+fn main():
+    print("=== ensemble demo ===")
+    let X = [1.0, 2.0, 3.0, 4.0, 10.0, 11.0, 12.0, 13.0]
+    let y = [0, 0, 0, 0, 1, 1, 1, 1]
+    let bag = bagging_classifier_fit(bagging_classifier_new(), &X, &y, 8, 1)
+    let preds = bagging_classifier_predict(&bag, &X, 8, 1)
+    print("bag_pred0=" + str(preds[0]))
+    print("bag_pred7=" + str(preds[7]))
+
+    let yr = [1.0, 1.1, 0.9, 1.0, 5.0, 5.1, 4.9, 5.0]
+    let gbr = gbr_fit(gbr_new(0.5), &X, &yr, 8, 1)
+    let gp = gbr_predict(&gbr, &X, 8, 1)
+    print("gbr_pred0=" + str(gp[0]))
+    print("gbr_pred7=" + str(gp[7]))

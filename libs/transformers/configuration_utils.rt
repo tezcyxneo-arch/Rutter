@@ -1,0 +1,237 @@
+﻿# Ported concepts from:
+# - transformers/src/transformers/configuration_utils.py (PretrainedConfig)
+# Simplified config base and common model configs.
+
+struct PretrainedConfig:
+    model_type: Str
+    architectures: List[Str]
+    vocab_size: Int
+    hidden_size: Int
+    num_hidden_layers: Int
+    num_attention_heads: Int
+    intermediate_size: Int
+    hidden_act: Str
+    hidden_dropout_prob: Float
+    attention_probs_dropout_prob: Float
+    max_position_embeddings: Int
+    type_vocab_size: Int
+    initializer_range: Float
+    layer_norm_eps: Float
+    pad_token_id: Int
+    bos_token_id: Int
+    eos_token_id: Int
+    use_cache: Bool
+    is_encoder_decoder: Bool
+    output_attentions: Bool
+    output_hidden_states: Bool
+    return_dict: Bool
+
+fn pretrained_config_base(model_type: Str) -> PretrainedConfig:
+    return PretrainedConfig {
+        model_type: model_type,
+        architectures: [],
+        vocab_size: 30522,
+        hidden_size: 768,
+        num_hidden_layers: 12,
+        num_attention_heads: 12,
+        intermediate_size: 3072,
+        hidden_act: "gelu",
+        hidden_dropout_prob: 0.1,
+        attention_probs_dropout_prob: 0.1,
+        max_position_embeddings: 512,
+        type_vocab_size: 2,
+        initializer_range: 0.02,
+        layer_norm_eps: 0.000000000001,
+        pad_token_id: 0,
+        bos_token_id: 0,
+        eos_token_id: 0,
+        use_cache: true,
+        is_encoder_decoder: false,
+        output_attentions: false,
+        output_hidden_states: false,
+        return_dict: true,
+    }
+
+struct BertConfig:
+    model_type: Str
+    vocab_size: Int
+    hidden_size: Int
+    num_hidden_layers: Int
+    num_attention_heads: Int
+    intermediate_size: Int
+    hidden_act: Str
+    hidden_dropout_prob: Float
+    attention_probs_dropout_prob: Float
+    max_position_embeddings: Int
+    type_vocab_size: Int
+    pad_token_id: Int
+    layer_norm_eps: Float
+    is_decoder: Bool
+
+fn bert_config() -> BertConfig:
+    return BertConfig {
+        model_type: "bert",
+        vocab_size: 30522,
+        hidden_size: 768,
+        num_hidden_layers: 12,
+        num_attention_heads: 12,
+        intermediate_size: 3072,
+        hidden_act: "gelu",
+        hidden_dropout_prob: 0.1,
+        attention_probs_dropout_prob: 0.1,
+        max_position_embeddings: 512,
+        type_vocab_size: 2,
+        pad_token_id: 0,
+        layer_norm_eps: 0.000000000001,
+        is_decoder: false,
+    }
+
+struct GPT2Config:
+    model_type: Str
+    vocab_size: Int
+    n_positions: Int
+    n_embd: Int
+    n_layer: Int
+    n_head: Int
+    n_inner: Int
+    activation_function: Str
+    resid_pdrop: Float
+    embd_pdrop: Float
+    attn_pdrop: Float
+    layer_norm_epsilon: Float
+    bos_token_id: Int
+    eos_token_id: Int
+
+fn gpt2_config() -> GPT2Config:
+    return GPT2Config {
+        model_type: "gpt2",
+        vocab_size: 50257,
+        n_positions: 1024,
+        n_embd: 768,
+        n_layer: 12,
+        n_head: 12,
+        n_inner: 3072,
+        activation_function: "gelu_new",
+        resid_pdrop: 0.1,
+        embd_pdrop: 0.1,
+        attn_pdrop: 0.1,
+        layer_norm_epsilon: 0.00001,
+        bos_token_id: 50256,
+        eos_token_id: 50256,
+    }
+
+struct T5Config:
+    model_type: Str
+    vocab_size: Int
+    d_model: Int
+    d_kv: Int
+    d_ff: Int
+    num_layers: Int
+    num_decoder_layers: Int
+    num_heads: Int
+    dropout_rate: Float
+    layer_norm_epsilon: Float
+    is_encoder_decoder: Bool
+    pad_token_id: Int
+    eos_token_id: Int
+
+fn t5_config() -> T5Config:
+    return T5Config {
+        model_type: "t5",
+        vocab_size: 32128,
+        d_model: 512,
+        d_kv: 64,
+        d_ff: 2048,
+        num_layers: 6,
+        num_decoder_layers: 6,
+        num_heads: 8,
+        dropout_rate: 0.1,
+        layer_norm_epsilon: 0.000001,
+        is_encoder_decoder: true,
+        pad_token_id: 0,
+        eos_token_id: 1,
+    }
+
+struct ViTConfig:
+    model_type: Str
+    hidden_size: Int
+    num_hidden_layers: Int
+    num_attention_heads: Int
+    intermediate_size: Int
+    hidden_act: Str
+    image_size: Int
+    patch_size: Int
+    num_channels: Int
+    layer_norm_eps: Float
+
+fn vit_config() -> ViTConfig:
+    return ViTConfig {
+        model_type: "vit",
+        hidden_size: 768,
+        num_hidden_layers: 12,
+        num_attention_heads: 12,
+        intermediate_size: 3072,
+        hidden_act: "gelu",
+        image_size: 224,
+        patch_size: 16,
+        num_channels: 3,
+        layer_norm_eps: 0.000000000001,
+    }
+
+struct LlamaConfig:
+    model_type: Str
+    vocab_size: Int
+    hidden_size: Int
+    intermediate_size: Int
+    num_hidden_layers: Int
+    num_attention_heads: Int
+    num_key_value_heads: Int
+    hidden_act: Str
+    max_position_embeddings: Int
+    rms_norm_eps: Float
+    rope_theta: Float
+    bos_token_id: Int
+    eos_token_id: Int
+
+fn llama_config() -> LlamaConfig:
+    return LlamaConfig {
+        model_type: "llama",
+        vocab_size: 32000,
+        hidden_size: 4096,
+        intermediate_size: 11008,
+        num_hidden_layers: 32,
+        num_attention_heads: 32,
+        num_key_value_heads: 32,
+        hidden_act: "silu",
+        max_position_embeddings: 2048,
+        rms_norm_eps: 0.00001,
+        rope_theta: 10000.0,
+        bos_token_id: 1,
+        eos_token_id: 2,
+    }
+
+fn head_dim(hidden_size: Int, num_attention_heads: Int) -> Int:
+    if num_attention_heads <= 0:
+        return 0
+    return hidden_size / num_attention_heads
+
+fn main():
+    let base = pretrained_config_base("bert")
+    print("base.model_type:", base.model_type)
+    print("base.hidden_size:", base.hidden_size)
+
+    let b = bert_config()
+    print("bert:", b.model_type, "layers:", b.num_hidden_layers, "heads:", b.num_attention_heads)
+
+    let g = gpt2_config()
+    print("gpt2:", g.model_type, "n_embd:", g.n_embd, "n_layer:", g.n_layer)
+
+    let t = t5_config()
+    print("t5:", t.model_type, "d_model:", t.d_model, "enc_dec:", t.is_encoder_decoder)
+
+    let v = vit_config()
+    print("vit:", v.model_type, "image_size:", v.image_size, "patch:", v.patch_size)
+
+    let l = llama_config()
+    print("llama:", l.model_type, "kv_heads:", l.num_key_value_heads, "rope_theta:", l.rope_theta)
+    print("bert_head_dim:", head_dim(b.hidden_size, b.num_attention_heads))

@@ -1,0 +1,73 @@
+# rttorch/device.rt
+# Ported concepts from torch device/dtype placement (torch/cuda, torch/_tensor.py device handling).
+# Rutter has no real device backend; this file provides recognizable stubs.
+
+struct Device:
+    type_name: Str
+    index: Int
+
+struct DType:
+    name: Str
+    itemsize: Int
+    is_floating_point: Bool
+
+fn device(type_name: Str, index: Int) -> Device:
+    # Mirrors torch.device("cpu") / torch.device("cuda", 0)
+    return Device { type_name: type_name, index: index }
+
+fn cpu() -> Device:
+    return device("cpu", 0)
+
+fn cuda_device(index: Int) -> Device:
+    return device("cuda", index)
+
+fn is_cuda(d: &Device) -> Bool:
+    return d.type_name == "cuda"
+
+fn is_cpu(d: &Device) -> Bool:
+    return d.type_name == "cpu"
+
+fn device_str(d: &Device) -> Str:
+    if d.type_name == "cuda":
+        return "cuda:" + str(d.index)
+    return "cpu"
+
+fn dtype(name: Str, itemsize: Int, is_float: Bool) -> DType:
+    return DType { name: name, itemsize: itemsize, is_floating_point: is_float }
+
+fn float32() -> DType:
+    return dtype("float32", 4, true)
+
+fn float64() -> DType:
+    return dtype("float64", 8, true)
+
+fn int64() -> DType:
+    return dtype("int64", 8, false)
+
+fn bool_dtype() -> DType:
+    return dtype("bool", 1, false)
+
+fn is_available_cuda() -> Bool:
+    # Stub: in this port no CUDA backend exists.
+    return false
+
+fn device_count() -> Int:
+    if is_available_cuda():
+        return 1
+    return 0
+
+fn get_device_name(d: &Device) -> Str:
+    if is_cuda(d):
+        return "rttorch-cuda-stub:" + str(d.index)
+    return "rttorch-cpu"
+
+fn main():
+    print("== rttorch.device demo ==")
+    let d0 = cpu()
+    print(device_str(&d0), "cuda?", is_cuda(&d0))
+    let d1 = cuda_device(0)
+    print(device_str(&d1), "cuda?", is_cuda(&d1))
+    print("cuda available:", is_available_cuda())
+    print("device count:", device_count())
+    let f = float32()
+    print("dtype:", f.name, "float?", f.is_floating_point, "itemsize:", f.itemsize)

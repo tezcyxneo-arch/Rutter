@@ -1,0 +1,86 @@
+# rttorch/special.rt
+# Ported concepts from torch/special (selected special functions).
+
+fn exp(x: Float) -> Float:
+    let mut v = x
+    if v > 20.0:
+        v = 20.0
+    if v < -20.0:
+        v = -20.0
+    let mut term = 1.0
+    let mut sum = 1.0
+    let mut n = 1
+    while n < 40:
+        term = term * v / to_float(n)
+        sum = sum + term
+        n = n + 1
+    return sum
+
+fn log(x: Float) -> Float:
+    let mut v = x
+    if v < 0.0000000001:
+        v = 0.0000000001
+    let mut y = 0.0
+    if v > 1.0:
+        y = 1.0
+    if v < 1.0:
+        y = -1.0
+    let mut i = 0
+    while i < 40:
+        let ey = exp(y)
+        y = y - (ey - v) / ey
+        i = i + 1
+    return y
+
+fn sigmoid(x: Float) -> Float:
+    if x >= 0.0:
+        let z = exp(-x)
+        return 1.0 / (1.0 + z)
+    let z = exp(x)
+    return z / (1.0 + z)
+
+fn softplus(x: Float) -> Float:
+    # log(1+exp(x))
+    if x > 20.0:
+        return x
+    return log(1.0 + exp(x))
+
+fn erf_approx(x: Float) -> Float:
+    # Abramowitz and Stegun approximation
+    let a1 = 0.254829592
+    let a2 = -0.284496736
+    let a3 = 1.421413741
+    let a4 = -1.453152027
+    let a5 = 1.061405429
+    let p = 0.3275911
+    let mut sign = 1.0
+    let mut ax = x
+    if ax < 0.0:
+        sign = -1.0
+        ax = -ax
+    let t = 1.0 / (1.0 + p * ax)
+    let y = 1.0 - (((((a5 * t + a4) * t) + a3) * t + a2) * t + a1) * t * exp(-ax * ax)
+    return sign * y
+
+fn gelu(x: Float) -> Float:
+    # 0.5*x*(1+erf(x/sqrt(2)))
+    let inv_sqrt2 = 0.7071067811865476
+    return 0.5 * x * (1.0 + erf_approx(x * inv_sqrt2))
+
+fn logit(p: Float) -> Float:
+    let mut x = p
+    if x < 0.0000001:
+        x = 0.0000001
+    if x > 0.9999999:
+        x = 0.9999999
+    return log(x / (1.0 - x))
+
+fn main():
+    print("== rttorch.special demo ==")
+    print("exp(1):", exp(1.0))
+    print("log(10):", log(10.0))
+    print("sigmoid(0):", sigmoid(0.0))
+    print("softplus(1):", softplus(1.0))
+    print("erf(1):", erf_approx(1.0))
+    print("gelu(1):", gelu(1.0))
+    print("logit(0.8):", logit(0.8))

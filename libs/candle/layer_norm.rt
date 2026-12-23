@@ -1,0 +1,87 @@
+﻿# Candle normalization layers (ported from candle-nn/src/layer_norm.rs).
+# Source: https://github.com/huggingface/candle (candle-nn/src/layer_norm.rs)
+
+struct LayerNorm:
+    weight: List[Float]
+    bias: List[Float]
+    eps: Float
+    affine: Bool
+
+struct LayerNormConfig:
+    eps: Float
+    affine: Bool
+
+fn layer_norm_config_default() -> LayerNormConfig:
+    return LayerNormConfig { eps: 0.00001, affine: true }
+
+fn layer_norm(weight: List[Float], bias: List[Float], eps: Float) -> LayerNorm:
+    return LayerNorm { weight: weight, bias: bias, eps: eps, affine: true }
+
+fn layer_norm_no_affine(eps: Float) -> LayerNorm:
+    return LayerNorm { weight: [], bias: [], eps: eps, affine: false }
+
+fn forward(self: &LayerNorm, x: &List[Float]) -> List[Float]:
+    let n = len(x)
+    let mut mean = 0.0
+    for v in x:
+        mean = mean + v
+    mean = mean / to_float(n)
+    let mut var = 0.0
+    for v in x:
+        let d = v - mean
+        var = var + d * d
+    var = var / to_float(n)
+    let denom = sqrt(var + self.eps)
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < n:
+        let mut v = (x[i] - mean) / denom
+        if self.affine and len(self.weight) == n:
+            v = v * self.weight[i]
+        if self.affine and len(self.bias) == n:
+            v = v + self.bias[i]
+        push(out, v)
+        i = i + 1
+    return out
+
+struct RmsNorm:
+    weight: List[Float]
+    eps: Float
+
+fn rms_norm(weight: List[Float], eps: Float) -> RmsNorm:
+    return RmsNorm { weight: weight, eps: eps }
+
+fn forward_rms(self: &RmsNorm, x: &List[Float]) -> List[Float]:
+    let n = len(x)
+    let mut sumsq = 0.0
+    for v in x:
+        sumsq = sumsq + v * v
+    let rms = sqrt(sumsq / to_float(n) + self.eps)
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < n:
+        let mut v = x[i] / rms
+        if len(self.weight) == n:
+            v = v * self.weight[i]
+        push(out, v)
+        i = i + 1
+    return out
+
+fn main():
+    print("== candle layer_norm demo ==")
+    let x = [1.0, 2.0, 3.0, 4.0]
+    let w = [1.0, 1.0, 1.0, 1.0]
+    let b = [0.0, 0.0, 0.0, 0.0]
+    let ln = layer_norm(w, b, 0.00001)
+    let y = ln.forward(&x)
+    print("layer_norm:")
+    print(y)
+
+    let ln2 = layer_norm_no_affine(0.00001)
+    print("layer_norm_no_affine:")
+    print(ln2.forward(&x))
+
+    let rw = [1.0, 1.0, 1.0, 1.0]
+    let rn = rms_norm(rw, 0.00001)
+    print("rms_norm:")
+    print(rn.forward_rms(&x))

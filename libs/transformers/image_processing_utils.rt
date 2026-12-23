@@ -1,0 +1,67 @@
+﻿# Ported concepts from:
+# - transformers/src/transformers/image_processing_utils.py
+# - transformers/src/transformers/image_utils.py
+# Simplified image processor stubs.
+
+struct ImageProcessorConfig:
+    do_resize: Bool
+    size_width: Int
+    size_height: Int
+    do_rescale: Bool
+    rescale_factor: Float
+    do_normalize: Bool
+    image_mean: List[Float]
+    image_std: List[Float]
+
+fn vit_image_processor() -> ImageProcessorConfig:
+    return ImageProcessorConfig {
+        do_resize: true,
+        size_width: 224,
+        size_height: 224,
+        do_rescale: true,
+        rescale_factor: 0.00392156862745098,
+        do_normalize: true,
+        image_mean: [0.485, 0.456, 0.406],
+        image_std: [0.229, 0.224, 0.225],
+    }
+
+fn clip_image_processor() -> ImageProcessorConfig:
+    return ImageProcessorConfig {
+        do_resize: true,
+        size_width: 224,
+        size_height: 224,
+        do_rescale: true,
+        rescale_factor: 0.00392156862745098,
+        do_normalize: true,
+        image_mean: [0.48145466, 0.4578275, 0.40821073],
+        image_std: [0.26862954, 0.26130258, 0.27577711],
+    }
+
+fn rescale_pixel(value: Float, factor: Float) -> Float:
+    return value * factor
+
+fn normalize_pixel(value: Float, mean: Float, std: Float) -> Float:
+    if std == 0.0:
+        return value - mean
+    return (value - mean) / std
+
+fn preprocess_pixel(value: Float, cfg: &ImageProcessorConfig, channel: Int) -> Float:
+    let mut v = value
+    if cfg.do_rescale:
+        v = rescale_pixel(v, cfg.rescale_factor)
+    if cfg.do_normalize:
+        let m = cfg.image_mean[channel]
+        let s = cfg.image_std[channel]
+        v = normalize_pixel(v, m, s)
+    return v
+
+fn main():
+    let vit = vit_image_processor()
+    print("ViT size:", vit.size_width, "x", vit.size_height)
+    print("ViT mean:", vit.image_mean)
+
+    let p = preprocess_pixel(128.0, &vit, 0)
+    print("preprocessed pixel:", p)
+
+    let clip = clip_image_processor()
+    print("CLIP mean0:", clip.image_mean[0])

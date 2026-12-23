@@ -1,0 +1,53 @@
+# rttorch/sparse.rt
+# Ported concepts from torch.sparse (basic sparse tensor stubs).
+
+struct SparseCOO:
+    indices_rows: List[Int]
+    indices_cols: List[Int]
+    values: List[Float]
+    rows: Int
+    cols: Int
+
+fn sparse_coo(indices_rows: List[Int], indices_cols: List[Int], values: List[Float], rows: Int, cols: Int) -> SparseCOO:
+    return SparseCOO { indices_rows: indices_rows, indices_cols: indices_cols, values: values, rows: rows, cols: cols }
+
+fn sparse_nnz(t: &SparseCOO) -> Int:
+    return len(t.values)
+
+fn sparse_to_dense(t: &SparseCOO) -> List[Float]:
+    let mut out: List[Float] = []
+    let total = t.rows * t.cols
+    let mut i = 0
+    while i < total:
+        push(out, 0.0)
+        i = i + 1
+    let mut k = 0
+    while k < len(t.values):
+        let r = t.indices_rows[k]
+        let c = t.indices_cols[k]
+        let idx = r * t.cols + c
+        out[idx] = t.values[k]
+        k = k + 1
+    return out
+
+fn sparse_matvec(t: &SparseCOO, x: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < t.rows:
+        push(out, 0.0)
+        i = i + 1
+    let mut k = 0
+    while k < len(t.values):
+        let r = t.indices_rows[k]
+        let c = t.indices_cols[k]
+        out[r] = out[r] + t.values[k] * x[c]
+        k = k + 1
+    return out
+
+fn main():
+    print("== rttorch.sparse demo ==")
+    let sp = sparse_coo([0, 1, 2], [0, 1, 2], [1.0, 2.0, 3.0], 3, 3)
+    print("nnz:", sparse_nnz(&sp))
+    print("dense:", sparse_to_dense(&sp))
+    let x = [10.0, 20.0, 30.0]
+    print("matvec:", sparse_matvec(&sp, &x))

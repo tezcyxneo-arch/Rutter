@@ -1,0 +1,106 @@
+# rttorch/data.rt
+# Ported concepts from torch/utils/data (dataset.py, dataloader.py).
+# Simplified Dataset/DataLoader style utilities for 1D float samples.
+
+struct TensorDataset:
+    data: List[Float]
+    targets: List[Float]
+    length: Int
+
+struct DataLoader:
+    dataset: TensorDataset
+    batch_size: Int
+    shuffle: Bool
+    cursor: Int
+
+struct Batch:
+    data: List[Float]
+    targets: List[Float]
+    size: Int
+
+fn tensor_dataset(data: List[Float], targets: List[Float]) -> TensorDataset:
+    # Mirrors torch.utils.data.TensorDataset (1D paired samples).
+    let mut n = len(data)
+    if len(targets) < n:
+        n = len(targets)
+    return TensorDataset { data: data, targets: targets, length: n }
+
+fn dataset_len(ds: &TensorDataset) -> Int:
+    return ds.length
+
+fn dataset_getitem(ds: &TensorDataset, index: Int) -> List[Float]:
+    let mut out: List[Float] = []
+    if index < 0 or index >= ds.length:
+        return out
+    push(out, ds.data[index])
+    push(out, ds.targets[index])
+    return out
+
+fn dataloader_create(ds: &TensorDataset, batch_size: Int, shuffle: Bool) -> DataLoader:
+    # Mirrors torch.utils.data.DataLoader basics.
+    let copy = TensorDataset { data: ds.data, targets: ds.targets, length: ds.length }
+    return DataLoader { dataset: copy, batch_size: batch_size, shuffle: shuffle, cursor: 0 }
+
+fn dataloader_reset(dl: &DataLoader) -> DataLoader:
+    let ds = TensorDataset { data: dl.dataset.data, targets: dl.dataset.targets, length: dl.dataset.length }
+    return DataLoader { dataset: ds, batch_size: dl.batch_size, shuffle: dl.shuffle, cursor: 0 }
+
+fn dataloader_has_next(dl: &DataLoader) -> Bool:
+    return dl.cursor < dl.dataset.length
+
+fn dataloader_next(dl: &DataLoader) -> Batch:
+    # Returns next batch and does not mutate (caller should advance with dataloader_advance).
+    let mut bdata: List[Float] = []
+    let mut btargets: List[Float] = []
+    let mut i = 0
+    let mut idx = dl.cursor
+    while i < dl.batch_size and idx < dl.dataset.length:
+        push(bdata, dl.dataset.data[idx])
+        push(btargets, dl.dataset.targets[idx])
+        i = i + 1
+        idx = idx + 1
+    return Batch { data: bdata, targets: btargets, size: i }
+
+fn dataloader_advance(dl: &DataLoader) -> DataLoader:
+    let mut next_cursor = dl.cursor + dl.batch_size
+    if next_cursor > dl.dataset.length:
+        next_cursor = dl.dataset.length
+    let ds = TensorDataset { data: dl.dataset.data, targets: dl.dataset.targets, length: dl.dataset.length }
+    return DataLoader { dataset: ds, batch_size: dl.batch_size, shuffle: dl.shuffle, cursor: next_cursor }
+
+fn random_split_lengths(n: Int, first: Int) -> List[Int]:
+    # Mirrors torch.utils.data.random_split (lengths only, deterministic).
+    let mut out: List[Int] = []
+    let mut a = first
+    if a > n:
+        a = n
+    let b = n - a
+    push(out, a)
+    push(out, b)
+    return out
+
+fn subset_indices(start: Int, end: Int) -> List[Int]:
+    let mut out: List[Int] = []
+    let mut i = start
+    while i < end:
+        push(out, i)
+        i = i + 1
+    return out
+
+fn main():
+    print("== rttorch.data demo ==")
+    let ds = tensor_dataset([1.0, 2.0, 3.0, 4.0, 5.0], [0.0, 1.0, 0.0, 1.0, 0.0])
+    print("dataset len:", dataset_len(&ds))
+    print("item0:", dataset_getitem(&ds, 0))
+
+    let dl = dataloader_create(&ds, 2, false)
+    let mut cur = dl
+    let mut step = 0
+    while dataloader_has_next(&cur) and step < 10:
+        let b = dataloader_next(&cur)
+        print("batch size:", b.size, "data:", b.data, "targets:", b.targets)
+        cur = dataloader_advance(&cur)
+        step = step + 1
+
+    print("random_split(5,3):", random_split_lengths(5, 3))
+    print("subset 1..4:", subset_indices(1, 4))

@@ -1,0 +1,102 @@
+# Ported from: langchain_core/chat_history.py and memory concepts (ChatMessageHistory, ConversationBufferMemory).
+# Memory stores conversation state across turns.
+
+struct ChatMessageHistory:
+    roles: List[Str]
+    contents: List[Str]
+
+struct ConversationBufferMemory:
+    memory_key: Str
+    return_messages: Bool
+    roles: List[Str]
+    contents: List[Str]
+
+fn chat_message_history() -> ChatMessageHistory:
+    # Mirrors InMemoryChatMessageHistory / ChatMessageHistory
+    let roles: List[Str] = []
+    let contents: List[Str] = []
+    return ChatMessageHistory { roles: roles, contents: contents }
+
+fn add_user_message(history: &mut ChatMessageHistory, content: Str):
+    # Mirrors add_user_message
+    push(history.roles, "human")
+    push(history.contents, content)
+
+fn add_ai_message(history: &mut ChatMessageHistory, content: Str):
+    # Mirrors add_ai_message
+    push(history.roles, "ai")
+    push(history.contents, content)
+
+fn add_message(history: &mut ChatMessageHistory, role: Str, content: Str):
+    # Mirrors add_message
+    push(history.roles, role)
+    push(history.contents, content)
+
+fn clear_history(history: &mut ChatMessageHistory):
+    # Mirrors clear()
+    let roles: List[Str] = []
+    let contents: List[Str] = []
+    history.roles = roles
+    history.contents = contents
+
+fn messages_to_string(roles: &List[Str], contents: &List[Str]) -> Str:
+    # Mirrors get_buffer_string / buffer as string.
+    let mut out = ""
+    let mut i = 0
+    while i < len(roles) and i < len(contents):
+        if i > 0:
+            out = out + "\n"
+        out = out + roles[i] + ": " + contents[i]
+        i = i + 1
+    return out
+
+fn conversation_buffer_memory(memory_key: Str) -> ConversationBufferMemory:
+    # Mirrors ConversationBufferMemory(memory_key="history")
+    let roles: List[Str] = []
+    let contents: List[Str] = []
+    return ConversationBufferMemory { memory_key: memory_key, return_messages: false, roles: roles, contents: contents }
+
+fn memory_save_context(memory: &mut ConversationBufferMemory, input: Str, output: Str):
+    # Mirrors save_context({"input": ...}, {"output": ...})
+    push(memory.roles, "human")
+    push(memory.contents, input)
+    push(memory.roles, "ai")
+    push(memory.contents, output)
+
+fn memory_load_buffer(memory: &ConversationBufferMemory) -> Str:
+    # Mirrors load_memory_variables(...)
+    let mut out = ""
+    let mut i = 0
+    while i < len(memory.roles) and i < len(memory.contents):
+        if i > 0:
+            out = out + "\n"
+        out = out + memory.roles[i] + ": " + memory.contents[i]
+        i = i + 1
+    return out
+
+fn memory_clear(memory: &mut ConversationBufferMemory):
+    let roles: List[Str] = []
+    let contents: List[Str] = []
+    memory.roles = roles
+    memory.contents = contents
+
+fn main():
+    print("== LangChain memory port ==")
+    let mut history = chat_message_history()
+    add_user_message(&mut history, "hi")
+    add_ai_message(&mut history, "hello!")
+    print("chat_history:")
+    print(messages_to_string(&history.roles, &history.contents))
+
+    let mut memory = conversation_buffer_memory("history")
+    memory_save_context(&mut memory, "Hi, I'm Alice", "Hello Alice!")
+    memory_save_context(&mut memory, "What's my name?", "Your name is Alice.")
+
+    print("memory_key:")
+    print(memory.memory_key)
+    print("buffer:")
+    print(memory_load_buffer(&memory))
+
+    memory_clear(&mut memory)
+    print("after clear:")
+    print(memory_load_buffer(&memory))

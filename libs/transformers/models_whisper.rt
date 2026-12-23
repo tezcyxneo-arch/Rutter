@@ -1,0 +1,38 @@
+﻿# Ported concepts from:
+# - transformers/src/transformers/models/whisper/modeling_whisper.py (WhisperForConditionalGeneration)
+# Simplified Whisper stubs.
+
+struct WhisperConfig:
+    vocab_size: Int
+    num_mel_bins: Int
+    encoder_layers: Int
+    decoder_layers: Int
+    d_model: Int
+
+fn whisper_base_config() -> WhisperConfig:
+    return WhisperConfig { vocab_size: 51865, num_mel_bins: 80, encoder_layers: 6, decoder_layers: 6, d_model: 512 }
+
+struct WhisperOutput:
+    text: Str
+    token_ids: List[Int]
+
+fn whisper_transcribe(cfg: &WhisperConfig, mel_feature_energy: Float) -> WhisperOutput:
+    # Stub: deterministic "transcription" based on energy.
+    let mut ids: List[Int] = []
+    push(ids, 50258) # <|startoftranscript|> (placeholder id)
+    push(ids, 50359)
+    push(ids, 50363)
+    let mut text = "hello world"
+    if mel_feature_energy < 0.1:
+        text = "silence"
+    return WhisperOutput { text: text, token_ids: ids }
+
+fn main():
+    let cfg = whisper_base_config()
+    print("whisper mel bins:", cfg.num_mel_bins)
+    print("whisper d_model:", cfg.d_model)
+    let out = whisper_transcribe(&cfg, 0.8)
+    print("text:", out.text)
+    print("tokens:", out.token_ids)
+    let out2 = whisper_transcribe(&cfg, 0.01)
+    print("text2:", out2.text)

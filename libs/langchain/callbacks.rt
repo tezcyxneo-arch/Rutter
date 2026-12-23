@@ -1,0 +1,84 @@
+# Ported from: langchain_core/callbacks/base.py, stdout.py, manager concepts.
+# Callbacks/handlers observe LLM/chain/tool lifecycle events.
+
+struct CallbackEvent:
+    event_name: Str
+    run_id: Str
+    payload: Str
+
+struct StdOutCallbackHandler:
+    name: Str
+    event_count: Int
+
+struct CallbackManager:
+    handler_name: Str
+    events: List[Str]
+
+fn stdout_callback_handler() -> StdOutCallbackHandler:
+    # Mirrors StdOutCallbackHandler()
+    return StdOutCallbackHandler { name: "StdOutCallbackHandler", event_count: 0 }
+
+fn on_llm_start(handler: &mut StdOutCallbackHandler, model_name: Str, prompt: Str) -> CallbackEvent:
+    # Mirrors CallbackHandler.on_llm_start
+    handler.event_count = handler.event_count + 1
+    return CallbackEvent { event_name: "on_llm_start", run_id: "run-1", payload: model_name + " :: " + prompt }
+
+fn on_llm_end(handler: &mut StdOutCallbackHandler, output: Str) -> CallbackEvent:
+    # Mirrors CallbackHandler.on_llm_end
+    handler.event_count = handler.event_count + 1
+    return CallbackEvent { event_name: "on_llm_end", run_id: "run-1", payload: output }
+
+fn on_chain_start(handler: &mut StdOutCallbackHandler, chain_name: Str, input: Str) -> CallbackEvent:
+    handler.event_count = handler.event_count + 1
+    return CallbackEvent { event_name: "on_chain_start", run_id: "run-2", payload: chain_name + " :: " + input }
+
+fn on_chain_end(handler: &mut StdOutCallbackHandler, output: Str) -> CallbackEvent:
+    handler.event_count = handler.event_count + 1
+    return CallbackEvent { event_name: "on_chain_end", run_id: "run-2", payload: output }
+
+fn on_tool_start(handler: &mut StdOutCallbackHandler, tool_name: Str, input: Str) -> CallbackEvent:
+    handler.event_count = handler.event_count + 1
+    return CallbackEvent { event_name: "on_tool_start", run_id: "run-3", payload: tool_name + " :: " + input }
+
+fn on_tool_end(handler: &mut StdOutCallbackHandler, output: Str) -> CallbackEvent:
+    handler.event_count = handler.event_count + 1
+    return CallbackEvent { event_name: "on_tool_end", run_id: "run-3", payload: output }
+
+fn event_repr(event: &CallbackEvent) -> Str:
+    return event.event_name + "(" + event.run_id + "): " + event.payload
+
+fn callback_manager(handler_name: Str) -> CallbackManager:
+    # Mirrors CallbackManager/RunManager concept (simplified).
+    let events: List[Str] = []
+    return CallbackManager { handler_name: handler_name, events: events }
+
+fn manager_record(manager: &mut CallbackManager, event: &CallbackEvent):
+    push(manager.events, event_repr(event))
+
+fn manager_count(manager: &CallbackManager) -> Int:
+    return len(manager.events)
+
+fn main():
+    print("== LangChain callbacks port ==")
+    let mut handler = stdout_callback_handler()
+    let mut manager = callback_manager(handler.name)
+
+    let e1 = on_chain_start(&mut handler, "RunnableSequence", "hello")
+    manager_record(&mut manager, &e1)
+    let e2 = on_llm_start(&mut handler, "fake-chat", "prompt")
+    manager_record(&mut manager, &e2)
+    let e3 = on_llm_end(&mut handler, "AI response")
+    manager_record(&mut manager, &e3)
+    let e4 = on_tool_start(&mut handler, "search", "LangChain")
+    manager_record(&mut manager, &e4)
+    let e5 = on_tool_end(&mut handler, "result")
+    manager_record(&mut manager, &e5)
+    let e6 = on_chain_end(&mut handler, "done")
+    manager_record(&mut manager, &e6)
+
+    let mut i = 0
+    while i < len(manager.events):
+        print(manager.events[i])
+        i = i + 1
+    print("handler_event_count:")
+    print(handler.event_count)

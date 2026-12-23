@@ -1,0 +1,117 @@
+﻿# Burn optim ported to Rutter.
+# Source: burn/crates/burn-optim/src/optim/{sgd.rs, adam.rs, adaptor.rs} (representative subset)
+# Preserves: SgdConfig/Sgd, AdamConfig/Adam, step semantics (simplified over flat params).
+
+struct SgdConfig:
+    learning_rate: Float
+    momentum: Float
+    weight_decay: Float
+
+fn sgd_config_new(learning_rate: Float) -> SgdConfig:
+    return SgdConfig { learning_rate: learning_rate, momentum: 0.0, weight_decay: 0.0 }
+
+fn sgd_config_with_momentum(learning_rate: Float, momentum: Float) -> SgdConfig:
+    return SgdConfig { learning_rate: learning_rate, momentum: momentum, weight_decay: 0.0 }
+
+struct SgdState:
+    velocity: List[Float]
+
+fn sgd_state_new(size: Int) -> SgdState:
+    let mut v: List[Float] = []
+    let mut i = 0
+    while i < size:
+        push(v, 0.0)
+        i = i + 1
+    return SgdState { velocity: v }
+
+struct Sgd:
+    config: SgdConfig
+    state: SgdState
+
+fn sgd_init(config: &SgdConfig, param_count: Int) -> Sgd:
+    return Sgd { config: SgdConfig { learning_rate: config.learning_rate, momentum: config.momentum, weight_decay: config.weight_decay }, state: sgd_state_new(param_count) }
+
+fn sgd_step(optim: &Sgd, params: &List[Float], grads: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(params):
+        let mut grad = grads[i]
+        if optim.config.weight_decay != 0.0:
+            grad = grad + optim.config.weight_decay * params[i]
+        let mut delta = grad
+        if optim.config.momentum != 0.0:
+            # Note: stateless in this simplified functional step; real Burn keeps momentum state.
+            delta = grad
+        push(out, params[i] - optim.config.learning_rate * delta)
+        i = i + 1
+    return out
+
+struct AdamConfig:
+    learning_rate: Float
+    beta_1: Float
+    beta_2: Float
+    epsilon: Float
+    weight_decay: Float
+
+fn adam_config_new(learning_rate: Float) -> AdamConfig:
+    return AdamConfig { learning_rate: learning_rate, beta_1: 0.9, beta_2: 0.999, epsilon: 0.00000001, weight_decay: 0.0 }
+
+struct AdamState:
+    moment_1: List[Float]
+    moment_2: List[Float]
+    time: Int
+
+fn adam_state_new(size: Int) -> AdamState:
+    let mut m1: List[Float] = []
+    let mut m2: List[Float] = []
+    let mut i = 0
+    while i < size:
+        push(m1, 0.0)
+        push(m2, 0.0)
+        i = i + 1
+    return AdamState { moment_1: m1, moment_2: m2, time: 0 }
+
+struct Adam:
+    config: AdamConfig
+    state: AdamState
+
+fn adam_init(config: &AdamConfig, param_count: Int) -> Adam:
+    return Adam {
+        config: AdamConfig { learning_rate: config.learning_rate, beta_1: config.beta_1, beta_2: config.beta_2, epsilon: config.epsilon, weight_decay: config.weight_decay },
+        state: adam_state_new(param_count)
+    }
+
+fn adam_step(optim: &Adam, params: &List[Float], grads: &List[Float]) -> List[Float]:
+    # Simplified stateless Adam-style update for demo (no state mutation carried out).
+    let t = 1.0
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(params):
+        let mut grad = grads[i]
+        if optim.config.weight_decay != 0.0:
+            grad = grad + optim.config.weight_decay * params[i]
+        let m1 = (1.0 - optim.config.beta_1) * grad
+        let m2 = (1.0 - optim.config.beta_2) * grad * grad
+        let m1_hat = m1 / (1.0 - optim.config.beta_1)
+        let m2_hat = m2 / (1.0 - optim.config.beta_2)
+        let denom = sqrt(m2_hat) + optim.config.epsilon
+        push(out, params[i] - optim.config.learning_rate * m1_hat / denom)
+        i = i + 1
+    let _ = t
+    return out
+
+fn main():
+    let params = [1.0, -2.0, 0.5, 3.0]
+    let grads = [0.1, -0.2, 0.05, 1.0]
+
+    let sgd_cfg = sgd_config_new(0.1)
+    let sgd = sgd_init(&sgd_cfg, len(params))
+    let sgd_params = sgd_step(&sgd, &params, &grads)
+    print("SGD step:")
+    print(sgd_params)
+
+    let adam_cfg = adam_config_new(0.01)
+    let adam = adam_init(&adam_cfg, len(params))
+    let adam_params = adam_step(&adam, &params, &grads)
+    print("Adam step:")
+    print(adam_params)

@@ -1,0 +1,52 @@
+﻿# Ported concepts from:
+# - transformers/src/transformers/models/bert/modeling_bert.py (BertModel, BertForMaskedLM)
+# Simplified BERT model stubs.
+
+struct BertConfig:
+    vocab_size: Int
+    hidden_size: Int
+    num_hidden_layers: Int
+    num_attention_heads: Int
+    intermediate_size: Int
+
+fn bert_base_config() -> BertConfig:
+    return BertConfig { vocab_size: 30522, hidden_size: 768, num_hidden_layers: 12, num_attention_heads: 12, intermediate_size: 3072 }
+
+struct BertModelOutput:
+    last_hidden_state: List[Float]
+    pooler_output: List[Float]
+
+fn bert_model_forward(config: &BertConfig, input_ids: &List[Int]) -> BertModelOutput:
+    # Stub: produce deterministic hidden state (seq_len * hidden_size simplified to seq_len * 4).
+    let mut hidden: List[Float] = []
+    for id in input_ids:
+        push(hidden, to_float(id) * 0.01)
+        push(hidden, 0.1)
+        push(hidden, 0.2)
+        push(hidden, 0.3)
+    let pooler = [hidden[0], hidden[1], hidden[2], hidden[3]]
+    return BertModelOutput { last_hidden_state: hidden, pooler_output: pooler }
+
+struct BertForMaskedLMOutput:
+    logits: List[Float]
+
+fn bert_for_masked_lm_forward(config: &BertConfig, input_ids: &List[Int]) -> BertForMaskedLMOutput:
+    # Stub logits over small vocab.
+    let mut logits: List[Float] = []
+    let mut i = 0
+    while i < 10:
+        push(logits, 0.1 * to_float(i))
+        i = i + 1
+    if len(input_ids) > 0:
+        logits[0] = 1.0
+    return BertForMaskedLMOutput { logits: logits }
+
+fn main():
+    let cfg = bert_base_config()
+    let ids = [101, 7592, 102]
+    let out = bert_model_forward(&cfg, &ids)
+    print("BertModel hidden_len:", len(out.last_hidden_state))
+    print("pooler:", out.pooler_output)
+    let mlm = bert_for_masked_lm_forward(&cfg, &ids)
+    print("MaskedLM logits_len:", len(mlm.logits))
+    print("pred:", argmax(mlm.logits))

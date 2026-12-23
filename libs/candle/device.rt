@@ -1,0 +1,57 @@
+﻿# Candle device (ported conceptually from candle-core/src/device.rs).
+# Source: https://github.com/huggingface/candle (candle-core/src/device.rs)
+
+enum Device:
+    Cpu
+    Cuda
+    Metal
+
+fn device_as_str(device: Device) -> Str:
+    match device:
+        Device.Cpu:
+            return "cpu"
+        Device.Cuda:
+            return "cuda"
+        Device.Metal:
+            return "metal"
+    return "unknown"
+
+fn is_cpu(device: Device) -> Bool:
+    match device:
+        Device.Cpu:
+            return true
+        _:
+            return false
+
+fn is_cuda(device: Device) -> Bool:
+    match device:
+        Device.Cuda:
+            return true
+        _:
+            return false
+
+fn is_metal(device: Device) -> Bool:
+    match device:
+        Device.Metal:
+            return true
+        _:
+            return false
+
+fn same_device(a: Device, b: Device) -> Bool:
+    return device_as_str(a) == device_as_str(b)
+
+fn main():
+    print("== candle device demo ==")
+    let d = Device.Cpu
+    print(device_as_str(d))
+    print("is_cpu:")
+    print(is_cpu(d))
+    print("is_cuda:")
+    print(is_cuda(d))
+    print("is_metal:")
+    print(is_metal(d))
+    let g = Device.Cuda
+    print("same_device(cpu,cuda):")
+    print(same_device(d, g))
+    print("same_device(cpu,cpu):")
+    print(same_device(d, Device.Cpu))

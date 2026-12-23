@@ -1,0 +1,116 @@
+# rttorch/init.rt
+# Ported concepts from torch/nn/init.py.
+# Provides common weight initialization helpers (deterministic/parametric).
+
+struct InitInfo:
+    name: Str
+    fan_in: Int
+    fan_out: Int
+
+fn init_info(name: Str, fan_in: Int, fan_out: Int) -> InitInfo:
+    return InitInfo { name: name, fan_in: fan_in, fan_out: fan_out }
+
+fn zeros(n: Int) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < n:
+        push(out, 0.0)
+        i = i + 1
+    return out
+
+fn ones(n: Int) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < n:
+        push(out, 1.0)
+        i = i + 1
+    return out
+
+fn constant_(n: Int, value: Float) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < n:
+        push(out, value)
+        i = i + 1
+    return out
+
+fn uniform_(n: Int, low: Float, high: Float) -> List[Float]:
+    # Deterministic uniform spread (not random) for portability.
+    let mut out: List[Float] = []
+    if n <= 1:
+        push(out, low)
+        return out
+    let mut i = 0
+    while i < n:
+        let t = to_float(i) / to_float(n - 1)
+        push(out, low + (high - low) * t)
+        i = i + 1
+    return out
+
+fn calculate_gain(nonlinearity: Str) -> Float:
+    # Mirrors torch.nn.init.calculate_gain (subset).
+    if nonlinearity == "relu":
+        return 1.4142135623730951
+    if nonlinearity == "tanh":
+        return 1.6666666666666667
+    if nonlinearity == "sigmoid":
+        return 1.0
+    if nonlinearity == "linear":
+        return 1.0
+    return 1.0
+
+fn kaiming_uniform_(fan_in: Int, fan_out: Int, n: Int, a: Float) -> List[Float]:
+    # Mirrors kaiming_uniform_ bound: sqrt(6/((1+a^2)*fan_in))
+    let denom = (1.0 + a * a) * to_float(fan_in)
+    let bound = sqrt(6.0 / denom)
+    return uniform_(n, -bound, bound)
+
+fn kaiming_normal_(fan_in: Int, fan_out: Int, n: Int) -> List[Float]:
+    # Simplified deterministic normal-like: small symmetric values scaled by std.
+    let std = sqrt(2.0 / to_float(fan_in))
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < n:
+        let mut v = std * 0.1 * to_float((i % 5) - 2)
+        push(out, v)
+        i = i + 1
+    return out
+
+fn xavier_uniform_(fan_in: Int, fan_out: Int, n: Int) -> List[Float]:
+    # Mirrors xavier_uniform_ bound: sqrt(6/(fan_in+fan_out))
+    let bound = sqrt(6.0 / to_float(fan_in + fan_out))
+    return uniform_(n, -bound, bound)
+
+fn xavier_normal_(fan_in: Int, fan_out: Int, n: Int) -> List[Float]:
+    let std = sqrt(2.0 / to_float(fan_in + fan_out))
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < n:
+        let mut v = std * 0.1 * to_float((i % 5) - 2)
+        push(out, v)
+        i = i + 1
+    return out
+
+fn normal_(n: Int, mean: Float, std: Float) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < n:
+        let v = mean + std * 0.1 * to_float((i % 7) - 3)
+        push(out, v)
+        i = i + 1
+    return out
+
+fn main():
+    print("== rttorch.init demo ==")
+    let out0 = zeros(5)
+    print("zeros:", out0)
+    let out1 = ones(5)
+    print("ones:", out1)
+    let out2 = constant_(4, 0.5)
+    print("constant:", out2)
+    let out3 = uniform_(5, -1.0, 1.0)
+    print("uniform:", out3)
+    print("gain(relu):", calculate_gain("relu"))
+    print("kaiming_uniform:", kaiming_uniform_(4, 2, 8, 0.0))
+    print("xavier_uniform:", xavier_uniform_(4, 2, 8))
+    print("normal:", normal_(6, 0.0, 1.0))

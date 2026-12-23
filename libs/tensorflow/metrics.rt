@@ -1,0 +1,158 @@
+﻿# Ported from tensorflow/python/ops/metrics_impl.py (common evaluation metrics)
+# Source: C:\Users\Light\AppData\Local\Temp\opencode\portsrc\tensorflow\tensorflow\python\ops\metrics_impl.py
+# Notes: TF metrics are stateful streaming ops; this Rutter port provides
+#        stateless metric computations over full vectors.
+
+fn accuracy(labels: &List[Int], predictions: &List[Int]) -> Float:
+    let n = len(labels)
+    if n == 0:
+        return 0.0
+    let mut correct = 0
+    let mut i = 0
+    while i < n and i < len(predictions):
+        if labels[i] == predictions[i]:
+            correct = correct + 1
+        i = i + 1
+    return to_float(correct) / to_float(n)
+
+fn binary_accuracy(labels: &List[Float], predictions: &List[Float], threshold: Float) -> Float:
+    let n = len(labels)
+    if n == 0:
+        return 0.0
+    let mut correct = 0
+    let mut i = 0
+    while i < n and i < len(predictions):
+        let pred = predictions[i] >= threshold
+        let lab = labels[i] >= 0.5
+        if pred == lab:
+            correct = correct + 1
+        i = i + 1
+    return to_float(correct) / to_float(n)
+
+fn mean_absolute_error(labels: &List[Float], predictions: &List[Float]) -> Float:
+    let n = len(labels)
+    if n == 0:
+        return 0.0
+    let mut total = 0.0
+    let mut i = 0
+    while i < n and i < len(predictions):
+        total = total + abs(predictions[i] - labels[i])
+        i = i + 1
+    return total / to_float(n)
+
+fn mean_squared_error(labels: &List[Float], predictions: &List[Float]) -> Float:
+    let n = len(labels)
+    if n == 0:
+        return 0.0
+    let mut total = 0.0
+    let mut i = 0
+    while i < n and i < len(predictions):
+        let d = predictions[i] - labels[i]
+        total = total + d * d
+        i = i + 1
+    return total / to_float(n)
+
+fn root_mean_squared_error(labels: &List[Float], predictions: &List[Float]) -> Float:
+    return sqrt(mean_squared_error(labels, predictions))
+
+# Precision/recall for binary classification with threshold
+fn true_positives(labels: &List[Float], predictions: &List[Float], threshold: Float) -> Int:
+    let mut tp = 0
+    let mut i = 0
+    while i < len(labels) and i < len(predictions):
+        let pred = predictions[i] >= threshold
+        let lab = labels[i] >= 0.5
+        if pred and lab:
+            tp = tp + 1
+        i = i + 1
+    return tp
+
+fn false_positives(labels: &List[Float], predictions: &List[Float], threshold: Float) -> Int:
+    let mut fp = 0
+    let mut i = 0
+    while i < len(labels) and i < len(predictions):
+        let pred = predictions[i] >= threshold
+        let lab = labels[i] >= 0.5
+        if pred and lab == false:
+            fp = fp + 1
+        i = i + 1
+    return fp
+
+fn false_negatives(labels: &List[Float], predictions: &List[Float], threshold: Float) -> Int:
+    let mut fn_count = 0
+    let mut i = 0
+    while i < len(labels) and i < len(predictions):
+        let pred = predictions[i] >= threshold
+        let lab = labels[i] >= 0.5
+        if pred == false and lab:
+            fn_count = fn_count + 1
+        i = i + 1
+    return fn_count
+
+fn precision(labels: &List[Float], predictions: &List[Float], threshold: Float) -> Float:
+    let tp = true_positives(labels, predictions, threshold)
+    let fp = false_positives(labels, predictions, threshold)
+    let denom = tp + fp
+    if denom == 0:
+        return 0.0
+    return to_float(tp) / to_float(denom)
+
+fn recall(labels: &List[Float], predictions: &List[Float], threshold: Float) -> Float:
+    let tp = true_positives(labels, predictions, threshold)
+    let fn_count = false_negatives(labels, predictions, threshold)
+    let denom = tp + fn_count
+    if denom == 0:
+        return 0.0
+    return to_float(tp) / to_float(denom)
+
+fn f1_score(labels: &List[Float], predictions: &List[Float], threshold: Float) -> Float:
+    let p = precision(labels, predictions, threshold)
+    let r = recall(labels, predictions, threshold)
+    if p + r == 0.0:
+        return 0.0
+    return 2.0 * p * r / (p + r)
+
+# top_k_categorical_accuracy (labels are class indices, predictions are logits/probs)
+fn top_k_accuracy(label: Int, logits: &List[Float], k: Int) -> Bool:
+    # check if label is among top k indices
+    let mut count_higher = 0
+    let target = logits[label]
+    let mut i = 0
+    while i < len(logits):
+        if logits[i] > target:
+            count_higher = count_higher + 1
+        i = i + 1
+    return count_higher < k
+
+fn main():
+    let labels = [0, 1, 2, 2, 1]
+    let preds = [0, 2, 2, 2, 0]
+    print("accuracy:")
+    print(accuracy(&labels, &preds))
+
+    let y = [1.0, 0.0, 1.0, 1.0, 0.0]
+    let yhat = [0.9, 0.2, 0.8, 0.4, 0.1]
+    print("binary_accuracy@0.5:")
+    print(binary_accuracy(&y, &yhat, 0.5))
+    print("precision:")
+    print(precision(&y, &yhat, 0.5))
+    print("recall:")
+    print(recall(&y, &yhat, 0.5))
+    print("f1:")
+    print(f1_score(&y, &yhat, 0.5))
+
+    let yl = [1.0, 2.0, 3.0]
+    let yp = [1.1, 1.9, 3.2]
+    print("mae:")
+    print(mean_absolute_error(&yl, &yp))
+    print("mse:")
+    print(mean_squared_error(&yl, &yp))
+    print("rmse:")
+    print(root_mean_squared_error(&yl, &yp))
+
+    let logits = [0.1, 0.2, 0.7, 0.0]
+    print("top1 label=2:")
+    print(top_k_accuracy(2, &logits, 1))
+    print("top2 label=1:")
+    print(top_k_accuracy(1, &logits, 2))
+

@@ -1,0 +1,104 @@
+﻿# Burn metrics ported to Rutter.
+# Source: burn/crates/burn-train/src/metric/{accuracy,loss,top_k,precision,recall}.rs (representative subset)
+# Preserves: Metric/MetricEntry naming concepts, AccuracyMetric, LossMetric, TopKAccuracy.
+
+struct MetricEntry:
+    name: Str
+    value: Float
+
+fn metric_entry_new(name: Str, value: Float) -> MetricEntry:
+    return MetricEntry { name: name, value: value }
+
+struct LossMetric:
+    name: Str
+    total: Float
+    count: Int
+
+fn loss_metric_new() -> LossMetric:
+    return LossMetric { name: "Loss", total: 0.0, count: 0 }
+
+fn loss_metric_update(m: &LossMetric, loss: Float) -> LossMetric:
+    return LossMetric { name: m.name, total: m.total + loss, count: m.count + 1 }
+
+fn loss_metric_value(m: &LossMetric) -> Float:
+    if m.count == 0:
+        return 0.0
+    return m.total / to_float(m.count)
+
+struct AccuracyMetric:
+    name: Str
+    correct: Int
+    total: Int
+
+fn accuracy_metric_new() -> AccuracyMetric:
+    return AccuracyMetric { name: "Accuracy", correct: 0, total: 0 }
+
+fn accuracy_metric_update(m: &AccuracyMetric, pred: Int, target: Int) -> AccuracyMetric:
+    let mut correct = m.correct
+    if pred == target:
+        correct = correct + 1
+    return AccuracyMetric { name: m.name, correct: correct, total: m.total + 1 }
+
+fn accuracy_metric_value(m: &AccuracyMetric) -> Float:
+    if m.total == 0:
+        return 0.0
+    return to_float(m.correct) / to_float(m.total)
+
+fn top_k_accuracy(pred_scores: &List[Float], target: Int, k: Int) -> Int:
+    # Return 1 if target is in top-k indices, else 0.
+    let mut used: List[Int] = []
+    let mut i = 0
+    while i < len(pred_scores):
+        push(used, 0)
+        i = i + 1
+    let mut picked = 0
+    while picked < k:
+        let mut best = -1
+        let mut best_score = -1000000000.0
+        let mut j = 0
+        while j < len(pred_scores):
+            if used[j] == 0:
+                if best == -1:
+                    best = j
+                    best_score = pred_scores[j]
+                else:
+                    if pred_scores[j] > best_score:
+                        best = j
+                        best_score = pred_scores[j]
+            j = j + 1
+        if best == -1:
+            return 0
+        if best == target:
+            return 1
+        # mark used
+        let mut new_used: List[Int] = []
+        let mut u = 0
+        while u < len(used):
+            if u == best:
+                push(new_used, 1)
+            else:
+                push(new_used, used[u])
+            u = u + 1
+        used = new_used
+        picked = picked + 1
+    return 0
+
+fn main():
+    let mut loss = loss_metric_new()
+    loss = loss_metric_update(&loss, 0.5)
+    loss = loss_metric_update(&loss, 0.25)
+    print("loss avg:")
+    print(loss_metric_value(&loss))
+
+    let mut acc = accuracy_metric_new()
+    acc = accuracy_metric_update(&acc, 1, 1)
+    acc = accuracy_metric_update(&acc, 2, 1)
+    acc = accuracy_metric_update(&acc, 0, 0)
+    print("accuracy:")
+    print(accuracy_metric_value(&acc))
+
+    let scores = [0.1, 0.7, 0.2]
+    print("top1 target=1:")
+    print(top_k_accuracy(&scores, 1, 1))
+    print("top2 target=2:")
+    print(top_k_accuracy(&scores, 2, 2))

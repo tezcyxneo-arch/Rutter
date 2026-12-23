@@ -1,0 +1,76 @@
+﻿# Burn nn.dropout ported to Rutter.
+# Source: burn/crates/burn-nn/src/modules/dropout.rs
+# Preserves: DropoutConfig, Dropout, forward (deterministic mask for demo).
+
+struct DropoutConfig:
+    prob: Float
+
+fn dropout_config_new(prob: Float) -> DropoutConfig:
+    return DropoutConfig { prob: prob }
+
+struct Dropout:
+    prob: Float
+    training: Bool
+
+fn dropout_init(config: &DropoutConfig) -> Dropout:
+    # Prob must be in [0,1) in Burn; we keep the value but clamp for safety.
+    let mut p = config.prob
+    if p < 0.0:
+        p = 0.0
+    if p >= 1.0:
+        p = 0.999
+    return Dropout { prob: p, training: true }
+
+fn dropout_forward(drop: &Dropout, input: &List[Float], seed: Int) -> List[Float]:
+    # Deterministic pseudo-mask for reproducible demo (Rutter has no RNG module here).
+    # Keep values scaled by 1/(1-prob) during training, like Burn.
+    if not drop.training:
+        let mut out: List[Float] = []
+        let mut i = 0
+        while i < len(input):
+            push(out, input[i])
+            i = i + 1
+        return out
+    if drop.prob <= 0.0:
+        let mut out: List[Float] = []
+        let mut i = 0
+        while i < len(input):
+            push(out, input[i])
+            i = i + 1
+        return out
+    let keep_prob = 1.0 - drop.prob
+    let scale = 1.0 / keep_prob
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(input):
+        # simple deterministic hash
+        let h = (i * 1103515245 + seed * 12345 + 1013904223) % 100
+        let r = to_float(h) / 100.0
+        if r < keep_prob:
+            push(out, input[i] * scale)
+        else:
+            push(out, 0.0)
+        i = i + 1
+    return out
+
+fn dropout_set_training(drop: &Dropout, training: Bool) -> Dropout:
+    return Dropout { prob: drop.prob, training: training }
+
+fn dropout_to_string(drop: &Dropout) -> Str:
+    if drop.training:
+        return "Dropout { prob: " + str(drop.prob) + " }"
+    return "Dropout { prob: " + str(drop.prob) + ", training: false }"
+
+fn main():
+    let config = dropout_config_new(0.5)
+    let drop = dropout_init(&config)
+    let input = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]
+    print(dropout_to_string(&drop))
+    print("input:")
+    print(input)
+    print("forward (training, seed=42):")
+    print(dropout_forward(&drop, &input, 42))
+    let frozen = dropout_set_training(&drop, false)
+    print(dropout_to_string(&frozen))
+    print("forward (frozen):")
+    print(dropout_forward(&frozen, &input, 42))

@@ -1,0 +1,25 @@
+﻿# Ported concepts from:
+# - transformers/src/transformers/cache_utils.py (Cache / DynamicCache simplified)
+# Simplified cache stubs for generation.
+
+struct DynamicCache:
+    seq_len: Int
+    num_layers: Int
+
+fn dynamic_cache_new(num_layers: Int) -> DynamicCache:
+    return DynamicCache { seq_len: 0, num_layers: num_layers }
+
+fn cache_update(cache: DynamicCache, new_tokens: Int) -> DynamicCache:
+    return DynamicCache { seq_len: cache.seq_len + new_tokens, num_layers: cache.num_layers }
+
+fn get_seq_length(cache: &DynamicCache) -> Int:
+    return cache.seq_len
+
+fn main():
+    let mut cache = dynamic_cache_new(12)
+    print("layers:", cache.num_layers)
+    print("seq_len:", get_seq_length(&cache))
+    cache = cache_update(cache, 5)
+    print("seq_len after:", get_seq_length(&cache))
+    cache = cache_update(cache, 1)
+    print("seq_len after2:", get_seq_length(&cache))

@@ -1,0 +1,84 @@
+# Ported from: langchain.agents / langchain_core.agents concepts (AgentAction, AgentFinish, AgentExecutor).
+# Agents decide which tool to call, observe results, and finish.
+
+struct AgentAction:
+    tool: Str
+    tool_input: Str
+    log: Str
+
+struct AgentFinish:
+    return_values: Str
+    log: Str
+
+struct AgentStep:
+    action_tool: Str
+    action_input: Str
+    observation: Str
+
+struct AgentExecutor:
+    agent_name: Str
+    max_iterations: Int
+    verbose: Bool
+
+fn agent_action(tool: Str, tool_input: Str, log: Str) -> AgentAction:
+    # Mirrors AgentAction(tool=..., tool_input=..., log=...)
+    return AgentAction { tool: tool, tool_input: tool_input, log: log }
+
+fn agent_finish(output: Str, log: Str) -> AgentFinish:
+    # Mirrors AgentFinish(return_values={"output": ...}, log=...)
+    return AgentFinish { return_values: output, log: log }
+
+fn agent_executor(name: Str, max_iterations: Int) -> AgentExecutor:
+    # Mirrors AgentExecutor(agent=..., tools=..., max_iterations=...)
+    return AgentExecutor { agent_name: name, max_iterations: max_iterations, verbose: false }
+
+fn plan_react(input: Str, step_count: Int) -> AgentAction:
+    # Simplified ReAct-style planner.
+    # Mirrors agent deciding next action from prompt/intermediate steps.
+    if step_count == 0:
+        if input == "weather in Paris":
+            return agent_action("get_weather", "Paris", "I should use the weather tool.")
+        return agent_action("search", input, "I should search for the answer.")
+    # After one observation, finish by returning a final answer action marker.
+    return agent_action("finish", "done", "I have enough information.")
+
+fn execute_tool(tool_name: Str, tool_input: Str) -> Str:
+    # Mirrors tool execution inside AgentExecutor.
+    if tool_name == "search":
+        return "Search result: " + tool_input + " is a popular framework."
+    if tool_name == "get_weather":
+        return "Sunny, 22C in " + tool_input
+    if tool_name == "calculator":
+        return "42"
+    return "Unknown tool: " + tool_name
+
+fn run_agent_executor(executor: &AgentExecutor, input: Str) -> AgentFinish:
+    # Mirrors AgentExecutor._call / invoke loop.
+    let mut steps = 0
+    let mut observation = ""
+    while steps < executor.max_iterations:
+        let action = plan_react(input, steps)
+        if action.tool == "finish":
+            if observation == "":
+                return agent_finish("No observation", action.log)
+            return agent_finish("Final answer: " + observation, action.log)
+        observation = execute_tool(action.tool, action.tool_input)
+        steps = steps + 1
+    return agent_finish("Agent stopped due to max iterations", "max_iterations")
+
+fn format_agent_step(step: &AgentStep) -> Str:
+    return "Action(" + step.action_tool + ":" + step.action_input + ") -> " + step.observation
+
+fn main():
+    print("== LangChain agents port ==")
+    let executor = agent_executor("react-agent", 3)
+
+    let result = run_agent_executor(&executor, "What is LangChain?")
+    print(result.log)
+    print(result.return_values)
+
+    let result2 = run_agent_executor(&executor, "weather in Paris")
+    print(result2.return_values)
+
+    let step = AgentStep { action_tool: "search", action_input: "LangChain", observation: "Search result: LangChain is a popular framework." }
+    print(format_agent_step(&step))

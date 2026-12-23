@@ -1,0 +1,99 @@
+# config.rt - Port of JAX config stubs (inspired by jax/_src/config.py and jax.config)
+# Source: jax/_src/config.py
+# Recognizable names: enable_x64, disable_x64, debug_nans, debug_infs, default_matmul_precision.
+# Rutter port: simple global-like getters/setters simulated via struct.
+
+struct JaxConfig:
+    x64_enabled: Bool
+    debug_nans: Bool
+    debug_infs: Bool
+    default_matmul_precision: Str
+    jit_disabled: Bool
+
+fn default_config() -> JaxConfig:
+    # mirrors jax.config defaults (simplified)
+    return JaxConfig {
+        x64_enabled: false,
+        debug_nans: false,
+        debug_infs: false,
+        default_matmul_precision: "default",
+        jit_disabled: false
+    }
+
+fn enable_x64(cfg: &JaxConfig) -> JaxConfig:
+    return JaxConfig {
+        x64_enabled: true,
+        debug_nans: cfg.debug_nans,
+        debug_infs: cfg.debug_infs,
+        default_matmul_precision: cfg.default_matmul_precision,
+        jit_disabled: cfg.jit_disabled
+    }
+
+fn disable_x64(cfg: &JaxConfig) -> JaxConfig:
+    return JaxConfig {
+        x64_enabled: false,
+        debug_nans: cfg.debug_nans,
+        debug_infs: cfg.debug_infs,
+        default_matmul_precision: cfg.default_matmul_precision,
+        jit_disabled: cfg.jit_disabled
+    }
+
+fn set_debug_nans(cfg: &JaxConfig, value: Bool) -> JaxConfig:
+    return JaxConfig {
+        x64_enabled: cfg.x64_enabled,
+        debug_nans: value,
+        debug_infs: cfg.debug_infs,
+        default_matmul_precision: cfg.default_matmul_precision,
+        jit_disabled: cfg.jit_disabled
+    }
+
+fn set_debug_infs(cfg: &JaxConfig, value: Bool) -> JaxConfig:
+    return JaxConfig {
+        x64_enabled: cfg.x64_enabled,
+        debug_nans: cfg.debug_nans,
+        debug_infs: value,
+        default_matmul_precision: cfg.default_matmul_precision,
+        jit_disabled: cfg.jit_disabled
+    }
+
+fn set_default_matmul_precision(cfg: &JaxConfig, value: Str) -> JaxConfig:
+    return JaxConfig {
+        x64_enabled: cfg.x64_enabled,
+        debug_nans: cfg.debug_nans,
+        debug_infs: cfg.debug_infs,
+        default_matmul_precision: value,
+        jit_disabled: cfg.jit_disabled
+    }
+
+fn set_jit_disabled(cfg: &JaxConfig, value: Bool) -> JaxConfig:
+    return JaxConfig {
+        x64_enabled: cfg.x64_enabled,
+        debug_nans: cfg.debug_nans,
+        debug_infs: cfg.debug_infs,
+        default_matmul_precision: cfg.default_matmul_precision,
+        jit_disabled: value
+    }
+
+fn config_summary(cfg: &JaxConfig) -> Str:
+    return "x64=" + to_str(cfg.x64_enabled) + ",debug_nans=" + to_str(cfg.debug_nans) + ",debug_infs=" + to_str(cfg.debug_infs) + ",matmul=" + cfg.default_matmul_precision + ",jit_disabled=" + to_str(cfg.jit_disabled)
+
+fn to_str(b: Bool) -> Str:
+    if b:
+        return "true"
+    return "false"
+
+fn main():
+    print("=== jax.config (Rutter port) ===")
+    let cfg = default_config()
+    print("default:", config_summary(&cfg))
+    let cfg1 = enable_x64(&cfg)
+    print("after enable_x64:", config_summary(&cfg1))
+    let cfg2 = set_debug_nans(&cfg1, true)
+    print("after debug_nans=true:", config_summary(&cfg2))
+    let cfg3 = set_default_matmul_precision(&cfg2, "high")
+    print("after matmul_precision=high:", config_summary(&cfg3))
+    let cfg4 = set_jit_disabled(&cfg3, true)
+    print("after jit_disabled=true:", config_summary(&cfg4))
+    let cfg5 = disable_x64(&cfg4)
+    print("after disable_x64:", config_summary(&cfg5))
+    print("=== done ===")

@@ -1,0 +1,129 @@
+﻿# Candle shape utilities (ported from candle-core/src/shape.rs).
+# Source: https://github.com/huggingface/candle (candle-core/src/shape.rs)
+
+struct Shape:
+    dims: List[Int]
+
+fn shape_new(dims: List[Int]) -> Shape:
+    return Shape { dims: dims }
+
+fn dims(self: &Shape) -> List[Int]:
+    let mut out: List[Int] = []
+    for d in self.dims:
+        push(out, d)
+    return out
+
+fn rank(self: &Shape) -> Int:
+    return len(self.dims)
+
+fn elem_count(self: &Shape) -> Int:
+    let mut n = 1
+    for d in self.dims:
+        n = n * d
+    return n
+
+fn dim(self: &Shape, axis: Int) -> Int:
+    if axis < 0:
+        return self.dims[len(self.dims) + axis]
+    return self.dims[axis]
+
+fn stride_contiguous(self: &Shape) -> List[Int]:
+    let mut stride: List[Int] = []
+    let mut i = 0
+    while i < len(self.dims):
+        push(stride, 0)
+        i = i + 1
+    let mut acc = 1
+    let mut j = len(self.dims) - 1
+    while j >= 0:
+        stride[j] = acc
+        acc = acc * self.dims[j]
+        j = j - 1
+    return stride
+
+fn is_contiguous_strides(dims: &List[Int], stride: &List[Int]) -> Bool:
+    if len(dims) != len(stride):
+        return false
+    let mut acc = 1
+    let mut i = len(dims) - 1
+    while i >= 0:
+        let dim = dims[i]
+        let st = stride[i]
+        if dim > 1 and st != acc:
+            return false
+        acc = acc * dim
+        i = i - 1
+    return true
+
+fn reshape_compatible(old_dims: &List[Int], new_dims: &List[Int]) -> Bool:
+    let mut old_n = 1
+    for d in old_dims:
+        old_n = old_n * d
+    let mut new_n = 1
+    for d in new_dims:
+        new_n = new_n * d
+    return old_n == new_n
+
+fn broadcast_shape(a: &List[Int], b: &List[Int]) -> List[Int]:
+    # Simple right-aligned broadcast for 1D/2D shapes.
+    let mut out: List[Int] = []
+    let mut ia = len(a) - 1
+    let mut ib = len(b) - 1
+    while ia >= 0 or ib >= 0:
+        let mut da = 1
+        let mut db = 1
+        if ia >= 0:
+            da = a[ia]
+        if ib >= 0:
+            db = b[ib]
+        if da == db:
+            push(out, da)
+        else:
+            if da == 1:
+                push(out, db)
+            else:
+                if db == 1:
+                    push(out, da)
+                else:
+                    # incompatible; return empty to signal error in this stub
+                    return []
+        if ia >= 0:
+            ia = ia - 1
+        if ib >= 0:
+            ib = ib - 1
+    # reverse
+    let mut rev: List[Int] = []
+    let mut k = len(out) - 1
+    while k >= 0:
+        push(rev, out[k])
+        k = k - 1
+    return rev
+
+fn main():
+    print("== candle shape demo ==")
+    let s = shape_new([2, 3, 4])
+    print("dims:")
+    print(s.dims())
+    print("rank:")
+    print(s.rank())
+    print("elem_count:")
+    print(s.elem_count())
+    print("dim(-1):")
+    print(s.dim(-1))
+    print("stride_contiguous:")
+    print(s.stride_contiguous())
+
+    let dims = [2, 3]
+    let strides = [3, 1]
+    print("is_contiguous:")
+    print(is_contiguous_strides(&dims, &strides))
+
+    print("reshape_compatible [2,3] -> [3,2]:")
+    let old = [2, 3]
+    let new_shape = [3, 2]
+    print(reshape_compatible(&old, &new_shape))
+
+    print("broadcast [1,3] + [2,1]:")
+    let a = [1, 3]
+    let b = [2, 1]
+    print(broadcast_shape(&a, &b))

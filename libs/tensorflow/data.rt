@@ -1,0 +1,157 @@
+﻿# Ported from TensorFlow tf.data.Dataset API concepts
+# Source: C:\Users\Light\AppData\Local\Temp\opencode\portsrc\tensorflow\tensorflow\python\data\ops\dataset_ops.py (API shape)
+# Notes: Rutter has no lazy iterators/closures; this module models Dataset
+#        pipelines as eager List[Float] transformations.
+
+struct Dataset:
+    data: List[Float]
+
+fn copy_list(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for v in xs:
+        push(out, v)
+    return out
+
+fn list_get(xs: &List[Float], i: Int) -> Float:
+    return xs[i]
+
+fn list_set(xs: &List[Float], idx: Int, value: Float) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(xs):
+        if i == idx:
+            push(out, value)
+        else:
+            push(out, list_get(xs, i))
+        i = i + 1
+    return out
+
+fn from_tensor_slices(data: &List[Float]) -> Dataset:
+    return Dataset { data: copy_list(data) }
+
+fn dataset_take(ds: &Dataset, count: Int) -> Dataset:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(ds.data) and i < count:
+        push(out, ds.data[i])
+        i = i + 1
+    return Dataset { data: out }
+
+fn dataset_skip(ds: &Dataset, count: Int) -> Dataset:
+    let mut out: List[Float] = []
+    let mut i = count
+    while i < len(ds.data):
+        push(out, ds.data[i])
+        i = i + 1
+    return Dataset { data: out }
+
+# Deterministic pseudo-shuffle (linear congruential swap) for reproducibility.
+fn dataset_shuffle(ds: &Dataset, seed: Int) -> Dataset:
+    let mut out: List[Float] = []
+    for v in ds.data:
+        push(out, v)
+    let n = len(out)
+    if n > 1:
+        let mut state = seed
+        let mut i = n - 1
+        while i > 0:
+            state = (state * 1103515245 + 12345) % 2147483647
+            let j = state % (i + 1)
+            let tmp = list_get(&out, i)
+            let vj = list_get(&out, j)
+            out = list_set(&out, i, vj)
+            out = list_set(&out, j, tmp)
+            i = i - 1
+    return Dataset { data: out }
+
+struct Batch:
+    data: List[Float]
+    size: Int
+
+# Returns the k-th batch (0-based) of batch_size.
+fn dataset_batch(ds: &Dataset, batch_size: Int, batch_index: Int) -> Batch:
+    let mut out: List[Float] = []
+    let start = batch_index * batch_size
+    let mut i = start
+    while i < len(ds.data) and i < start + batch_size:
+        push(out, ds.data[i])
+        i = i + 1
+    let out_len = len(out)
+    return Batch { data: out, size: out_len }
+
+fn dataset_num_batches(ds: &Dataset, batch_size: Int) -> Int:
+    if batch_size <= 0:
+        return 0
+    let n = len(ds.data)
+    let mut batches = n / batch_size
+    if n % batch_size != 0:
+        batches = batches + 1
+    return batches
+
+# map-like helpers (no closures)
+fn dataset_map_add(ds: &Dataset, value: Float) -> Dataset:
+    let mut out: List[Float] = []
+    for v in ds.data:
+        push(out, v + value)
+    return Dataset { data: out }
+
+fn dataset_map_mul(ds: &Dataset, value: Float) -> Dataset:
+    let mut out: List[Float] = []
+    for v in ds.data:
+        push(out, v * value)
+    return Dataset { data: out }
+
+fn dataset_filter_gt(ds: &Dataset, threshold: Float) -> Dataset:
+    let mut out: List[Float] = []
+    for v in ds.data:
+        if v > threshold:
+            push(out, v)
+    return Dataset { data: out }
+
+fn dataset_repeat(ds: &Dataset, count: Int) -> Dataset:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < count:
+        for v in ds.data:
+            push(out, v)
+        i = i + 1
+    return Dataset { data: out }
+
+fn dataset_reduce_sum(ds: &Dataset) -> Float:
+    let mut total = 0.0
+    for v in ds.data:
+        total = total + v
+    return total
+
+fn main():
+    let raw = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0]
+    let ds = from_tensor_slices(&raw)
+    print("take(5):")
+    let t = dataset_take(&ds, 5)
+    print(t.data)
+    print("skip(2):")
+    let s = dataset_skip(&ds, 2)
+    print(s.data)
+    print("shuffle(seed=42):")
+    let sh = dataset_shuffle(&ds, 42)
+    print(sh.data)
+    print("batch size 3:")
+    let nb = dataset_num_batches(&ds, 3)
+    print(nb)
+    let mut i = 0
+    while i < nb:
+        let b = dataset_batch(&ds, 3, i)
+        print("batch " + str(i) + ":")
+        print(b.data)
+        i = i + 1
+    print("map_mul(2):")
+    let mm = dataset_map_mul(&ds, 2.0)
+    print(mm.data)
+    print("filter_gt(4):")
+    let f = dataset_filter_gt(&ds, 4.0)
+    print(f.data)
+    print("repeat(2):")
+    let r = dataset_repeat(&t, 2)
+    print(r.data)
+
+

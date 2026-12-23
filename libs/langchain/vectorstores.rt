@@ -1,0 +1,132 @@
+# Ported from: langchain_core/vectorstores/base.py concepts (VectorStore, InMemoryVectorStore).
+# Vector stores store embedded documents and support similarity search.
+
+struct InMemoryVectorStore:
+    texts: List[Str]
+    metadatas: List[Str]
+    ids: List[Str]
+    embeddings_flat: List[Float]
+    dim: Int
+
+struct VectorSearchResult:
+    id: Str
+    text: Str
+    metadata: Str
+    score: Float
+
+fn in_memory_vector_store(dim: Int) -> InMemoryVectorStore:
+    # Mirrors InMemoryVectorStore(...)
+    let texts: List[Str] = []
+    let metas: List[Str] = []
+    let ids: List[Str] = []
+    let embs: List[Float] = []
+    return InMemoryVectorStore { texts: texts, metadatas: metas, ids: ids, embeddings_flat: embs, dim: dim }
+
+fn vectorstore_add(store: &mut InMemoryVectorStore, id: Str, text: Str, metadata: Str, embedding: List[Float]):
+    # Mirrors VectorStore.add_texts/add_documents
+    push(store.ids, id)
+    push(store.texts, text)
+    push(store.metadatas, metadata)
+    let mut i = 0
+    while i < len(embedding) and i < store.dim:
+        push(store.embeddings_flat, embedding[i])
+        i = i + 1
+    # pad if needed
+    while i < store.dim:
+        push(store.embeddings_flat, 0.0)
+        i = i + 1
+
+fn _embedding_at(store: &InMemoryVectorStore, index: Int) -> List[Float]:
+    let mut out: List[Float] = []
+    let start = index * store.dim
+    let mut i = 0
+    while i < store.dim:
+        push(out, store.embeddings_flat[start + i])
+        i = i + 1
+    return out
+
+fn _cosine_similarity(a: &List[Float], b: &List[Float]) -> Float:
+    let mut dotp = 0.0
+    let mut na = 0.0
+    let mut nb = 0.0
+    let mut i = 0
+    while i < len(a) and i < len(b):
+        dotp = dotp + (a[i] * b[i])
+        na = na + (a[i] * a[i])
+        nb = nb + (b[i] * b[i])
+        i = i + 1
+    let denom = sqrt(na) * sqrt(nb)
+    if denom == 0.0:
+        return 0.0
+    return dotp / denom
+
+fn similarity_score(store: &InMemoryVectorStore, query_embedding: &List[Float], index: Int) -> Float:
+    let emb = _embedding_at(store, index)
+    return _cosine_similarity(query_embedding, &emb)
+
+fn similarity_search_top1(store: &InMemoryVectorStore, query_embedding: &List[Float]) -> Int:
+    # Mirrors VectorStore.similarity_search returning top result (simplified).
+    let n = len(store.texts)
+    if n == 0:
+        return -1
+    let mut best_i = 0
+    let mut best_s = similarity_score(store, query_embedding, 0)
+    let mut i = 1
+    while i < n:
+        let s = similarity_score(store, query_embedding, i)
+        if s > best_s:
+            best_s = s
+            best_i = i
+        i = i + 1
+    return best_i
+
+fn similarity_search(store: &InMemoryVectorStore, query_embedding: &List[Float], k: Int) -> List[Int]:
+    # Returns indices of top-k docs (simple selection, k small).
+    let mut result: List[Int] = []
+    let mut used: List[Int] = []
+    let mut i = 0
+    while i < len(store.texts):
+        push(used, 0)
+        i = i + 1
+    let mut picked = 0
+    while picked < k and picked < len(store.texts):
+        let mut best = -1
+        let mut best_s = -999999.0
+        let mut j = 0
+        while j < len(store.texts):
+            if used[j] == 0:
+                let s = similarity_score(store, query_embedding, j)
+                if best == -1 or s > best_s:
+                    best = j
+                    best_s = s
+            j = j + 1
+        if best == -1:
+            picked = k
+        else:
+            used[best] = 1
+            push(result, best)
+            picked = picked + 1
+    return result
+
+fn get_text(store: &InMemoryVectorStore, index: Int) -> Str:
+    return store.texts[index]
+
+fn main():
+    print("== LangChain vectorstores port ==")
+    let mut store = in_memory_vector_store(3)
+    vectorstore_add(&mut store, "doc-1", "Bears like honey", "nature", [1.0, 0.1, 0.0])
+    vectorstore_add(&mut store, "doc-2", "Cats purr", "pets", [0.0, 1.0, 0.1])
+    vectorstore_add(&mut store, "doc-3", "Bees make honey", "insects", [0.9, 0.2, 0.0])
+
+    let query = [0.95, 0.1, 0.0]
+    let top = similarity_search_top1(&store, &query)
+    print("top1:")
+    print(get_text(&store, top))
+
+    let idxs = similarity_search(&store, &query, 2)
+    print("top2:")
+    let mut i = 0
+    while i < len(idxs):
+        let idx = idxs[i]
+        print(store.ids[idx] + ": " + store.texts[idx])
+        i = i + 1

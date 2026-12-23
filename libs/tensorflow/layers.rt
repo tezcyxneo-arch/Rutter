@@ -1,0 +1,273 @@
+﻿# Ported from TensorFlow Keras layers (core/convolution/normalization)
+# Source references:
+# - C:\Users\Light\AppData\Local\Temp\opencode\portsrc\tensorflow\tensorflow\python\keras\layers\core.py (Dense, Dropout, Flatten)
+# - C:\Users\Light\AppData\Local\Temp\opencode\portsrc\tensorflow\tensorflow\python\keras\layers\convolutional.py (Conv concepts)
+# - C:\Users\Light\AppData\Local\Temp\opencode\portsrc\tensorflow\tensorflow\python\keras\layers\normalization\batch_normalization.py
+# Notes: Simplified 1D/flat tensor representation for Rutter.
+
+struct Dense:
+    units: Int
+    use_bias: Bool
+    kernel: List[Float]   # flattened [input_dim * units], row-major by input dim
+    bias: List[Float]     # [units]
+    input_dim: Int
+    built: Bool
+
+fn dense_new(units: Int, use_bias: Bool) -> Dense:
+    let mut k: List[Float] = []
+    let mut b: List[Float] = []
+    return Dense {
+        units: units,
+        use_bias: use_bias,
+        kernel: k,
+        bias: b,
+        input_dim: 0,
+        built: false
+    }
+
+# build the layer given input dimension (simple deterministic init)
+fn dense_build(units: Int, use_bias: Bool, input_dim: Int) -> Dense:
+    let mut k: List[Float] = []
+    let total = input_dim * units
+    let mut i = 0
+    while i < total:
+        let v = 0.05 * to_float((i % 7) + 1)
+        if i % 2 == 1:
+            push(k, 0.0 - v)
+        else:
+            push(k, v)
+        i = i + 1
+    let mut b: List[Float] = []
+    let mut j = 0
+    while j < units:
+        push(b, 0.0)
+        j = j + 1
+    return Dense {
+        units: units,
+        use_bias: use_bias,
+        kernel: k,
+        bias: b,
+        input_dim: input_dim,
+        built: true
+    }
+
+fn dense_kernel_get(layer: &Dense, in_idx: Int, out_idx: Int) -> Float:
+    let idx = in_idx * layer.units + out_idx
+    return layer.kernel[idx]
+
+# Dense.call(inputs): computes dot(input, kernel) + bias
+fn dense_call(layer: &Dense, inputs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut j = 0
+    while j < layer.units:
+        let mut sum = 0.0
+        let mut i = 0
+        while i < layer.input_dim and i < len(inputs):
+            sum = sum + inputs[i] * dense_kernel_get(layer, i, j)
+            i = i + 1
+        if layer.use_bias:
+            sum = sum + layer.bias[j]
+        push(out, sum)
+        j = j + 1
+    return out
+
+fn copy_list(values: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for v in values:
+        push(out, v)
+    return out
+
+# Apply activation by name (linear/relu/sigmoid/tanh/softmax)
+fn apply_activation(values: &List[Float], activation: Str) -> List[Float]:
+    if activation == "linear":
+        return copy_list(values)
+    if activation == "relu":
+        let mut out: List[Float] = []
+        for v in values:
+            push(out, relu(v))
+        return out
+    if activation == "sigmoid":
+        let mut out2: List[Float] = []
+        for v in values:
+            push(out2, sigmoid(v))
+        return out2
+    if activation == "tanh":
+        let mut out3: List[Float] = []
+        for v in values:
+            push(out3, tanh(v))
+        return out3
+    if activation == "softmax":
+        return softmax(values)
+    return copy_list(values)
+
+# Convenience: Dense with activation
+struct DenseActivated:
+    layer: Dense
+    activation: Str
+
+fn dense_activated_new(units: Int, use_bias: Bool, activation: Str, input_dim: Int) -> DenseActivated:
+    return DenseActivated {
+        layer: dense_build(units, use_bias, input_dim),
+        activation: activation
+    }
+
+fn dense_activated_call(d: &DenseActivated, inputs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut j = 0
+    while j < d.layer.units:
+        let mut sum = 0.0
+        let mut i = 0
+        while i < d.layer.input_dim and i < len(inputs):
+            sum = sum + inputs[i] * d.layer.kernel[i * d.layer.units + j]
+            i = i + 1
+        if d.layer.use_bias:
+            sum = sum + d.layer.bias[j]
+        push(out, sum)
+        j = j + 1
+    return apply_activation(&out, d.activation)
+
+# --- Flatten (tf.keras.layers.Flatten) ---
+fn flatten(inputs: &List[Float]) -> List[Float]:
+    # Already flat in this representation; keeps API explicit.
+    return copy_list(inputs)
+
+# --- Dropout (tf.keras.layers.Dropout) ---
+# Deterministic inference-style dropout: no mask, passthrough.
+# For "training" demo, we provide a simple rate-based zeroing by index.
+fn dropout_inference(inputs: &List[Float]) -> List[Float]:
+    return copy_list(inputs)
+
+fn dropout_masked(inputs: &List[Float], rate: Float) -> List[Float]:
+    # deterministic mask: drop every k-th element based on rate
+    if rate <= 0.0:
+        return copy_list(inputs)
+    if rate >= 1.0:
+        let mut zeros: List[Float] = []
+        for _v in inputs:
+            push(zeros, 0.0)
+        return zeros
+    let mut out: List[Float] = []
+    let step = to_int(1.0 / rate)
+    let mut i = 0
+    let keep_scale = 1.0 / (1.0 - rate)
+    for v in inputs:
+        if step > 0 and (i % step) == 0:
+            push(out, 0.0)
+        else:
+            push(out, v * keep_scale)
+        i = i + 1
+    return out
+
+# --- BatchNormalization (inference) ---
+# y = gamma * (x - moving_mean) / sqrt(moving_var + eps) + beta
+struct BatchNorm:
+    gamma: List[Float]
+    beta: List[Float]
+    moving_mean: List[Float]
+    moving_var: List[Float]
+    epsilon: Float
+
+fn batch_norm_new(n: Int, epsilon: Float) -> BatchNorm:
+    let mut gamma: List[Float] = []
+    let mut beta: List[Float] = []
+    let mut mean: List[Float] = []
+    let mut var: List[Float] = []
+    let mut i = 0
+    while i < n:
+        push(gamma, 1.0)
+        push(beta, 0.0)
+        push(mean, 0.0)
+        push(var, 1.0)
+        i = i + 1
+    return BatchNorm { gamma: gamma, beta: beta, moving_mean: mean, moving_var: var, epsilon: epsilon }
+
+fn batch_norm_call(layer: &BatchNorm, inputs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(inputs) and i < len(layer.gamma):
+        let xhat = (inputs[i] - layer.moving_mean[i]) / sqrt(layer.moving_var[i] + layer.epsilon)
+        push(out, layer.gamma[i] * xhat + layer.beta[i])
+        i = i + 1
+    return out
+
+# --- Conv1D (simple, stride 1, valid padding) ---
+# inputs: [length], kernel: [kernel_size * out_channels] (for 1 input channel)
+struct Conv1D:
+    filters: Int
+    kernel_size: Int
+    kernel: List[Float]
+    bias: List[Float]
+
+fn conv1d_new(filters: Int, kernel_size: Int) -> Conv1D:
+    let mut k: List[Float] = []
+    let mut i = 0
+    while i < kernel_size * filters:
+        let v = 0.1 * to_float((i % 5) + 1)
+        if i % 2 == 1:
+            push(k, 0.0 - v)
+        else:
+            push(k, v)
+        i = i + 1
+    let mut b: List[Float] = []
+    let mut j = 0
+    while j < filters:
+        push(b, 0.0)
+        j = j + 1
+    return Conv1D { filters: filters, kernel_size: kernel_size, kernel: k, bias: b }
+
+fn conv1d_call(layer: &Conv1D, inputs: &List[Float]) -> List[Float]:
+    # output shape: (len(inputs)-kernel_size+1) * filters, flattened
+    let out_len = len(inputs) - layer.kernel_size + 1
+    let mut out: List[Float] = []
+    let mut pos = 0
+    while pos < out_len:
+        let mut f = 0
+        while f < layer.filters:
+            let mut sum = layer.bias[f]
+            let mut k = 0
+            while k < layer.kernel_size:
+                let idx = k * layer.filters + f
+                sum = sum + inputs[pos + k] * layer.kernel[idx]
+                k = k + 1
+            push(out, sum)
+            f = f + 1
+        pos = pos + 1
+    return out
+
+fn main():
+    # Dense
+    let layer = dense_activated_new(3, true, "relu", 4)
+    let x = [1.0, 2.0, 0.5, -1.0]
+    let y = dense_activated_call(&layer, &x)
+    print("Dense(3, relu) output:")
+    print(y)
+
+    let layer2 = dense_activated_new(2, true, "softmax", 3)
+    let x2 = [0.1, 0.2, 0.3]
+    let y2 = dense_activated_call(&layer2, &x2)
+    print("Dense(2, softmax) output:")
+    print(y2)
+
+    # Flatten
+    let flat = flatten(&x)
+    print("Flatten:")
+    print(flat)
+
+    # Dropout
+    print("Dropout inference:")
+    print(dropout_inference(&x))
+    print("Dropout masked(rate=0.5):")
+    print(dropout_masked(&x, 0.5))
+
+    # BatchNorm
+    let bn = batch_norm_new(4, 0.001)
+    print("BatchNorm:")
+    print(batch_norm_call(&bn, &x))
+
+    # Conv1D
+    let conv = conv1d_new(2, 3)
+    let signal = [1.0, 2.0, 3.0, 4.0, 5.0]
+    print("Conv1D(filters=2,kernel=3) on len=5:")
+    print(conv1d_call(&conv, &signal))
+
+
