@@ -1795,6 +1795,127 @@ impl<'a> Vm<'a> {
                 }
                 _ => Err("softmax expects List[Float]".into()),
             },
+            Builtin::StrContains => {
+                if args.len() != 2 {
+                    return Err("str_contains expects 2 arguments".into());
+                }
+                let needle = args.pop().unwrap();
+                let hay = args.pop().unwrap();
+                match (hay, needle) {
+                    (Value::Str(h), Value::Str(n)) => Ok(Value::Bool(h.contains(n.as_str()))),
+                    _ => Err("str_contains expects Str arguments".into()),
+                }
+            }
+            Builtin::StrStartsWith => {
+                if args.len() != 2 {
+                    return Err("str_starts_with expects 2 arguments".into());
+                }
+                let needle = args.pop().unwrap();
+                let hay = args.pop().unwrap();
+                match (hay, needle) {
+                    (Value::Str(h), Value::Str(n)) => Ok(Value::Bool(h.starts_with(n.as_str()))),
+                    _ => Err("str_starts_with expects Str arguments".into()),
+                }
+            }
+            Builtin::StrEndsWith => {
+                if args.len() != 2 {
+                    return Err("str_ends_with expects 2 arguments".into());
+                }
+                let needle = args.pop().unwrap();
+                let hay = args.pop().unwrap();
+                match (hay, needle) {
+                    (Value::Str(h), Value::Str(n)) => Ok(Value::Bool(h.ends_with(n.as_str()))),
+                    _ => Err("str_ends_with expects Str arguments".into()),
+                }
+            }
+            Builtin::StrReplace => {
+                if args.len() != 3 {
+                    return Err("str_replace expects 3 arguments".into());
+                }
+                let newv = args.pop().unwrap();
+                let old = args.pop().unwrap();
+                let s = args.pop().unwrap();
+                match (s, old, newv) {
+                    (Value::Str(s), Value::Str(old), Value::Str(newv)) => {
+                        Ok(Value::Str(Rc::new(s.replace(old.as_str(), newv.as_str()))))
+                    }
+                    _ => Err("str_replace expects Str arguments".into()),
+                }
+            }
+            Builtin::StrTrim => match args.pop() {
+                Some(Value::Str(s)) => Ok(Value::Str(Rc::new(s.trim().to_string()))),
+                _ => Err("str_trim expects Str".into()),
+            },
+            Builtin::StrLower => match args.pop() {
+                Some(Value::Str(s)) => Ok(Value::Str(Rc::new(s.to_lowercase()))),
+                _ => Err("str_lower expects Str".into()),
+            },
+            Builtin::StrUpper => match args.pop() {
+                Some(Value::Str(s)) => Ok(Value::Str(Rc::new(s.to_uppercase()))),
+                _ => Err("str_upper expects Str".into()),
+            },
+            Builtin::StrSplit => {
+                if args.len() != 2 {
+                    return Err("str_split expects 2 arguments".into());
+                }
+                let sep = args.pop().unwrap();
+                let s = args.pop().unwrap();
+                match (s, sep) {
+                    (Value::Str(s), Value::Str(sep)) => {
+                        let parts = if sep.is_empty() {
+                            s.chars()
+                                .map(|c| Value::Str(Rc::new(c.to_string())))
+                                .collect()
+                        } else {
+                            s.split(sep.as_str())
+                                .map(|p| Value::Str(Rc::new(p.to_string())))
+                                .collect()
+                        };
+                        Ok(Value::List(Rc::new(RefCell::new(parts))))
+                    }
+                    _ => Err("str_split expects Str arguments".into()),
+                }
+            }
+            Builtin::StrSlice => {
+                if args.len() != 3 {
+                    return Err("str_slice expects 3 arguments".into());
+                }
+                let end = args.pop().unwrap();
+                let start = args.pop().unwrap();
+                let s = args.pop().unwrap();
+                match (s, start, end) {
+                    (Value::Str(s), Value::Int(start), Value::Int(end)) => {
+                        let chars: Vec<char> = s.chars().collect();
+                        let len = chars.len() as i64;
+                        let mut a = start;
+                        let mut b = end;
+                        if a < 0 {
+                            a = len + a;
+                        }
+                        if b < 0 {
+                            b = len + b;
+                        }
+                        if a < 0 {
+                            a = 0;
+                        }
+                        if b < 0 {
+                            b = 0;
+                        }
+                        if a > len {
+                            a = len;
+                        }
+                        if b > len {
+                            b = len;
+                        }
+                        if b < a {
+                            b = a;
+                        }
+                        let out: String = chars[(a as usize)..(b as usize)].iter().collect();
+                        Ok(Value::Str(Rc::new(out)))
+                    }
+                    _ => Err("str_slice expects (Str, Int, Int)".into()),
+                }
+            }
             Builtin::Panic => Err(args
                 .pop()
                 .map(|v| display_top(&v))
