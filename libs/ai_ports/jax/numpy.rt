@@ -1,0 +1,182 @@
+﻿# numpy.rt - Port of core JAX numpy API (inspired by jax/_src/numpy/)
+# Source: jax/numpy/__init__.py exports and jax/_src/numpy/lax_numpy.py
+# JAX numpy provides a NumPy-like API backed by JAX transforms.
+# This Rutter port provides recognizable numpy-style helpers over List[Float].
+
+use lax
+
+# --- array creation (like jnp.array, zeros, ones, arange, linspace) ---
+
+fn zeros(n: Int) -> List[Float]:
+    # jnp.zeros
+    let mut out: List[Float] = []
+    for i in 0..n:
+        push(&mut out, 0.0)
+    return out
+
+fn ones(n: Int) -> List[Float]:
+    # jnp.ones
+    let mut out: List[Float] = []
+    for i in 0..n:
+        push(&mut out, 1.0)
+    return out
+
+fn full(n: Int, value: Float) -> List[Float]:
+    # jnp.full
+    return broadcast_in_dim(value, n)
+
+fn arange(n: Int) -> List[Float]:
+    # jnp.arange(n)
+    let mut out: List[Float] = []
+    for i in 0..n:
+        push(&mut out, to_float(i))
+    return out
+
+fn linspace(start: Float, stop: Float, n: Int) -> List[Float]:
+    # jnp.linspace
+    let mut out: List[Float] = []
+    if n <= 1:
+        push(&mut out, start)
+    else:
+        let step = (stop - start) / to_float(n - 1)
+        for i in 0..n:
+            push(&mut out, start + step * to_float(i))
+    return out
+
+# --- elementwise ufuncs (like jnp.add/multiply/negative/abs/exp/sqrt/tanh) ---
+
+fn array_add(xs: &List[Float], ys: &List[Float]) -> List[Float]:
+    # jnp.add
+    return add_array(xs, ys)
+
+fn array_sub(xs: &List[Float], ys: &List[Float]) -> List[Float]:
+    # jnp.subtract
+    return sub_array(xs, ys)
+
+fn array_mul(xs: &List[Float], ys: &List[Float]) -> List[Float]:
+    # jnp.multiply
+    return mul_array(xs, ys)
+
+fn array_div(xs: &List[Float], ys: &List[Float]) -> List[Float]:
+    # jnp.divide
+    return div_array(xs, ys)
+
+fn negative(xs: &List[Float]) -> List[Float]:
+    # jnp.negative
+    return neg_array(xs)
+
+fn absolute(xs: &List[Float]) -> List[Float]:
+    # jnp.abs / jnp.absolute
+    return abs_array(xs)
+
+fn array_sqrt(xs: &List[Float]) -> List[Float]:
+    # jnp.sqrt
+    return sqrt_array(xs)
+
+fn array_exp(xs: &List[Float]) -> List[Float]:
+    # jnp.exp
+    return exp_array(xs)
+
+fn array_tanh(xs: &List[Float]) -> List[Float]:
+    # jnp.tanh
+    return tanh_array(xs)
+
+fn clip(xs: &List[Float], lo: Float, hi: Float) -> List[Float]:
+    # jnp.clip
+    let mut out: List[Float] = []
+    for i in 0..len(xs):
+        let mut v = xs[i]
+        if v < lo:
+            v = lo
+        if v > hi:
+            v = hi
+        push(&mut out, v)
+    return out
+
+# --- reductions / stats (like jnp.sum, max, min, mean, argmax) ---
+
+fn array_sum(xs: &List[Float]) -> Float:
+    # jnp.sum
+    return reduce_sum(xs)
+
+fn array_max(xs: &List[Float]) -> Float:
+    # jnp.max
+    return reduce_max(xs)
+
+fn array_min(xs: &List[Float]) -> Float:
+    # jnp.min
+    if len(xs) == 0:
+        return 0.0
+    let mut best = xs[0]
+    for i in 1..len(xs):
+        if xs[i] < best:
+            best = xs[i]
+    return best
+
+fn mean(xs: &List[Float]) -> Float:
+    # jnp.mean
+    if len(xs) == 0:
+        return 0.0
+    return reduce_sum(xs) / to_float(len(xs))
+
+fn prod(xs: &List[Float]) -> Float:
+    # jnp.prod
+    let mut p = 1.0
+    for i in 0..len(xs):
+        p = p * xs[i]
+    return p
+
+fn array_argmax(xs: &List[Float]) -> Int:
+    # jnp.argmax
+    return argmax(xs)
+
+# --- linear algebra / nn helpers (like jnp.dot, jnp.matmul, activations) ---
+
+fn array_dot(xs: &List[Float], ys: &List[Float]) -> Float:
+    # jnp.dot
+    return dot(xs, ys)
+
+fn matmul_2x2(a: &List[Float], b: &List[Float]) -> List[Float]:
+    # jnp.matmul for 2x2 matrices flattened row-major
+    # a = [a00,a01,a10,a11], b = [b00,b01,b10,b11]
+    let mut out: List[Float] = []
+    push(&mut out, a[0] * b[0] + a[1] * b[2])
+    push(&mut out, a[0] * b[1] + a[1] * b[3])
+    push(&mut out, a[2] * b[0] + a[3] * b[2])
+    push(&mut out, a[2] * b[1] + a[3] * b[3])
+    return out
+
+fn array_softmax(xs: &List[Float]) -> List[Float]:
+    # jnp.softmax (via builtin stable softmax)
+    return softmax(xs)
+
+fn array_relu(xs: &List[Float]) -> List[Float]:
+    # jax.nn.relu style elementwise
+    let mut out: List[Float] = []
+    for i in 0..len(xs):
+        push(&mut out, relu(xs[i]))
+    return out
+
+fn array_sigmoid(xs: &List[Float]) -> List[Float]:
+    # jax.nn.sigmoid style elementwise
+    let mut out: List[Float] = []
+    for i in 0..len(xs):
+        push(&mut out, sigmoid(xs[i]))
+    return out
+
+# --- shape-like helpers ---
+
+fn shape1d(xs: &List[Float]) -> Int:
+    # jnp.shape (1D)
+    return len(xs)
+
+fn array_equal(xs: &List[Float], ys: &List[Float]) -> Bool:
+    # jnp.array_equal
+    if len(xs) != len(ys):
+        return false
+    for i in 0..len(xs):
+        if xs[i] != ys[i]:
+            return false
+    return true
+
+

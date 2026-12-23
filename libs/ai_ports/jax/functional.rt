@@ -1,0 +1,189 @@
+﻿# functional.rt - Port of JAX functional transforms (inspired by jax/_src/api.py)
+# Source: jax/_src/api.py (grad, value_and_grad, vmap, jit, jvp, vjp, make_jaxpr)
+# JAX transforms pure functions (grad/vmap/jit). Rutter has no first-class
+# functions, so transforms take a Fn target enum and operate on values/lists.
+
+use lax
+
+# --- function targets (stands in for passing callables like JAX does) ---
+# Mirrors how JAX takes `fun` as the first arg to grad/vmap/jit.
+
+enum Fn:
+    Square
+    Cube
+    Sin
+    Cos
+    Exp
+    Log
+    TanhFn
+    SigmoidFn
+    ReluFn
+    SumSquares
+
+# --- apply: evaluate fun(x) (the function being transformed) ---
+
+fn apply(fun: Fn, x: Float) -> Float:
+    match fun:
+        Fn.Square:
+            return x * x
+        Fn.Cube:
+            return x * x * x
+        Fn.Sin:
+            return lax_sin(x)
+        Fn.Cos:
+            return lax_cos(x)
+        Fn.Exp:
+            return lax_exp(x)
+        Fn.Log:
+            return lax_log(x)
+        Fn.TanhFn:
+            return tanh(x)
+        Fn.SigmoidFn:
+            return sigmoid(x)
+        Fn.ReluFn:
+            return relu(x)
+        Fn.SumSquares:
+            # scalar case: x^2
+            return x * x
+    return 0.0
+
+# --- grad (jax.grad) ---
+# "Creates a function that evaluates the gradient of fun." (api.py)
+
+fn grad(fun: Fn, x: Float) -> Float:
+    match fun:
+        Fn.Square:
+            return 2.0 * x
+        Fn.Cube:
+            return 3.0 * x * x
+        Fn.Sin:
+            return lax_cos(x)
+        Fn.Cos:
+            return 0.0 - lax_sin(x)
+        Fn.Exp:
+            return lax_exp(x)
+        Fn.Log:
+            return 1.0 / x
+        Fn.TanhFn:
+            let t = tanh(x)
+            return 1.0 - t * t
+        Fn.SigmoidFn:
+            let s = sigmoid(x)
+            return s * (1.0 - s)
+        Fn.ReluFn:
+            if x > 0.0:
+                return 1.0
+            return 0.0
+        Fn.SumSquares:
+            return 2.0 * x
+    return 0.0
+
+# --- value_and_grad (jax.value_and_grad) ---
+# Returns both value and gradient, as in JAX.
+
+struct ValueAndGrad:
+    value: Float
+    grad: Float
+
+fn value_and_grad(fun: Fn, x: Float) -> ValueAndGrad:
+    let v = apply(fun, x)
+    let g = grad(fun, x)
+    return ValueAndGrad { value: v, grad: g }
+
+# --- vmap (jax.vmap) ---
+# "Vectorizing map. Creates a function which maps fun over argument axes."
+# Here we map a unary scalar function over a 1D list.
+
+fn vmap(fun: Fn, xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for i in 0..len(xs):
+        push(&mut out, apply(fun, xs[i]))
+    return out
+
+fn vmap_grad(fun: Fn, xs: &List[Float]) -> List[Float]:
+    # vmap of grad(fun) over inputs
+    let mut out: List[Float] = []
+    for i in 0..len(xs):
+        push(&mut out, grad(fun, xs[i]))
+    return out
+
+# --- jit (jax.jit) ---
+# JAX jit traces and compiles; in this pure Rutter port it is an identity
+# transform that preserves semantics (same API surface).
+
+fn jit_apply(fun: Fn, x: Float) -> Float:
+    return apply(fun, x)
+
+fn jit_array(fun: Fn, xs: &List[Float]) -> List[Float]:
+    return vmap(fun, xs)
+
+# --- jvp / linearize-style pair (jax.jvp concept) ---
+# jvp evaluates (primal_out, tangent_out) for a unary function.
+
+struct JVPResult:
+    primal: Float
+    tangent: Float
+
+fn jvp(fun: Fn, x: Float, t: Float) -> JVPResult:
+    # tangent_out = grad(fun, x) * t
+    let p = apply(fun, x)
+    let tan = grad(fun, x) * t
+    return JVPResult { primal: p, tangent: tan }
+
+# --- vjp-style result for a unary function (jax.vjp concept) ---
+
+struct VJPResult:
+    primal: Float
+    cotangent: Float
+
+fn vjp(fun: Fn, x: Float, g: Float) -> VJPResult:
+    # cotangent = grad(fun, x) * g
+    let p = apply(fun, x)
+    let cot = grad(fun, x) * g
+    return VJPResult { primal: p, cotangent: cot }
+
+# --- make_jaxpr-like trace description (jax.make_jaxpr concept) ---
+
+fn make_jaxpr(fun: Fn) -> Str:
+    match fun:
+        Fn.Square:
+            return "{ lambda ; a:f64. let b = mul a a in (b,) }"
+        Fn.Cube:
+            return "{ lambda ; a:f64. let b = mul a a; c = mul b a in (c,) }"
+        Fn.Sin:
+            return "{ lambda ; a:f64. let b = sin a in (b,) }"
+        Fn.Cos:
+            return "{ lambda ; a:f64. let b = cos a in (b,) }"
+        Fn.Exp:
+            return "{ lambda ; a:f64. let b = exp a in (b,) }"
+        Fn.Log:
+            return "{ lambda ; a:f64. let b = log a in (b,) }"
+        Fn.TanhFn:
+            return "{ lambda ; a:f64. let b = tanh a in (b,) }"
+        Fn.SigmoidFn:
+            return "{ lambda ; a:f64. let b = logistic a in (b,) }"
+        Fn.ReluFn:
+            return "{ lambda ; a:f64. let b = max 0 a in (b,) }"
+        Fn.SumSquares:
+            return "{ lambda ; a:f64. let b = mul a a in (b,) }"
+    return "{ lambda ; a. in (a,) }"
+
+# --- grad of sum of squares for a vector (common JAX example) ---
+
+fn sum_of_squares(xs: &List[Float]) -> Float:
+    let mut total = 0.0
+    for i in 0..len(xs):
+        total = total + xs[i] * xs[i]
+    return total
+
+fn grad_sum_of_squares(xs: &List[Float]) -> List[Float]:
+    # d/dx sum(x_i^2) = 2*x_i
+    let mut out: List[Float] = []
+    for i in 0..len(xs):
+        push(&mut out, 2.0 * xs[i])
+    return out
+
+fn value_and_grad_sum_of_squares(xs: &List[Float]) -> List[Float]:
+    # returns gradient; value is separate (keeps API simple for Rutter)
+    return grad_sum_of_squares(xs)
+

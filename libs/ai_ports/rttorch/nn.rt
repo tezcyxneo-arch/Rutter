@@ -1,0 +1,169 @@
+﻿# rttorch/nn.rt
+# Ported from PyTorch torch/nn/modules/linear.py and torch/nn/modules/activation.py.
+# Source refs:
+#   - Linear: torch/nn/modules/linear.py (class Linear, y = xA^T + b, kaiming_uniform init)
+#   - ReLU/Sigmoid/Tanh/Softmax/GELU/LeakyReLU/SiLU: torch/nn/modules/activation.py
+# Rutter has no classes; modules are structs plus forward functions.
+
+struct Linear:
+    in_features: Int
+    out_features: Int
+    weight: List[Float]
+    bias: List[Float]
+    use_bias: Bool
+
+struct ReLU:
+    inplace: Bool
+
+struct LeakyReLU:
+    negative_slope: Float
+    inplace: Bool
+
+struct Sigmoid:
+    dummy: Int
+
+struct Tanh:
+    dummy: Int
+
+struct Softmax:
+    dim: Int
+
+struct GELU:
+    dummy: Int
+
+struct SiLU:
+    inplace: Bool
+
+fn linear_create(in_features: Int, out_features: Int, use_bias: Bool) -> Linear:
+    # Mirrors torch.nn.Linear init: weight shape (out_features, in_features).
+    # PyTorch uses kaiming_uniform_(weight, a=sqrt(5)) and uniform bias.
+    # Here we use a small deterministic init (1/sqrt(in_features)) for portability.
+    let mut weight: List[Float] = []
+    let bound = 1.0 / sqrt(to_float(in_features))
+    let mut r = 0
+    while r < out_features:
+        let mut c = 0
+        while c < in_features:
+            # deterministic small pattern: alternating sign by position
+            let mut v = bound * 0.5
+            if (r + c) % 2 == 0:
+                v = -bound * 0.5
+            push(weight, v)
+            c = c + 1
+        r = r + 1
+    let mut bias: List[Float] = []
+    let mut i = 0
+    while i < out_features:
+        push(bias, 0.0)
+        i = i + 1
+    return Linear { in_features: in_features, out_features: out_features, weight: weight, bias: bias, use_bias: use_bias }
+
+fn linear_forward(m: &Linear, input: &List[Float]) -> List[Float]:
+    # Mirrors Linear.forward: F.linear(input, weight, bias) -> xA^T + b
+    let mut out: List[Float] = []
+    let mut r = 0
+    while r < m.out_features:
+        let mut acc = 0.0
+        let mut c = 0
+        while c < m.in_features:
+            let idx = r * m.in_features + c
+            acc = acc + m.weight[idx] * input[c]
+            c = c + 1
+        if m.use_bias:
+            acc = acc + m.bias[r]
+        push(out, acc)
+        r = r + 1
+    return out
+
+fn linear_extra_repr(m: &Linear) -> Str:
+    return "Linear(in_features=" + str(m.in_features) + ", out_features=" + str(m.out_features) + ", bias=" + str(m.use_bias) + ")"
+
+fn relu_create() -> ReLU:
+    return ReLU { inplace: false }
+
+fn relu_forward_module(m: &ReLU, xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for x in xs:
+        push(out, relu(x))
+    return out
+
+fn leaky_relu_create(negative_slope: Float) -> LeakyReLU:
+    return LeakyReLU { negative_slope: negative_slope, inplace: false }
+
+fn leaky_relu_forward_module(m: &LeakyReLU, xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for x in xs:
+        if x > 0.0:
+            push(out, x)
+        else:
+            push(out, x * m.negative_slope)
+    return out
+
+fn sigmoid_create() -> Sigmoid:
+    return Sigmoid { dummy: 0 }
+
+fn sigmoid_forward_module(m: &Sigmoid, xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for x in xs:
+        push(out, sigmoid(x))
+    return out
+
+fn tanh_create() -> Tanh:
+    return Tanh { dummy: 0 }
+
+fn tanh_forward_module(m: &Tanh, xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for x in xs:
+        push(out, tanh(x))
+    return out
+
+fn softmax_create(dim: Int) -> Softmax:
+    return Softmax { dim: dim }
+
+fn softmax_forward_module(m: &Softmax, xs: &List[Float]) -> List[Float]:
+    # dim is kept for API parity; this port operates on 1D vectors.
+    return softmax(xs)
+
+fn gelu_create() -> GELU:
+    return GELU { dummy: 0 }
+
+fn gelu_forward_module(m: &GELU, xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for x in xs:
+        let c = 0.7978845608028654
+        let inner = c * (x + 0.044715 * x * x * x)
+        push(out, 0.5 * x * (1.0 + tanh(inner)))
+    return out
+
+fn silu_create() -> SiLU:
+    return SiLU { inplace: false }
+
+fn silu_forward_module(m: &SiLU, xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for x in xs:
+        push(out, x * sigmoid(x))
+    return out
+
+fn sequential_linear_relu(input: &List[Float], layer: &Linear, act: &ReLU) -> List[Float]:
+    let z = linear_forward(layer, input)
+    return relu_forward_module(act, &z)
+
+fn main():
+    let layer = linear_create(3, 2, true)
+    print(linear_extra_repr(&layer))
+    let x = [1.0, 2.0, 3.0]
+    let y = linear_forward(&layer, &x)
+    print("linear out:", y)
+    let act = relu_create()
+    let v1 = [-1.0, 0.0, 2.0]
+    print("relu:", relu_forward_module(&act, &v1))
+    let sm = softmax_create(-1)
+    let v2 = [1.0, 2.0, 3.0]
+    print("softmax:", softmax_forward_module(&sm, &v2))
+    let v3 = [-1.0, 0.0, 1.0]
+    let g = gelu_create()
+    print("gelu:", gelu_forward_module(&g, &v3))
+    let v4 = [-1.0, 0.0, 1.0]
+    let s = silu_create()
+    print("silu:", silu_forward_module(&s, &v4))
+

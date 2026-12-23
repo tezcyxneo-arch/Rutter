@@ -1,0 +1,320 @@
+﻿# LangChain (core concepts) ported to Rutter.
+# Source repo: C:\Users\Light\AppData\Local\Temp\opencode\portsrc\langchain
+# Translated from real LangChain source files (see module files in this folder):
+# - messages.rt  <- libs/core/langchain_core/messages/{base,human,ai,system,chat}.py
+# - prompts.rt   <- libs/core/langchain_core/prompts/{prompt,chat,string,base}.py
+# - chains.rt    <- libs/core/langchain_core/runnables/base.py (+ LCEL composition concepts)
+# - retriever.rt <- libs/core/langchain_core/documents/base.py + retriever/vectorstore scoring concepts
+#
+# This main.rt is a self-contained end-to-end demo.
+# Note: Rutter does not support List[Struct], so collections use parallel lists / fixed slots.
+
+# ---- messages (from langchain_core/messages/*) ----
+
+struct BaseMessage:
+    role: Str
+    content: Str
+    name: Str
+
+struct AIMessage:
+    content: Str
+    name: Str
+    tool_call_name: Str
+    tool_call_args: Str
+
+fn human_message(content: Str) -> BaseMessage:
+    return BaseMessage { role: "human", content: content, name: "" }
+
+fn ai_message(content: Str) -> AIMessage:
+    return AIMessage { content: content, name: "", tool_call_name: "", tool_call_args: "" }
+
+fn system_message(content: Str) -> BaseMessage:
+    return BaseMessage { role: "system", content: content, name: "" }
+
+fn message_pretty_repr(msg: &BaseMessage) -> Str:
+    let mut title = msg.role
+    if msg.name != "":
+        title = title + " (" + msg.name + ")"
+    return title + ": " + msg.content
+
+# ---- prompts (from langchain_core/prompts/*) ----
+# Rutter has no string indexing/replace, so templates are represented as
+# prefix/suffix segments (still mirrors PromptTemplate.format intent).
+
+struct PromptTemplate:
+    prefix: Str
+    suffix: Str
+    template_format: Str
+
+struct ChatPromptTemplate:
+    roles: List[Str]
+    prefixes: List[Str]
+    suffixes: List[Str]
+
+fn prompt_template_from_template(prefix: Str, suffix: Str) -> PromptTemplate:
+    # Mirrors PromptTemplate.from_template(..., template_format="f-string")
+    return PromptTemplate { prefix: prefix, suffix: suffix, template_format: "f-string" }
+
+fn format_prompt(template: &PromptTemplate, value: Str) -> Str:
+    # Mirrors PromptTemplate.format(**kwargs) for a single variable.
+    return template.prefix + value + template.suffix
+
+fn format_prompt2(prefix: Str, mid: Str, suffix: Str, value1: Str, value2: Str) -> Str:
+    # Helper for two-variable templates.
+    return prefix + value1 + mid + value2 + suffix
+
+fn chat_prompt_template_new() -> ChatPromptTemplate:
+    let roles: List[Str] = []
+    let prefixes: List[Str] = []
+    let suffixes: List[Str] = []
+    return ChatPromptTemplate { roles: roles, prefixes: prefixes, suffixes: suffixes }
+
+fn chat_prompt_add_message(prompt: &mut ChatPromptTemplate, role: Str, prefix: Str, suffix: Str):
+    push(prompt.roles, role)
+    push(prompt.prefixes, prefix)
+    push(prompt.suffixes, suffix)
+
+fn print_chat_prompt(prompt: &ChatPromptTemplate, name: Str, question: Str):
+    # Mirrors ChatPromptTemplate.format_messages(...) then prints.
+    let mut i = 0
+    while i < len(prompt.roles):
+        let mut content = ""
+        if prompt.roles[i] == "system":
+            content = prompt.prefixes[i] + name + prompt.suffixes[i]
+        else:
+            content = prompt.prefixes[i] + question + prompt.suffixes[i]
+        let msg = BaseMessage { role: prompt.roles[i], content: content, name: "" }
+        print(message_pretty_repr(&msg))
+        i = i + 1
+
+# ---- chains / runnables (from langchain_core/runnables/base.py concepts) ----
+
+struct StrOutputParser:
+    name: Str
+
+struct FakeChatModel:
+    model_name: Str
+    prefix: Str
+
+struct RunnableStep:
+    kind: Str
+    template_prefix: Str
+    template_suffix: Str
+    model_name: Str
+
+struct RunnableSequence:
+    name: Str
+    step_count: Int
+    step1: RunnableStep
+    step2: RunnableStep
+    step3: RunnableStep
+    step4: RunnableStep
+
+fn str_output_parser() -> StrOutputParser:
+    return StrOutputParser { name: "StrOutputParser" }
+
+fn parse_str(parser: &StrOutputParser, text: Str) -> Str:
+    return text
+
+fn fake_chat_model(model_name: Str, prefix: Str) -> FakeChatModel:
+    return FakeChatModel { model_name: model_name, prefix: prefix }
+
+fn model_invoke(model: &FakeChatModel, prompt_text: Str) -> Str:
+    # Mirrors model.invoke(prompt) -> message/content (simplified)
+    return model.prefix + prompt_text
+
+fn empty_step() -> RunnableStep:
+    return RunnableStep { kind: "noop", template_prefix: "", template_suffix: "", model_name: "" }
+
+fn runnable_step_prompt(prefix: Str, suffix: Str) -> RunnableStep:
+    return RunnableStep { kind: "prompt", template_prefix: prefix, template_suffix: suffix, model_name: "" }
+
+fn runnable_step_model(model_name: Str) -> RunnableStep:
+    return RunnableStep { kind: "model", template_prefix: "", template_suffix: "", model_name: model_name }
+
+fn runnable_step_parser() -> RunnableStep:
+    return RunnableStep { kind: "parser", template_prefix: "", template_suffix: "", model_name: "" }
+
+fn runnable_sequence_new(name: Str) -> RunnableSequence:
+    return RunnableSequence { name: name, step_count: 0, step1: empty_step(), step2: empty_step(), step3: empty_step(), step4: empty_step() }
+
+fn sequence_add_step(seq: &mut RunnableSequence, step: RunnableStep):
+    if seq.step_count == 0:
+        seq.step1 = step
+        seq.step_count = 1
+    else:
+        if seq.step_count == 1:
+            seq.step2 = step
+            seq.step_count = 2
+        else:
+            if seq.step_count == 2:
+                seq.step3 = step
+                seq.step_count = 3
+            else:
+                if seq.step_count == 3:
+                    seq.step4 = step
+                    seq.step_count = 4
+
+fn step_invoke(step: RunnableStep, input: Str) -> Str:
+    # Mirrors Runnable.invoke(...)
+    if step.kind == "prompt":
+        let tmpl = prompt_template_from_template(step.template_prefix, step.template_suffix)
+        return format_prompt(&tmpl, input)
+    if step.kind == "model":
+        let model = fake_chat_model(step.model_name, "AI: ")
+        return model_invoke(&model, input)
+    if step.kind == "parser":
+        let parser = str_output_parser()
+        return parse_str(&parser, input)
+    return input
+
+fn sequence_invoke(seq: &RunnableSequence, input: Str) -> Str:
+    # Mirrors RunnableSequence.invoke (pipe output through steps)
+    let mut current = input
+    let mut i = 0
+    while i < seq.step_count:
+        if i == 0:
+            current = step_invoke(seq.step1, current)
+        if i == 1:
+            current = step_invoke(seq.step2, current)
+        if i == 2:
+            current = step_invoke(seq.step3, current)
+        if i == 3:
+            current = step_invoke(seq.step4, current)
+        i = i + 1
+    return current
+
+# ---- documents / retriever (from langchain_core/documents/base.py + retrieval scoring) ----
+
+struct Document:
+    page_content: Str
+    metadata_source: Str
+    id: Str
+
+struct SimpleVectorRetriever:
+    doc_contents: List[Str]
+    doc_sources: List[Str]
+    doc_ids: List[Str]
+    embeddings_flat: List[Float]
+    emb_dim: Int
+    k: Int
+
+fn document_new(page_content: Str, source: Str, id: Str) -> Document:
+    return Document { page_content: page_content, metadata_source: source, id: id }
+
+fn document_repr(doc: &Document) -> Str:
+    return "Document(id=" + doc.id + ", source=" + doc.metadata_source + ", content=" + doc.page_content + ")"
+
+fn l2_norm(vec: &List[Float]) -> Float:
+    let mut sum = 0.0
+    let mut i = 0
+    while i < len(vec):
+        sum = sum + (vec[i] * vec[i])
+        i = i + 1
+    return sqrt(sum)
+
+fn cosine_similarity(a: &List[Float], b: &List[Float]) -> Float:
+    let denom = l2_norm(a) * l2_norm(b)
+    if denom == 0.0:
+        return 0.0
+    return dot(a, b) / denom
+
+fn retriever_new(k: Int, emb_dim: Int) -> SimpleVectorRetriever:
+    let contents: List[Str] = []
+    let sources: List[Str] = []
+    let ids: List[Str] = []
+    let embs: List[Float] = []
+    return SimpleVectorRetriever { doc_contents: contents, doc_sources: sources, doc_ids: ids, embeddings_flat: embs, emb_dim: emb_dim, k: k }
+
+fn retriever_add(retriever: &mut SimpleVectorRetriever, doc: Document, embedding: List[Float]):
+    push(retriever.doc_contents, doc.page_content)
+    push(retriever.doc_sources, doc.metadata_source)
+    push(retriever.doc_ids, doc.id)
+    let mut i = 0
+    while i < len(embedding):
+        push(retriever.embeddings_flat, embedding[i])
+        i = i + 1
+
+fn embedding_at(retriever: &SimpleVectorRetriever, doc_index: Int) -> List[Float]:
+    let mut out: List[Float] = []
+    let start = doc_index * retriever.emb_dim
+    let mut i = 0
+    while i < retriever.emb_dim:
+        push(out, retriever.embeddings_flat[start + i])
+        i = i + 1
+    return out
+
+fn score_at(retriever: &SimpleVectorRetriever, query: &List[Float], doc_index: Int) -> Float:
+    let emb = embedding_at(retriever, doc_index)
+    return cosine_similarity(query, &emb)
+
+fn print_similarity_search(retriever: &SimpleVectorRetriever, query: &List[Float]):
+    # Mirrors VectorStoreRetriever.similarity_search (simplified, prints top-k).
+    let n = len(retriever.doc_contents)
+    let mut used: List[Bool] = []
+    let mut i = 0
+    while i < n:
+        push(used, false)
+        i = i + 1
+    let mut picked = 0
+    while picked < retriever.k and picked < n:
+        let mut best_pos = -1
+        let mut best_score = -999999.0
+        let mut j = 0
+        while j < n:
+            if not used[j]:
+                let s = score_at(retriever, query, j)
+                if best_pos == -1 or s > best_score:
+                    best_pos = j
+                    best_score = s
+            j = j + 1
+        if best_pos == -1:
+            picked = retriever.k
+        else:
+            used[best_pos] = true
+            let doc = Document { page_content: retriever.doc_contents[best_pos], metadata_source: retriever.doc_sources[best_pos], id: retriever.doc_ids[best_pos] }
+            print("score:")
+            print(best_score)
+            print(document_repr(&doc))
+            picked = picked + 1
+
+fn main():
+    print("=== LangChain -> Rutter port demo ===")
+
+    # Messages
+    let sys = system_message("You are a helpful assistant named Bob.")
+    let usr = human_message("What is your name?")
+    print(message_pretty_repr(&sys))
+    print(message_pretty_repr(&usr))
+
+    # Prompt formatting
+    let mut chat = chat_prompt_template_new()
+    chat_prompt_add_message(&mut chat, "system", "You are a helpful assistant named ", ".")
+    chat_prompt_add_message(&mut chat, "human", "Answer this: ", "")
+    print("-- formatted chat prompt --")
+    print_chat_prompt(&chat, "Bob", "What is LangChain?")
+
+    # Runnable sequence / chain
+    let mut chain = runnable_sequence_new("prompt|model|parser")
+    sequence_add_step(&mut chain, runnable_step_prompt("Tell me a joke about ", "."))
+    sequence_add_step(&mut chain, runnable_step_model("fake-chat-model"))
+    sequence_add_step(&mut chain, runnable_step_parser())
+    let answer = sequence_invoke(&chain, "bears")
+    print("-- chain invoke --")
+    print(answer)
+
+    # Retrieval
+    let mut retriever = retriever_new(2, 3)
+    retriever_add(&mut retriever, document_new("Bears like honey and fish.", "nature.txt", "doc-1"), [1.0, 0.2, 0.0])
+    retriever_add(&mut retriever, document_new("Cats purr and nap in sunbeams.", "pets.txt", "doc-2"), [0.0, 1.0, 0.1])
+    retriever_add(&mut retriever, document_new("Honey bees make honey in hives.", "insects.txt", "doc-3"), [0.8, 0.1, 0.0])
+    let query = [0.9, 0.1, 0.0]
+    print("-- retrieval top-k --")
+    print_similarity_search(&retriever, &query)
+
+    print("=== done ===")
+
+
+
+
+

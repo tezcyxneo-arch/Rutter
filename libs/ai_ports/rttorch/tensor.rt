@@ -1,0 +1,145 @@
+﻿# rttorch/tensor.rt
+# Ported from PyTorch tensor concepts (torch/_tensor.py, torch/functional tensor ops).
+# PyTorch tensors are multi-dimensional arrays; this port models 1D/2D tensors
+# with flat storage to fit Rutter's type system.
+
+struct Tensor1D:
+    data: List[Float]
+
+struct Tensor2D:
+    data: List[Float]
+    rows: Int
+    cols: Int
+
+fn tensor1d(data: List[Float]) -> Tensor1D:
+    return Tensor1D { data: data }
+
+fn tensor2d(data: List[Float], rows: Int, cols: Int) -> Tensor2D:
+    return Tensor2D { data: data, rows: rows, cols: cols }
+
+fn tensor1d_zeros(n: Int) -> Tensor1D:
+    let mut data: List[Float] = []
+    for i in 0..n:
+        push(data, 0.0)
+    return Tensor1D { data: data }
+
+fn tensor1d_ones(n: Int) -> Tensor1D:
+    let mut data: List[Float] = []
+    for i in 0..n:
+        push(data, 1.0)
+    return Tensor1D { data: data }
+
+fn tensor1d_len(t: &Tensor1D) -> Int:
+    return len(t.data)
+
+fn tensor1d_get(t: &Tensor1D, i: Int) -> Float:
+    return t.data[i]
+
+fn tensor1d_add(a: &Tensor1D, b: &Tensor1D) -> Tensor1D:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(a.data):
+        push(out, a.data[i] + b.data[i])
+        i = i + 1
+    return Tensor1D { data: out }
+
+fn tensor1d_sub(a: &Tensor1D, b: &Tensor1D) -> Tensor1D:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(a.data):
+        push(out, a.data[i] - b.data[i])
+        i = i + 1
+    return Tensor1D { data: out }
+
+fn tensor1d_mul(a: &Tensor1D, b: &Tensor1D) -> Tensor1D:
+    # element-wise mul (Hadamard)
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(a.data):
+        push(out, a.data[i] * b.data[i])
+        i = i + 1
+    return Tensor1D { data: out }
+
+fn tensor1d_scale(a: &Tensor1D, scalar: Float) -> Tensor1D:
+    let mut out: List[Float] = []
+    for x in a.data:
+        push(out, x * scalar)
+    return Tensor1D { data: out }
+
+fn tensor1d_dot(a: &Tensor1D, b: &Tensor1D) -> Float:
+    let mut total = 0.0
+    let mut i = 0
+    while i < len(a.data):
+        total = total + a.data[i] * b.data[i]
+        i = i + 1
+    return total
+
+fn tensor1d_sum(a: &Tensor1D) -> Float:
+    let mut total = 0.0
+    for x in a.data:
+        total = total + x
+    return total
+
+fn tensor1d_mean(a: &Tensor1D) -> Float:
+    let n = len(a.data)
+    if n == 0:
+        return 0.0
+    return tensor1d_sum(a) / to_float(n)
+
+fn tensor1d_matmul_rowmajor(w: &Tensor2D, x: &Tensor1D) -> Tensor1D:
+    # y = W x, W is rows x cols, x has cols
+    let mut out: List[Float] = []
+    let mut r = 0
+    while r < w.rows:
+        let mut acc = 0.0
+        let mut c = 0
+        while c < w.cols:
+            let idx = r * w.cols + c
+            acc = acc + w.data[idx] * x.data[c]
+            c = c + 1
+        push(out, acc)
+        r = r + 1
+    return Tensor1D { data: out }
+
+fn tensor2d_transpose(t: &Tensor2D) -> Tensor2D:
+    let mut out: List[Float] = []
+    let mut c = 0
+    while c < t.cols:
+        let mut r = 0
+        while r < t.rows:
+            let idx = r * t.cols + c
+            push(out, t.data[idx])
+            r = r + 1
+        c = c + 1
+    return Tensor2D { data: out, rows: t.cols, cols: t.rows }
+
+fn tensor1d_argmax(a: &Tensor1D) -> Int:
+    let mut best_i = 0
+    let mut best_v = a.data[0]
+    let mut i = 1
+    while i < len(a.data):
+        let v = a.data[i]
+        if v > best_v:
+            best_v = v
+            best_i = i
+        i = i + 1
+    return best_i
+
+fn tensor1d_clone(a: &Tensor1D) -> Tensor1D:
+    let mut out: List[Float] = []
+    for x in a.data:
+        push(out, x)
+    return Tensor1D { data: out }
+
+fn main():
+    let a = tensor1d([1.0, 2.0, 3.0])
+    let b = tensor1d([4.0, 5.0, 6.0])
+    print("add:", tensor1d_add(&a, &b).data)
+    print("sub:", tensor1d_sub(&b, &a).data)
+    print("mul:", tensor1d_mul(&a, &b).data)
+    print("dot:", tensor1d_dot(&a, &b))
+    print("sum:", tensor1d_sum(&a))
+    print("mean:", tensor1d_mean(&a))
+    let w = tensor2d([1.0, 0.0, 0.0, 1.0, 1.0, 1.0], 2, 3)
+    print("matmul:", tensor1d_matmul_rowmajor(&w, &a).data)
+    print("transpose rows/cols:", tensor2d_transpose(&w).rows, tensor2d_transpose(&w).cols)
