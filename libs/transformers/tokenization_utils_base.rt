@@ -1,0 +1,121 @@
+﻿# Ported concepts from:
+# - transformers/src/transformers/tokenization_utils_base.py
+# BatchEncoding, special tokens mixin, padding/truncation helpers.
+
+struct SpecialTokens:
+    unk_token: Str
+    sep_token: Str
+    pad_token: Str
+    cls_token: Str
+    mask_token: Str
+    bos_token: Str
+    eos_token: Str
+    unk_token_id: Int
+    sep_token_id: Int
+    pad_token_id: Int
+    cls_token_id: Int
+    mask_token_id: Int
+    bos_token_id: Int
+    eos_token_id: Int
+
+fn bert_special_tokens() -> SpecialTokens:
+    return SpecialTokens {
+        unk_token: "[UNK]",
+        sep_token: "[SEP]",
+        pad_token: "[PAD]",
+        cls_token: "[CLS]",
+        mask_token: "[MASK]",
+        bos_token: "[CLS]",
+        eos_token: "[SEP]",
+        unk_token_id: 1,
+        sep_token_id: 3,
+        pad_token_id: 0,
+        cls_token_id: 2,
+        mask_token_id: 4,
+        bos_token_id: 2,
+        eos_token_id: 3,
+    }
+
+struct BatchEncoding:
+    input_ids: List[Int]
+    attention_mask: List[Int]
+    token_type_ids: List[Int]
+
+struct PaddingStrategy:
+    do_pad: Bool
+    max_length: Int
+    pad_to_multiple_of: Int
+
+fn padding_strategy_none() -> PaddingStrategy:
+    return PaddingStrategy { do_pad: false, max_length: 0, pad_to_multiple_of: 0 }
+
+fn padding_strategy_max_length(max_length: Int) -> PaddingStrategy:
+    return PaddingStrategy { do_pad: true, max_length: max_length, pad_to_multiple_of: 0 }
+
+fn pad_ids(ids: &List[Int], pad_id: Int, target_len: Int) -> List[Int]:
+    let mut out: List[Int] = []
+    for id in ids:
+        push(out, id)
+    while len(out) < target_len:
+        push(out, pad_id)
+    return out
+
+fn pad_mask(mask: &List[Int], target_len: Int) -> List[Int]:
+    let mut out: List[Int] = []
+    for m in mask:
+        push(out, m)
+    while len(out) < target_len:
+        push(out, 0)
+    return out
+
+fn truncate_ids(ids: &List[Int], max_length: Int) -> List[Int]:
+    if max_length <= 0:
+        let mut out: List[Int] = []
+        for id in ids:
+            push(out, id)
+        return out
+    let mut out: List[Int] = []
+    let mut i = 0
+    while i < len(ids) and i < max_length:
+        push(out, ids[i])
+        i = i + 1
+    return out
+
+fn create_attention_mask(input_ids: &List[Int], pad_token_id: Int) -> List[Int]:
+    let mut mask: List[Int] = []
+    for id in input_ids:
+        if id == pad_token_id:
+            push(mask, 0)
+        else:
+            push(mask, 1)
+    return mask
+
+fn make_batch_encoding(input_ids: List[Int], pad_token_id: Int) -> BatchEncoding:
+    let attention_mask = create_attention_mask(&input_ids, pad_token_id)
+    let mut token_type_ids: List[Int] = []
+    let mut i = 0
+    while i < len(input_ids):
+        push(token_type_ids, 0)
+        i = i + 1
+    return BatchEncoding { input_ids: input_ids, attention_mask: attention_mask, token_type_ids: token_type_ids }
+
+fn pad_batch_encoding(enc: BatchEncoding, pad_token_id: Int, max_length: Int) -> BatchEncoding:
+    let input_ids = pad_ids(&enc.input_ids, pad_token_id, max_length)
+    let attention_mask = pad_mask(&enc.attention_mask, max_length)
+    let token_type_ids = pad_ids(&enc.token_type_ids, 0, max_length)
+    return BatchEncoding { input_ids: input_ids, attention_mask: attention_mask, token_type_ids: token_type_ids }
+
+fn main():
+    let st = bert_special_tokens()
+    print("pad:", st.pad_token, st.pad_token_id)
+    print("cls:", st.cls_token, st.cls_token_id)
+    print("sep:", st.sep_token, st.sep_token_id)
+
+    let ids = [2, 10, 11, 3]
+    let enc = make_batch_encoding(ids, st.pad_token_id)
+    print("input_ids:", enc.input_ids)
+    print("attention_mask:", enc.attention_mask)
+
+    let enc2 = pad_batch_encoding(enc, st.pad_token_id, 8)
+    print("padded ids:", enc2.input_ids)
+    print("padded mask:", enc2.attention_mask)

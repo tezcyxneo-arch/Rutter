@@ -1,0 +1,129 @@
+﻿# Ported from tensorflow/python/framework/dtypes.py (dtype constants and helpers)
+# Source: C:\Users\Light\AppData\Local\Temp\opencode\portsrc\tensorflow\tensorflow\python\framework\dtypes.py
+# Notes: Rutter has no runtime dtype objects; this module models TF dtype names
+#        and basic cast/promotion helpers as a small, explicit API.
+
+struct DType:
+    name: Str
+    size: Int
+    is_floating: Bool
+    is_integer: Bool
+    is_bool: Bool
+
+fn dtype(name: Str, size: Int, is_floating: Bool, is_integer: Bool, is_bool: Bool) -> DType:
+    return DType {
+        name: name,
+        size: size,
+        is_floating: is_floating,
+        is_integer: is_integer,
+        is_bool: is_bool
+    }
+
+fn float32() -> DType:
+    return dtype("float32", 4, true, false, false)
+
+fn float64() -> DType:
+    return dtype("float64", 8, true, false, false)
+
+fn int32() -> DType:
+    return dtype("int32", 4, false, true, false)
+
+fn int64() -> DType:
+    return dtype("int64", 8, false, true, false)
+
+fn bool_dtype() -> DType:
+    return dtype("bool", 1, false, false, true)
+
+fn uint8() -> DType:
+    return dtype("uint8", 1, false, true, false)
+
+fn dtype_name(dt: &DType) -> Str:
+    return dt.name
+
+fn dtype_size(dt: &DType) -> Int:
+    return dt.size
+
+fn is_floating(dt: &DType) -> Bool:
+    return dt.is_floating
+
+fn is_integer(dt: &DType) -> Bool:
+    return dt.is_integer
+
+# tf.cast (scalar approximation)
+fn cast_float(x: Float, dt: &DType) -> Float:
+    if dt.is_bool:
+        if x == 0.0:
+            return 0.0
+        return 1.0
+    if dt.is_integer:
+        return to_float(to_int(x))
+    return x
+
+fn cast_int(x: Int, dt: &DType) -> Int:
+    if dt.is_bool:
+        if x == 0:
+            return 0
+        return 1
+    return x
+
+fn cast_bool(x: Bool, dt: &DType) -> Float:
+    if dt.is_bool:
+        if x:
+            return 1.0
+        return 0.0
+    if x:
+        return 1.0
+    return 0.0
+
+# simple promotion rules (TF-like subset)
+fn promote_types(a: &DType, b: &DType) -> DType:
+    if a.name == "float64" or b.name == "float64":
+        return float64()
+    if a.name == "float32" or b.name == "float32":
+        return float32()
+    if a.name == "int64" or b.name == "int64":
+        return int64()
+    if a.name == "int32" or b.name == "int32":
+        return int32()
+    if a.name == "uint8" or b.name == "uint8":
+        return uint8()
+    return bool_dtype()
+
+fn as_dtype(name: Str) -> DType:
+    if name == "float32":
+        return float32()
+    if name == "float64":
+        return float64()
+    if name == "int32":
+        return int32()
+    if name == "int64":
+        return int64()
+    if name == "bool":
+        return bool_dtype()
+    if name == "uint8":
+        return uint8()
+    return float32()
+
+fn main():
+    let a = float32()
+    let b = int32()
+    let c = bool_dtype()
+    print("dtypes:")
+    print(dtype_name(&a))
+    print(dtype_name(&b))
+    print(dtype_name(&c))
+    print("sizes:")
+    print(dtype_size(&a))
+    print(dtype_size(&b))
+    print("cast 3.7 to int32:")
+    let i32 = int32()
+    print(cast_float(3.7, &i32))
+    print("cast 2 to bool:")
+    let bd = bool_dtype()
+    print(cast_int(2, &bd))
+    print("promote int32 + float32:")
+    let p = promote_types(&b, &a)
+    print(dtype_name(&p))
+    print("as_dtype('float64'):")
+    let d = as_dtype("float64")
+    print(dtype_name(&d))

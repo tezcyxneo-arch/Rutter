@@ -1,0 +1,671 @@
+# functional.rt - Port of JAX functional transforms (inspired by jax/_src/api.py)
+# Source: jax/_src/api.py (grad, value_and_grad, vmap, jit, jvp, vjp, make_jaxpr)
+# JAX transforms pure functions (grad/vmap/jit). Rutter has no first-class
+# functions, so transforms take a Fn target enum and operate on values/lists.
+
+# (inlined lax helpers for standalone runnable demo)
+# lax.rt - Port of core JAX lax primitives (inspired by jax/_src/lax/lax.py)
+# Source: jax/_src/lax/lax.py (add, sub, mul, div, neg, abs, max, min,
+#         sqrt, exp, log, sin, cos, tanh, eq, lt, gt, select, reduce_sum, reduce_max)
+# JAX lax provides low-level, XLA-like primitive operations on arrays.
+# This Rutter port models 1D arrays as List[Float] and scalars as Float/Int.
+
+# --- numeric helpers (self-contained; some Rutter builds lack these builtins) ---
+
+fn abs_float(x: Float) -> Float:
+    if x < 0.0:
+        return 0.0 - x
+    return x
+
+
+fn exp(x: Float) -> Float:
+    # Taylor series approximation for exp(x)
+    let mut term = 1.0
+    let mut sum = 1.0
+    let mut i = 1
+    while i < 30:
+        term = term * x / to_float(i)
+        sum = sum + term
+        i = i + 1
+    return sum
+
+fn log(x: Float) -> Float:
+    # Natural log via Newton steps on exp(y)-x = 0
+    if x <= 0.0:
+        return 0.0 - 999999.0
+    let mut y = 0.0
+    if x > 1.5:
+        y = 1.0
+    if x > 4.0:
+        y = 2.0
+    if x > 10.0:
+        y = 2.5
+    let mut k = 0
+    while k < 30:
+        let ey = exp(y)
+        y = y - (ey - x) / ey
+        k = k + 1
+    return y
+
+fn tanh(x: Float) -> Float:
+    # tanh(x) = (exp(2x)-1)/(exp(2x)+1)
+    let e2 = exp(2.0 * x)
+    return (e2 - 1.0) / (e2 + 1.0)
+
+fn relu(x: Float) -> Float:
+    if x > 0.0:
+        return x
+    return 0.0
+
+fn sigmoid(x: Float) -> Float:
+    # sigmoid(x) = 1/(1+exp(-x))
+    if x >= 0.0:
+        let z = exp(0.0 - x)
+        return 1.0 / (1.0 + z)
+    let z = exp(x)
+    return z / (1.0 + z)
+
+fn dot(xs: &List[Float], ys: &List[Float]) -> Float:
+    let mut total = 0.0
+    let mut i = 0
+    while i < len(xs) and i < len(ys):
+        total = total + xs[i] * ys[i]
+        i = i + 1
+    return total
+
+fn argmax(xs: &List[Float]) -> Int:
+    if len(xs) == 0:
+        return 0
+    let mut best = 0
+    let mut best_v = xs[0]
+    let mut i = 1
+    while i < len(xs):
+        if xs[i] > best_v:
+            best_v = xs[i]
+            best = i
+        i = i + 1
+    return best
+
+fn softmax(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    if len(xs) == 0:
+        return []
+    let mut max_v = xs[0]
+    let mut i = 1
+    while i < len(xs):
+        if xs[i] > max_v:
+            max_v = xs[i]
+        i = i + 1
+    let mut sum = 0.0
+    i = 0
+    while i < len(xs):
+        let e = exp(xs[i] - max_v)
+        push(&mut out, e)
+        sum = sum + e
+        i = i + 1
+    # normalize (build new list to avoid index assignment issues)
+    let mut norm: List[Float] = []
+    i = 0
+    while i < len(out):
+        push(&mut norm, out[i] / sum)
+        i = i + 1
+    return norm
+
+# --- scalar primitives (mirror lax scalar semantics) ---
+
+fn add(x: Float, y: Float) -> Float:
+    return x + y
+
+fn sub(x: Float, y: Float) -> Float:
+    return x - y
+
+fn mul(x: Float, y: Float) -> Float:
+    return x * y
+
+fn div(x: Float, y: Float) -> Float:
+    return x / y
+
+fn neg(x: Float) -> Float:
+    return 0.0 - x
+
+fn lax_abs(x: Float) -> Float:
+    if x < 0.0:
+        return 0.0 - x
+    return x
+
+fn lax_max(x: Float, y: Float) -> Float:
+    if x > y:
+        return x
+    return y
+
+fn lax_min(x: Float, y: Float) -> Float:
+    if x < y:
+        return x
+    return y
+
+fn lax_sqrt(x: Float) -> Float:
+    return sqrt(x)
+
+fn lax_tanh(x: Float) -> Float:
+    return tanh(x)
+
+fn lax_exp(x: Float) -> Float:
+    # Taylor series approximation for exp(x), source concept: lax.exp
+    let mut term = 1.0
+    let mut sum = 1.0
+    let mut i = 1
+    while i < 20:
+        term = term * x / to_float(i)
+        sum = sum + term
+        i = i + 1
+    return sum
+
+fn lax_log(x: Float) -> Float:
+    # Natural log via Newton steps on exp(y)-x = 0, source concept: lax.log
+    if x <= 0.0:
+        return 0.0
+    let mut y = 0.0
+    let mut k = 0
+    while k < 20:
+        let ey = lax_exp(y)
+        y = y - (ey - x) / ey
+        k = k + 1
+    return y
+
+fn lax_sin(x: Float) -> Float:
+    # Taylor series, source concept: lax.sin
+    let mut term = x
+    let mut sum = x
+    let mut i = 1
+    while i < 12:
+        let n = to_float(2 * i) * to_float(2 * i + 1)
+        term = 0.0 - term * x * x / n
+        sum = sum + term
+        i = i + 1
+    return sum
+
+fn lax_cos(x: Float) -> Float:
+    # Taylor series, source concept: lax.cos
+    let mut term = 1.0
+    let mut sum = 1.0
+    let mut i = 1
+    while i < 12:
+        let n = to_float(2 * i - 1) * to_float(2 * i)
+        term = 0.0 - term * x * x / n
+        sum = sum + term
+        i = i + 1
+    return sum
+
+# --- comparison primitives (return Bool, like lax.eq/lt/gt) ---
+
+fn eq(x: Float, y: Float) -> Bool:
+    return x == y
+
+fn lt(x: Float, y: Float) -> Bool:
+    return x < y
+
+fn gt(x: Float, y: Float) -> Bool:
+    return x > y
+
+fn le(x: Float, y: Float) -> Bool:
+    return x <= y
+
+fn ge(x: Float, y: Float) -> Bool:
+    return x >= y
+
+# --- array/list primitives (1D, mirroring lax array ops) ---
+
+fn add_array(xs: &List[Float], ys: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(xs) and i < len(ys):
+        push(&mut out, xs[i] + ys[i])
+        i = i + 1
+    return out
+
+fn sub_array(xs: &List[Float], ys: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(xs) and i < len(ys):
+        push(&mut out, xs[i] - ys[i])
+        i = i + 1
+    return out
+
+fn mul_array(xs: &List[Float], ys: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(xs) and i < len(ys):
+        push(&mut out, xs[i] * ys[i])
+        i = i + 1
+    return out
+
+fn div_array(xs: &List[Float], ys: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(xs) and i < len(ys):
+        push(&mut out, xs[i] / ys[i])
+        i = i + 1
+    return out
+
+fn neg_array(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for i in 0..len(xs):
+        push(&mut out, 0.0 - xs[i])
+    return out
+
+fn abs_array(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for i in 0..len(xs):
+        let v = xs[i]
+        if v < 0.0:
+            push(&mut out, 0.0 - v)
+        else:
+            push(&mut out, v)
+    return out
+
+fn sqrt_array(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for i in 0..len(xs):
+        push(&mut out, sqrt(xs[i]))
+    return out
+
+fn exp_array(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for i in 0..len(xs):
+        push(&mut out, lax_exp(xs[i]))
+    return out
+
+fn tanh_array(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for i in 0..len(xs):
+        push(&mut out, tanh(xs[i]))
+    return out
+
+fn reduce_sum(xs: &List[Float]) -> Float:
+    # lax.reduce_sum
+    let mut total = 0.0
+    for i in 0..len(xs):
+        total = total + xs[i]
+    return total
+
+fn reduce_max(xs: &List[Float]) -> Float:
+    # lax.reduce_max
+    if len(xs) == 0:
+        return 0.0
+    let mut best = xs[0]
+    for i in 1..len(xs):
+        if xs[i] > best:
+            best = xs[i]
+    return best
+
+fn dot_general(lhs: &List[Float], rhs: &List[Float]) -> Float:
+    # lax.dot_general (1D vector dot case)
+    return dot(lhs, rhs)
+
+fn select(pred: Bool, on_true: Float, on_false: Float) -> Float:
+    # lax.select
+    if pred:
+        return on_true
+    return on_false
+
+fn broadcast_in_dim(value: Float, n: Int) -> List[Float]:
+    # lax.broadcast_in_dim (scalar -> 1D)
+    let mut out: List[Float] = []
+    for i in 0..n:
+        push(&mut out, value)
+    return out
+
+fn slice_array(xs: &List[Float], start: Int, limit: Int) -> List[Float]:
+    # lax.slice (1D)
+    let mut out: List[Float] = []
+    let mut i = start
+    while i < limit and i < len(xs):
+        push(&mut out, xs[i])
+        i = i + 1
+    return out
+
+fn concatenate(xs: &List[Float], ys: &List[Float]) -> List[Float]:
+    # lax.concatenate (1D)
+    let mut out: List[Float] = []
+    for i in 0..len(xs):
+        push(&mut out, xs[i])
+    for i in 0..len(ys):
+        push(&mut out, ys[i])
+    return out
+
+fn pad_array(xs: &List[Float], pad_before: Int, pad_after: Int, value: Float) -> List[Float]:
+    # lax.pad (1D)
+    let mut out: List[Float] = []
+    for i in 0..pad_before:
+        push(&mut out, value)
+    for i in 0..len(xs):
+        push(&mut out, xs[i])
+    for i in 0..pad_after:
+        push(&mut out, value)
+    return out
+
+
+# --- extra lax primitives (iota, cumsum, cumprod, reverse, where) ---
+
+fn iota(n: Int) -> List[Float]:
+    # lax.iota
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < n:
+        push(&mut out, to_float(i))
+        i = i + 1
+    return out
+
+fn cumsum(xs: &List[Float]) -> List[Float]:
+    # lax.cumsum
+    let mut out: List[Float] = []
+    let mut total = 0.0
+    let mut i = 0
+    while i < len(xs):
+        total = total + xs[i]
+        push(&mut out, total)
+        i = i + 1
+    return out
+
+fn cumprod(xs: &List[Float]) -> List[Float]:
+    # lax.cumprod
+    let mut out: List[Float] = []
+    let mut p = 1.0
+    let mut i = 0
+    while i < len(xs):
+        p = p * xs[i]
+        push(&mut out, p)
+        i = i + 1
+    return out
+
+fn reduce_prod(xs: &List[Float]) -> Float:
+    # lax.reduce_prod
+    let mut p = 1.0
+    let mut i = 0
+    while i < len(xs):
+        p = p * xs[i]
+        i = i + 1
+    return p
+
+fn reverse(xs: &List[Float]) -> List[Float]:
+    # lax.rev
+    let mut out: List[Float] = []
+    let mut i = len(xs) - 1
+    while i >= 0:
+        push(&mut out, xs[i])
+        i = i - 1
+    return out
+
+fn where_select(mask: &List[Bool], on_true: &List[Float], on_false: &List[Float]) -> List[Float]:
+    # lax.select_n / jnp.where
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(mask) and i < len(on_true) and i < len(on_false):
+        if mask[i]:
+            push(&mut out, on_true[i])
+        else:
+            push(&mut out, on_false[i])
+        i = i + 1
+    return out
+
+fn integer_pow(x: Float, n: Int) -> Float:
+    # lax.integer_pow
+    let mut result = 1.0
+    let mut i = 0
+    while i < n:
+        result = result * x
+        i = i + 1
+    return result
+
+
+
+# --- function targets (stands in for passing callables like JAX does) ---
+# Mirrors how JAX takes `fun` as the first arg to grad/vmap/jit.
+
+enum Fn:
+    Square
+    Cube
+    Sin
+    Cos
+    Exp
+    Log
+    TanhFn
+    SigmoidFn
+    ReluFn
+    SumSquares
+
+# --- apply: evaluate fun(x) (the function being transformed) ---
+
+fn apply(fun: Fn, x: Float) -> Float:
+    match fun:
+        Fn.Square:
+            return x * x
+        Fn.Cube:
+            return x * x * x
+        Fn.Sin:
+            return lax_sin(x)
+        Fn.Cos:
+            return lax_cos(x)
+        Fn.Exp:
+            return lax_exp(x)
+        Fn.Log:
+            return lax_log(x)
+        Fn.TanhFn:
+            return tanh(x)
+        Fn.SigmoidFn:
+            return sigmoid(x)
+        Fn.ReluFn:
+            return relu(x)
+        Fn.SumSquares:
+            # scalar case: x^2
+            return x * x
+    return 0.0
+
+# --- grad (jax.grad) ---
+# "Creates a function that evaluates the gradient of fun." (api.py)
+
+fn grad(fun: Fn, x: Float) -> Float:
+    match fun:
+        Fn.Square:
+            return 2.0 * x
+        Fn.Cube:
+            return 3.0 * x * x
+        Fn.Sin:
+            return lax_cos(x)
+        Fn.Cos:
+            return 0.0 - lax_sin(x)
+        Fn.Exp:
+            return lax_exp(x)
+        Fn.Log:
+            return 1.0 / x
+        Fn.TanhFn:
+            let t = tanh(x)
+            return 1.0 - t * t
+        Fn.SigmoidFn:
+            let s = sigmoid(x)
+            return s * (1.0 - s)
+        Fn.ReluFn:
+            if x > 0.0:
+                return 1.0
+            return 0.0
+        Fn.SumSquares:
+            return 2.0 * x
+    return 0.0
+
+# --- value_and_grad (jax.value_and_grad) ---
+# Returns both value and gradient, as in JAX.
+
+struct ValueAndGrad:
+    value: Float
+    grad: Float
+
+fn value_and_grad(fun: Fn, x: Float) -> ValueAndGrad:
+    let v = apply(fun, x)
+    let g = grad(fun, x)
+    return ValueAndGrad { value: v, grad: g }
+
+# --- vmap (jax.vmap) ---
+# "Vectorizing map. Creates a function which maps fun over argument axes."
+# Here we map a unary scalar function over a 1D list.
+
+fn vmap(fun: Fn, xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for i in 0..len(xs):
+        push(&mut out, apply(fun, xs[i]))
+    return out
+
+fn vmap_grad(fun: Fn, xs: &List[Float]) -> List[Float]:
+    # vmap of grad(fun) over inputs
+    let mut out: List[Float] = []
+    for i in 0..len(xs):
+        push(&mut out, grad(fun, xs[i]))
+    return out
+
+# --- jit (jax.jit) ---
+# JAX jit traces and compiles; in this pure Rutter port it is an identity
+# transform that preserves semantics (same API surface).
+
+fn jit_apply(fun: Fn, x: Float) -> Float:
+    return apply(fun, x)
+
+fn jit_array(fun: Fn, xs: &List[Float]) -> List[Float]:
+    return vmap(fun, xs)
+
+# --- jvp / linearize-style pair (jax.jvp concept) ---
+# jvp evaluates (primal_out, tangent_out) for a unary function.
+
+struct JVPResult:
+    primal: Float
+    tangent: Float
+
+fn jvp(fun: Fn, x: Float, t: Float) -> JVPResult:
+    # tangent_out = grad(fun, x) * t
+    let p = apply(fun, x)
+    let tan = grad(fun, x) * t
+    return JVPResult { primal: p, tangent: tan }
+
+# --- vjp-style result for a unary function (jax.vjp concept) ---
+
+struct VJPResult:
+    primal: Float
+    cotangent: Float
+
+fn vjp(fun: Fn, x: Float, g: Float) -> VJPResult:
+    # cotangent = grad(fun, x) * g
+    let p = apply(fun, x)
+    let cot = grad(fun, x) * g
+    return VJPResult { primal: p, cotangent: cot }
+
+# --- make_jaxpr-like trace description (jax.make_jaxpr concept) ---
+
+fn make_jaxpr(fun: Fn) -> Str:
+    match fun:
+        Fn.Square:
+            return "{ lambda ; a:f64. let b = mul a a in (b,) }"
+        Fn.Cube:
+            return "{ lambda ; a:f64. let b = mul a a; c = mul b a in (c,) }"
+        Fn.Sin:
+            return "{ lambda ; a:f64. let b = sin a in (b,) }"
+        Fn.Cos:
+            return "{ lambda ; a:f64. let b = cos a in (b,) }"
+        Fn.Exp:
+            return "{ lambda ; a:f64. let b = exp a in (b,) }"
+        Fn.Log:
+            return "{ lambda ; a:f64. let b = log a in (b,) }"
+        Fn.TanhFn:
+            return "{ lambda ; a:f64. let b = tanh a in (b,) }"
+        Fn.SigmoidFn:
+            return "{ lambda ; a:f64. let b = logistic a in (b,) }"
+        Fn.ReluFn:
+            return "{ lambda ; a:f64. let b = max 0 a in (b,) }"
+        Fn.SumSquares:
+            return "{ lambda ; a:f64. let b = mul a a in (b,) }"
+    return "{ lambda ; a. in (a,) }"
+
+# --- grad of sum of squares for a vector (common JAX example) ---
+
+fn sum_of_squares(xs: &List[Float]) -> Float:
+    let mut total = 0.0
+    for i in 0..len(xs):
+        total = total + xs[i] * xs[i]
+    return total
+
+fn grad_sum_of_squares(xs: &List[Float]) -> List[Float]:
+    # d/dx sum(x_i^2) = 2*x_i
+    let mut out: List[Float] = []
+    for i in 0..len(xs):
+        push(&mut out, 2.0 * xs[i])
+    return out
+
+fn value_and_grad_sum_of_squares(xs: &List[Float]) -> List[Float]:
+    # returns gradient; value is separate (keeps API simple for Rutter)
+    return grad_sum_of_squares(xs)
+
+# --- pmap (jax.pmap) simulated as map (single-device port) ---
+
+fn pmap(fun: Fn, xs: &List[Float]) -> List[Float]:
+    # jax.pmap maps over leading axis across devices; simulated locally.
+    return vmap(fun, xs)
+
+# --- grad_and_value alias (jax.grad sometimes paired) ---
+
+fn grad_and_value(fun: Fn, x: Float) -> ValueAndGrad:
+    let g = grad(fun, x)
+    let v = apply(fun, x)
+    return ValueAndGrad { value: v, grad: g }
+
+# --- hessian for scalar function (jax.hessian, numerical second derivative) ---
+
+fn hessian_scalar(fun: Fn, x: Float) -> Float:
+    let eps = 0.0001
+    let g1 = grad(fun, x + eps)
+    let g2 = grad(fun, x - eps)
+    return (g1 - g2) / (2.0 * eps)
+
+# --- jacrev/jacfwd scalar aliases (jax.jacrev / jax.jacfwd) ---
+
+fn jacrev_scalar(fun: Fn, x: Float) -> Float:
+    # jacrev for scalar->scalar is grad
+    return grad(fun, x)
+
+fn jacfwd_scalar(fun: Fn, x: Float) -> Float:
+    # jacfwd for scalar->scalar is grad
+    return grad(fun, x)
+
+# --- linearize (jax.linearize) simplified ---
+
+struct LinearizeResult:
+    primal: Float
+    tangent_at_one: Float
+
+fn linearize(fun: Fn, x: Float) -> LinearizeResult:
+    let p = apply(fun, x)
+    let d = grad(fun, x)
+    return LinearizeResult { primal: p, tangent_at_one: d }
+
+# --- custom_jvp/custom_vjp stubs (recognizable names) ---
+
+fn custom_jvp(name: Str) -> Str:
+    return "custom_jvp:" + name
+
+fn custom_vjp(name: Str) -> Str:
+    return "custom_vjp:" + name
+
+
+fn main():
+    print("=== jax functional transforms (Rutter port) ===")
+    print("grad(Square,3)=", grad(Fn.Square, 3.0))
+    let vg = value_and_grad(Fn.Cube, 2.0)
+    print("value_and_grad(Cube,2)=", vg.value, vg.grad)
+    let xs = [1.0, 2.0, 3.0, 4.0]
+    print("vmap(Square,xs)=", vmap(Fn.Square, &xs))
+    print("pmap(Square,xs)=", pmap(Fn.Square, &xs))
+    let j = jvp(Fn.Exp, 0.0, 1.0)
+    print("jvp(Exp,0,1)=", j.primal, j.tangent)
+    let v = vjp(Fn.Square, 3.0, 1.0)
+    print("vjp(Square,3,1)=", v.primal, v.cotangent)
+    print("hessian_scalar(Square,3)=", hessian_scalar(Fn.Square, 3.0))
+    let lin = linearize(Fn.Square, 3.0)
+    print("linearize(Square,3)=", lin.primal, lin.tangent_at_one)
+    print(make_jaxpr(Fn.Square))
+    print("=== done ===")

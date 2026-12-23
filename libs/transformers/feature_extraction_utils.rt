@@ -1,0 +1,90 @@
+﻿# Ported concepts from:
+# - transformers/src/transformers/feature_extraction_utils.py
+# - transformers/src/transformers/audio_utils.py
+# Simplified feature extractor / audio helpers.
+
+struct FeatureExtractionConfig:
+    feature_size: Int
+    sampling_rate: Int
+    padding_value: Float
+    do_normalize: Bool
+    return_attention_mask: Bool
+
+fn whisper_feature_extractor() -> FeatureExtractionConfig:
+    return FeatureExtractionConfig {
+        feature_size: 80,
+        sampling_rate: 16000,
+        padding_value: 0.0,
+        do_normalize: true,
+        return_attention_mask: false,
+    }
+
+fn wav2vec2_feature_extractor() -> FeatureExtractionConfig:
+    return FeatureExtractionConfig {
+        feature_size: 1,
+        sampling_rate: 16000,
+        padding_value: 0.0,
+        do_normalize: true,
+        return_attention_mask: true,
+    }
+
+fn amplitude_to_db(amplitude: Float) -> Float:
+    # Simplified: 20*log10(amplitude) approximation using natural log.
+    if amplitude <= 0.0:
+        return -100.0
+    # ln approximation reused lightly
+    let mut y = amplitude
+    let mut k = 0
+    let e = 2.718281828459045
+    while y > 2.0:
+        y = y / e
+        k = k + 1
+    while y < 0.5:
+        y = y * e
+        k = k - 1
+    let z = (y - 1.0) / (y + 1.0)
+    let z2 = z * z
+    let mut term = z
+    let mut sum = z
+    let mut i = 1
+    while i < 20:
+        term = term * z2
+        sum = sum + term / to_float(2 * i + 1)
+        i = i + 1
+    let ln = 2.0 * sum + to_float(k)
+    let log10 = ln / 2.302585092994046
+    return 20.0 * log10
+
+fn normalize_audio(samples: &List[Float]) -> List[Float]:
+    let mut mean = 0.0
+    for s in samples:
+        mean = mean + s
+    if len(samples) > 0:
+        mean = mean / to_float(len(samples))
+    let mut out: List[Float] = []
+    for s in samples:
+        push(out, s - mean)
+    return out
+
+fn pad_audio(samples: &List[Float], target_len: Int, pad_value: Float) -> List[Float]:
+    let mut out: List[Float] = []
+    for s in samples:
+        push(out, s)
+    while len(out) < target_len:
+        push(out, pad_value)
+    return out
+
+fn main():
+    let w = whisper_feature_extractor()
+    print("whisper sr:", w.sampling_rate, "feature_size:", w.feature_size)
+    let w2 = wav2vec2_feature_extractor()
+    print("wav2vec2 sr:", w2.sampling_rate, "feature_size:", w2.feature_size)
+
+    let samples = [0.1, -0.2, 0.3, -0.1]
+    let normed = normalize_audio(&samples)
+    print("normalized:", normed)
+    let padded = pad_audio(&samples, 8, 0.0)
+    print("padded len:", len(padded))
+
+    print("db(1.0):", amplitude_to_db(1.0))
+    print("db(0.5):", amplitude_to_db(0.5))

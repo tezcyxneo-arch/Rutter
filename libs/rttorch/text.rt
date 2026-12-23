@@ -1,0 +1,71 @@
+# rttorch/text.rt
+# Ported concepts from torchtext-like surface (vocab/tokenization stubs).
+# Simplified text utilities with recognizable names.
+
+struct Vocab:
+    tokens: List[Str]
+    ids: List[Int]
+
+fn vocab_create(tokens: &List[Str]) -> Vocab:
+    let mut toks: List[Str] = []
+    let mut ids: List[Int] = []
+    let mut i = 0
+    while i < len(tokens):
+        push(toks, tokens[i])
+        push(ids, i)
+        i = i + 1
+    return Vocab { tokens: toks, ids: ids }
+
+fn vocab_len(v: &Vocab) -> Int:
+    return len(v.tokens)
+
+fn vocab_lookup(v: &Vocab, token: Str) -> Int:
+    let mut i = 0
+    while i < len(v.tokens):
+        if v.tokens[i] == token:
+            return v.ids[i]
+        i = i + 1
+    return -1
+
+fn vocab_itos(v: &Vocab, index: Int) -> Str:
+    if index < 0 or index >= len(v.tokens):
+        return "<unk>"
+    return v.tokens[index]
+
+fn basic_tokenize_space_separated(a: Str, b: Str, c: Str) -> List[Str]:
+    # Simplified tokenizer stub (Rutter string indexing is limited).
+    # Mirrors torchtext basic tokenizer intent.
+    let mut out: List[Str] = []
+    push(out, a)
+    push(out, b)
+    push(out, c)
+    return out
+
+fn pad_sequence_1d(xs: &List[Int], pad_value: Int, target_len: Int) -> List[Int]:
+    let mut out: List[Int] = []
+    let mut i = 0
+    while i < len(xs) and i < target_len:
+        push(out, xs[i])
+        i = i + 1
+    while i < target_len:
+        push(out, pad_value)
+        i = i + 1
+    return out
+
+fn numericalize(v: &Vocab, tokens: &List[Str]) -> List[Int]:
+    let mut out: List[Int] = []
+    for t in tokens:
+        push(out, vocab_lookup(v, t))
+    return out
+
+fn main():
+    print("== rttorch.text demo ==")
+    let toks = ["<unk>", "hello", "world", "rttorch"]
+    let v = vocab_create(&toks)
+    print("vocab len:", vocab_len(&v))
+    let tokens = basic_tokenize_space_separated("hello", "world", "rttorch")
+    print("tokens:", tokens)
+    let ids = numericalize(&v, &tokens)
+    print("ids:", ids)
+    print("itos(2):", vocab_itos(&v, 2))
+    print("pad:", pad_sequence_1d(&ids, 0, 6))

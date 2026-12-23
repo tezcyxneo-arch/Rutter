@@ -1,0 +1,65 @@
+﻿# Ported concepts from:
+# - transformers/src/transformers/models/clip/modeling_clip.py (CLIPModel)
+# Simplified CLIP stubs.
+
+struct CLIPConfig:
+    projection_dim: Int
+    image_hidden_size: Int
+    text_hidden_size: Int
+
+fn clip_config() -> CLIPConfig:
+    return CLIPConfig { projection_dim: 512, image_hidden_size: 768, text_hidden_size: 512 }
+
+fn dot_f(a: &List[Float], b: &List[Float]) -> Float:
+    return dot(a, b)
+
+fn l2_norm(xs: &List[Float]) -> List[Float]:
+    let mut ss = 0.0
+    for x in xs:
+        ss = ss + x * x
+    let mut r = ss
+    let mut i = 0
+    while i < 10:
+        if r == 0.0:
+            r = 1.0
+        else:
+            r = 0.5 * (r + ss / r)
+        i = i + 1
+    let mut out: List[Float] = []
+    for x in xs:
+        push(out, x / r)
+    return out
+
+fn clip_text_embed(text: Str) -> List[Float]:
+    # Stub embedding based on text identity.
+    if text == "a photo of a cat":
+        return [0.8, 0.1, 0.1, 0.0]
+    if text == "a photo of a dog":
+        return [0.1, 0.8, 0.1, 0.0]
+    return [0.25, 0.25, 0.25, 0.25]
+
+fn clip_image_embed(label: Str) -> List[Float]:
+    if label == "cat":
+        return [0.9, 0.05, 0.05, 0.0]
+    return [0.05, 0.9, 0.05, 0.0]
+
+fn clip_similarity(img: &List[Float], txt: &List[Float]) -> Float:
+    let a = l2_norm(img)
+    let b = l2_norm(txt)
+    return dot_f(&a, &b)
+
+fn main():
+    let cfg = clip_config()
+    print("clip proj_dim:", cfg.projection_dim)
+
+    let img = clip_image_embed("cat")
+    let t1 = clip_text_embed("a photo of a cat")
+    let t2 = clip_text_embed("a photo of a dog")
+    let s1 = clip_similarity(&img, &t1)
+    let s2 = clip_similarity(&img, &t2)
+    print("sim(cat,cat_text):", s1)
+    print("sim(cat,dog_text):", s2)
+    if s1 > s2:
+        print("match: cat")
+    else:
+        print("match: dog")

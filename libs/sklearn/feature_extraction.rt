@@ -1,0 +1,142 @@
+﻿# sklearn.feature_extraction (Rutter port, basics)
+# Source inspirations:
+# - sklearn/feature_extraction/text.py (CountVectorizer, TfidfTransformer)
+
+struct CountVectorizer:
+    vocabulary: List[Str]
+
+fn count_vectorizer_new(vocabulary: List[Str]) -> CountVectorizer:
+    # Mirrors CountVectorizer(vocabulary=...) fixed-vocab mode.
+    # (Full text tokenization is limited in this Rutter port; tokens are pre-split.)
+    return CountVectorizer { vocabulary: vocabulary }
+
+fn count_vectorizer_transform_one(cv: &CountVectorizer, tokens: &List[Str]) -> List[Int]:
+    # Count occurrences of each vocabulary term in tokens.
+    let mut out: List[Int] = []
+    let mut v = 0
+    while v < len(cv.vocabulary):
+        let term = cv.vocabulary[v]
+        let mut count = 0
+        let mut i = 0
+        while i < len(tokens):
+            if tokens[i] == term:
+                count = count + 1
+            i = i + 1
+        push(out, count)
+        v = v + 1
+    return out
+
+fn count_vectorizer_transform_flat(cv: &CountVectorizer, tokens_flat: &List[Str], doc_sizes: &List[Int]) -> List[Int]:
+    # Transform multiple docs concatenated in tokens_flat; doc_sizes gives token count per doc.
+    # Returns flattened row-major matrix (n_docs * vocab_size).
+    let mut out: List[Int] = []
+    let mut offset = 0
+    let mut d = 0
+    while d < len(doc_sizes):
+        let size = doc_sizes[d]
+        let mut doc_tokens: List[Str] = []
+        let mut i = 0
+        while i < size:
+            push(doc_tokens, tokens_flat[offset + i])
+            i = i + 1
+        let counts = count_vectorizer_transform_one(cv, &doc_tokens)
+        let mut j = 0
+        while j < len(counts):
+            push(out, counts[j])
+            j = j + 1
+        offset = offset + size
+        d = d + 1
+    return out
+
+struct TfidfTransformer:
+    # Stores idf weights per vocabulary term.
+    idf: List[Float]
+
+fn tfidf_transformer_new() -> TfidfTransformer:
+    # Mirrors TfidfTransformer()
+    return TfidfTransformer { idf: [] }
+
+fn _ln(x: Float) -> Float:
+    if x <= 0.0:
+        return -999999999.0
+    let mut y = 0.0
+    let mut k = 0
+    while k < 50:
+        let ey = _exp(y)
+        y = y - (ey - x) / ey
+        k = k + 1
+    return y
+
+fn _exp(x: Float) -> Float:
+    let mut term = 1.0
+    let mut sum = 1.0
+    let mut i = 1
+    while i < 50:
+        term = term * x / to_float(i)
+        sum = sum + term
+        i = i + 1
+    return sum
+
+fn tfidf_transformer_fit(model: TfidfTransformer, counts_flat: &List[Int], n_docs: Int, n_terms: Int) -> TfidfTransformer:
+    # idf = ln((1+n_docs)/(1+df)) + 1 (smooth_idf=True), like sklearn.
+    let mut idf: List[Float] = []
+    let mut t = 0
+    while t < n_terms:
+        let mut df = 0
+        let mut d = 0
+        while d < n_docs:
+            if counts_flat[d * n_terms + t] > 0:
+                df = df + 1
+            d = d + 1
+        let idf_t = _ln((1.0 + to_float(n_docs)) / (1.0 + to_float(df))) + 1.0
+        push(idf, idf_t)
+        t = t + 1
+    return TfidfTransformer { idf: idf }
+
+fn tfidf_transformer_transform(model: &TfidfTransformer, counts_flat: &List[Int], n_docs: Int, n_terms: Int) -> List[Float]:
+    # tf-idf then L2 normalize each row.
+    let mut out: List[Float] = []
+    let mut d = 0
+    while d < n_docs:
+        # tf * idf
+        let mut row: List[Float] = []
+        let mut t = 0
+        while t < n_terms:
+            push(row, to_float(counts_flat[d * n_terms + t]) * model.idf[t])
+            t = t + 1
+        # l2 norm
+        let mut norm = 0.0
+        t = 0
+        while t < n_terms:
+            norm = norm + row[t] * row[t]
+            t = t + 1
+        norm = sqrt(norm)
+        t = 0
+        while t < n_terms:
+            if norm == 0.0:
+                push(out, 0.0)
+            else:
+                push(out, row[t] / norm)
+            t = t + 1
+        d = d + 1
+    return out
+
+fn main():
+    print("=== feature_extraction demo ===")
+    let vocab = ["the", "cat", "dog", "sat"]
+    let cv = count_vectorizer_new(vocab)
+
+    # Two docs as pre-tokenized lists
+    let doc1 = ["the", "cat", "sat"]
+    let doc2 = ["the", "dog", "sat", "the"]
+    let c1 = count_vectorizer_transform_one(&cv, &doc1)
+    let c2 = count_vectorizer_transform_one(&cv, &doc2)
+    print("doc1_counts=" + str(c1[0]) + "," + str(c1[1]) + "," + str(c1[2]) + "," + str(c1[3]))
+    print("doc2_counts=" + str(c2[0]) + "," + str(c2[1]) + "," + str(c2[2]) + "," + str(c2[3]))
+
+    # Flattened for tfidf
+    let counts_flat = [c1[0], c1[1], c1[2], c1[3], c2[0], c2[1], c2[2], c2[3]]
+    let tfidf = tfidf_transformer_fit(tfidf_transformer_new(), &counts_flat, 2, 4)
+    let tfidf_vals = tfidf_transformer_transform(&tfidf, &counts_flat, 2, 4)
+    print("tfidf_doc1_term0=" + str(tfidf_vals[0]))
+    print("tfidf_doc2_term2=" + str(tfidf_vals[6]))

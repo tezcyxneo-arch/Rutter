@@ -1,0 +1,144 @@
+﻿# Burn nn.linear ported to Rutter.
+# Source: burn/crates/burn-nn/src/modules/linear.rs
+# Preserves: LinearConfig, LinearLayout, Linear, init/forward semantics (simplified).
+
+struct Tensor1D:
+    data: List[Float]
+
+struct Tensor2D:
+    data: List[Float]
+    rows: Int
+    cols: Int
+
+fn tensor1d_from(data: List[Float]) -> Tensor1D:
+    return Tensor1D { data: data }
+
+fn tensor1d_zeros(n: Int) -> Tensor1D:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < n:
+        push(out, 0.0)
+        i = i + 1
+    return Tensor1D { data: out }
+
+fn tensor2d_zeros(rows: Int, cols: Int) -> Tensor2D:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < rows * cols:
+        push(out, 0.0)
+        i = i + 1
+    return Tensor2D { data: out, rows: rows, cols: cols }
+
+fn tensor2d_from(data: List[Float], rows: Int, cols: Int) -> Tensor2D:
+    return Tensor2D { data: data, rows: rows, cols: cols }
+
+fn tensor2d_get(m: &Tensor2D, r: Int, c: Int) -> Float:
+    return m.data[r * m.cols + c]
+
+enum LinearLayout:
+    Row
+    Col
+
+# Configuration to create a Linear layer using the init function.
+struct LinearConfig:
+    d_input: Int
+    d_output: Int
+    bias: Bool
+    layout: LinearLayout
+
+fn linear_config_new(d_input: Int, d_output: Int) -> LinearConfig:
+    return LinearConfig { d_input: d_input, d_output: d_output, bias: true, layout: LinearLayout.Row }
+
+fn linear_config_with_bias(d_input: Int, d_output: Int, bias: Bool) -> LinearConfig:
+    return LinearConfig { d_input: d_input, d_output: d_output, bias: bias, layout: LinearLayout.Row }
+
+fn linear_config_with_layout(d_input: Int, d_output: Int, bias: Bool, layout: LinearLayout) -> LinearConfig:
+    return LinearConfig { d_input: d_input, d_output: d_output, bias: bias, layout: layout }
+
+# Applies a linear transformation to the input tensor.
+# O = I W + b
+struct Linear:
+    weight: Tensor2D
+    bias: List[Float]
+    has_bias: Bool
+    d_input: Int
+    d_output: Int
+    layout: LinearLayout
+
+fn linear_init(config: &LinearConfig) -> Linear:
+    # Default init: zeros (real Burn uses Initializer).
+    let weight = tensor2d_zeros(config.d_output, config.d_input)
+    let mut bias: List[Float] = []
+    if config.bias:
+        let mut i = 0
+        while i < config.d_output:
+            push(bias, 0.0)
+            i = i + 1
+    return Linear {
+        weight: weight,
+        bias: bias,
+        has_bias: config.bias,
+        d_input: config.d_input,
+        d_output: config.d_output,
+        layout: config.layout
+    }
+
+fn linear_from_weights(weight: Tensor2D, bias: List[Float], has_bias: Bool) -> Linear:
+    let d_output = weight.rows
+    let d_input = weight.cols
+    return Linear {
+        weight: weight,
+        bias: bias,
+        has_bias: has_bias,
+        d_input: d_input,
+        d_output: d_output,
+        layout: LinearLayout.Row
+    }
+
+# Applies the forward pass on the input tensor.
+# input:  [d_input]
+# output: [d_output]
+fn linear_forward(layer: &Linear, input: &Tensor1D) -> Tensor1D:
+    let mut out: List[Float] = []
+    let mut o = 0
+    while o < layer.d_output:
+        let mut sum = 0.0
+        let mut i = 0
+        while i < layer.d_input:
+            sum = sum + layer.weight.data[o * layer.weight.cols + i] * input.data[i]
+            i = i + 1
+        if layer.has_bias:
+            sum = sum + layer.bias[o]
+        push(out, sum)
+        o = o + 1
+    return Tensor1D { data: out }
+
+fn linear_num_params(layer: &Linear) -> Int:
+    let mut n = layer.d_input * layer.d_output
+    if layer.has_bias:
+        n = n + layer.d_output
+    return n
+
+fn linear_to_string(layer: &Linear) -> Str:
+    return "Linear { d_input: " + str(layer.d_input) + ", d_output: " + str(layer.d_output) + ", bias: " + str(layer.has_bias) + " }"
+
+fn main():
+    let config = linear_config_new(3, 2)
+    let mut layer = linear_init(&config)
+
+    # Override with explicit weights (row-major [d_output, d_input]):
+    # out0 = 1*x0 + 2*x1 + 3*x2 + 0.5
+    # out1 = -1*x0 + 0*x1 + 1*x2 + 0.0
+    layer.weight = tensor2d_from([1.0, 2.0, 3.0, -1.0, 0.0, 1.0], 2, 3)
+    layer.bias = [0.5, 0.0]
+    layer.has_bias = true
+
+    let x = tensor1d_from([1.0, 2.0, 3.0])
+    let y = linear_forward(&layer, &x)
+    print(linear_to_string(&layer))
+    print("params:")
+    print(linear_num_params(&layer))
+    print("input:")
+    print(x.data)
+    print("output:")
+    print(y.data)

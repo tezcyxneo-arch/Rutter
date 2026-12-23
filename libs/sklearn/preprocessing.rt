@@ -1,0 +1,281 @@
+﻿# sklearn.preprocessing (Rutter port)
+# Source inspirations:
+# - sklearn/preprocessing/_data.py (MinMaxScaler, StandardScaler, Binarizer)
+# - sklearn/preprocessing/_label.py (LabelEncoder)
+# - sklearn/preprocessing/_encoders.py (OneHotEncoder concept)
+
+struct MinMaxScaler:
+    feature_range_min: Float
+    feature_range_max: Float
+    data_min_: Float
+    data_max_: Float
+    data_range_: Float
+    scale_: Float
+    min_: Float
+
+fn minmax_scaler_new(feature_range_min: Float, feature_range_max: Float) -> MinMaxScaler:
+    # Mirrors MinMaxScaler(feature_range=(min, max))
+    return MinMaxScaler {
+        feature_range_min: feature_range_min,
+        feature_range_max: feature_range_max,
+        data_min_: 0.0,
+        data_max_: 0.0,
+        data_range_: 0.0,
+        scale_: 1.0,
+        min_: 0.0
+    }
+
+fn minmax_scaler_fit(scaler: MinMaxScaler, X: &List[Float]) -> MinMaxScaler:
+    # Fit min/max from data (1D feature), like MinMaxScaler.fit
+    let mut data_min = X[0]
+    let mut data_max = X[0]
+    let mut i = 1
+    while i < len(X):
+        let v = X[i]
+        if v < data_min:
+            data_min = v
+        if v > data_max:
+            data_max = v
+        i = i + 1
+
+    let data_range = data_max - data_min
+    let mut scale = 1.0
+    let mut min_adj = 0.0
+    let desired_range = scaler.feature_range_max - scaler.feature_range_min
+    if data_range == 0.0:
+        scale = 1.0
+        min_adj = scaler.feature_range_min - data_min
+    else:
+        scale = desired_range / data_range
+        min_adj = scaler.feature_range_min - data_min * scale
+
+    return MinMaxScaler {
+        feature_range_min: scaler.feature_range_min,
+        feature_range_max: scaler.feature_range_max,
+        data_min_: data_min,
+        data_max_: data_max,
+        data_range_: data_range,
+        scale_: scale,
+        min_: min_adj
+    }
+
+fn minmax_scaler_transform(scaler: &MinMaxScaler, X: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(X):
+        push(out, X[i] * scaler.scale_ + scaler.min_)
+        i = i + 1
+    return out
+
+fn minmax_scaler_fit_transform(scaler: MinMaxScaler, X: &List[Float]) -> List[Float]:
+    let fitted = minmax_scaler_fit(scaler, X)
+    return minmax_scaler_transform(&fitted, X)
+
+fn minmax_scaler_inverse_transform(scaler: &MinMaxScaler, X_scaled: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(X_scaled):
+        if scaler.scale_ == 0.0:
+            push(out, 0.0)
+        else:
+            push(out, (X_scaled[i] - scaler.min_) / scaler.scale_)
+        i = i + 1
+    return out
+
+struct StandardScaler:
+    with_mean: Bool
+    with_std: Bool
+    mean_: Float
+    scale_: Float
+    n_samples_seen_: Int
+
+fn standard_scaler_new(with_mean: Bool, with_std: Bool) -> StandardScaler:
+    # Mirrors StandardScaler(with_mean=..., with_std=...)
+    return StandardScaler { with_mean: with_mean, with_std: with_std, mean_: 0.0, scale_: 1.0, n_samples_seen_: 0 }
+
+fn standard_scaler_fit(scaler: StandardScaler, X: &List[Float]) -> StandardScaler:
+    # Compute mean and population std (ddof=0) like sklearn's StandardScaler.
+    let n = len(X)
+    let mut sum = 0.0
+    let mut i = 0
+    while i < n:
+        sum = sum + X[i]
+        i = i + 1
+    let mean = sum / to_float(n)
+
+    let mut var_sum = 0.0
+    i = 0
+    while i < n:
+        let d = X[i] - mean
+        var_sum = var_sum + d * d
+        i = i + 1
+    let mut scale = sqrt(var_sum / to_float(n))
+    if scale == 0.0:
+        scale = 1.0
+
+    let mut used_mean = 0.0
+    let mut used_scale = 1.0
+    if scaler.with_mean:
+        used_mean = mean
+    if scaler.with_std:
+        used_scale = scale
+
+    return StandardScaler {
+        with_mean: scaler.with_mean,
+        with_std: scaler.with_std,
+        mean_: used_mean,
+        scale_: used_scale,
+        n_samples_seen_: n
+    }
+
+fn standard_scaler_transform(scaler: &StandardScaler, X: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(X):
+        let mut v = X[i]
+        if scaler.with_mean:
+            v = v - scaler.mean_
+        if scaler.with_std:
+            v = v / scaler.scale_
+        push(out, v)
+        i = i + 1
+    return out
+
+fn standard_scaler_inverse_transform(scaler: &StandardScaler, X_scaled: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(X_scaled):
+        let mut v = X_scaled[i]
+        if scaler.with_std:
+            v = v * scaler.scale_
+        if scaler.with_mean:
+            v = v + scaler.mean_
+        push(out, v)
+        i = i + 1
+    return out
+
+struct LabelEncoder:
+    classes_: List[Int]
+
+fn label_encoder_new() -> LabelEncoder:
+    # Mirrors LabelEncoder()
+    return LabelEncoder { classes_: [] }
+
+fn label_encoder_fit(enc: LabelEncoder, y: &List[Int]) -> LabelEncoder:
+    # Collect unique classes in first-seen order (simplified).
+    let mut classes: List[Int] = []
+    let mut i = 0
+    while i < len(y):
+        let v = y[i]
+        let mut seen = false
+        let mut j = 0
+        while j < len(classes):
+            if classes[j] == v:
+                seen = true
+            j = j + 1
+        if seen == false:
+            push(classes, v)
+        i = i + 1
+    return LabelEncoder { classes_: classes }
+
+fn label_encoder_transform(enc: &LabelEncoder, y: &List[Int]) -> List[Int]:
+    let mut out: List[Int] = []
+    let mut i = 0
+    while i < len(y):
+        let mut idx = 0
+        let mut j = 0
+        while j < len(enc.classes_):
+            if enc.classes_[j] == y[i]:
+                idx = j
+            j = j + 1
+        push(out, idx)
+        i = i + 1
+    return out
+
+fn label_encoder_inverse_transform(enc: &LabelEncoder, y_enc: &List[Int]) -> List[Int]:
+    let mut out: List[Int] = []
+    let mut i = 0
+    while i < len(y_enc):
+        push(out, enc.classes_[y_enc[i]])
+        i = i + 1
+    return out
+
+struct OneHotEncoder:
+    categories_: List[Int]
+
+fn one_hot_encoder_new() -> OneHotEncoder:
+    # Mirrors OneHotEncoder() (single-column, dense output flattened)
+    return OneHotEncoder { categories_: [] }
+
+fn one_hot_encoder_fit(enc: OneHotEncoder, y: &List[Int]) -> OneHotEncoder:
+    let mut cats: List[Int] = []
+    let mut i = 0
+    while i < len(y):
+        let v = y[i]
+        let mut seen = false
+        let mut j = 0
+        while j < len(cats):
+            if cats[j] == v:
+                seen = true
+            j = j + 1
+        if seen == false:
+            push(cats, v)
+        i = i + 1
+    return OneHotEncoder { categories_: cats }
+
+fn one_hot_encoder_transform(enc: &OneHotEncoder, y: &List[Int]) -> List[Int]:
+    # Dense one-hot, row-major flattened. Returns n_samples * n_categories.
+    let mut out: List[Int] = []
+    let mut i = 0
+    while i < len(y):
+        let mut j = 0
+        while j < len(enc.categories_):
+            if enc.categories_[j] == y[i]:
+                push(out, 1)
+            else:
+                push(out, 0)
+            j = j + 1
+        i = i + 1
+    return out
+
+fn binarize(X: &List[Float], threshold: Float) -> List[Int]:
+    # sklearn.preprocessing.binarize (1D)
+    let mut out: List[Int] = []
+    let mut i = 0
+    while i < len(X):
+        if X[i] > threshold:
+            push(out, 1)
+        else:
+            push(out, 0)
+        i = i + 1
+    return out
+
+fn main():
+    print("=== preprocessing demo ===")
+    let data = [-1.0, -0.5, 0.0, 1.0]
+    let mm = minmax_scaler_fit(minmax_scaler_new(0.0, 1.0), &data)
+    let mm_scaled = minmax_scaler_transform(&mm, &data)
+    print("minmax_scaled0=" + str(mm_scaled[0]))
+    print("minmax_scaled3=" + str(mm_scaled[3]))
+
+    let ss = standard_scaler_fit(standard_scaler_new(true, true), &data)
+    let ss_scaled = standard_scaler_transform(&ss, &data)
+    print("standard_mean=" + str(ss.mean_))
+    print("standard_scaled0=" + str(ss_scaled[0]))
+
+    let labels = [10, 20, 10, 30, 20]
+    let le = label_encoder_fit(label_encoder_new(), &labels)
+    let encoded = label_encoder_transform(&le, &labels)
+    let decoded = label_encoder_inverse_transform(&le, &encoded)
+    print("label_encoded0=" + str(encoded[0]))
+    print("label_encoded3=" + str(encoded[3]))
+    print("label_decoded3=" + str(decoded[3]))
+
+    let oh = one_hot_encoder_fit(one_hot_encoder_new(), &labels)
+    let oh_out = one_hot_encoder_transform(&oh, &labels)
+    print("onehot_n_cats=" + str(len(oh.categories_)))
+    print("onehot_first_row=" + str(oh_out[0]) + "," + str(oh_out[1]) + "," + str(oh_out[2]))
+
+    let b = binarize(&data, 0.0)
+    print("binarize=" + str(b[0]) + "," + str(b[1]) + "," + str(b[2]) + "," + str(b[3]))
+

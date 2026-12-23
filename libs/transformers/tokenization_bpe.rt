@@ -1,0 +1,134 @@
+﻿# Ported concepts from:
+# - transformers BPE tokenizers (GPT-2 / RoBERTa style, simplified)
+# - tokenization_utils_base.py patterns
+# Simplified BPE tokenizer demo (fixed merge table, pre-split words).
+
+struct BPETokenizer:
+    vocab_tokens: List[Str]
+    vocab_ids: List[Int]
+    merges_a: List[Str]
+    merges_b: List[Str]
+    unk_token: Str
+    unk_token_id: Int
+    bos_token_id: Int
+    eos_token_id: Int
+
+fn bpe_tokenizer_new() -> BPETokenizer:
+    let vocab_tokens = ["<unk>", "<s>", "</s>", "h", "e", "l", "o", "w", "r", "d", "he", "ll", "hel", "hell", "hello", "wo", "wor", "worl", "world", "lo", "or", "ld"]
+    let vocab_ids = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21]
+    # merges in priority order
+    let merges_a = ["h", "e", "l", "l", "he", "hel", "hell", "w", "o", "r", "l", "wo", "wor", "worl"]
+    let merges_b = ["e", "l", "l", "o", "l", "l", "o", "o", "r", "l", "d", "r", "l", "d"]
+    return BPETokenizer {
+        vocab_tokens: vocab_tokens,
+        vocab_ids: vocab_ids,
+        merges_a: merges_a,
+        merges_b: merges_b,
+        unk_token: "<unk>",
+        unk_token_id: 0,
+        bos_token_id: 1,
+        eos_token_id: 2,
+    }
+
+fn bpe_lookup(tok: &BPETokenizer, token: Str) -> Int:
+    let mut i = 0
+    while i < len(tok.vocab_tokens):
+        if tok.vocab_tokens[i] == token:
+            return tok.vocab_ids[i]
+        i = i + 1
+    return tok.unk_token_id
+
+fn bpe_lookup_token(tok: &BPETokenizer, id: Int) -> Str:
+    let mut i = 0
+    while i < len(tok.vocab_ids):
+        if tok.vocab_ids[i] == id:
+            return tok.vocab_tokens[i]
+        i = i + 1
+    return tok.unk_token
+
+fn merge_once(symbols: &List[Str], a: Str, b: Str) -> List[Str]:
+    let mut out: List[Str] = []
+    let mut i = 0
+    while i < len(symbols):
+        if i + 1 < len(symbols) and symbols[i] == a and symbols[i + 1] == b:
+            push(out, a + b)
+            i = i + 2
+        else:
+            push(out, symbols[i])
+            i = i + 1
+    return out
+
+fn has_pair(symbols: &List[Str], a: Str, b: Str) -> Bool:
+    let mut i = 0
+    while i + 1 < len(symbols):
+        if symbols[i] == a and symbols[i + 1] == b:
+            return true
+        i = i + 1
+    return false
+
+fn bpe_tokenize_symbols(tok: &BPETokenizer, symbols_in: List[Str]) -> List[Str]:
+    # Applies BPE merges in priority order to a symbol list.
+    let mut symbols = symbols_in
+    let mut m = 0
+    while m < len(tok.merges_a):
+        let a = tok.merges_a[m]
+        let b = tok.merges_b[m]
+        let mut changed = true
+        while changed:
+            if has_pair(&symbols, a, b):
+                symbols = merge_once(&symbols, a, b)
+            else:
+                changed = false
+        m = m + 1
+    return symbols
+
+fn word_to_symbols(word: Str) -> List[Str]:
+    # Simplified char-split for known demo words (Rutter has no string indexing).
+    let mut out: List[Str] = []
+    if word == "hello":
+        push(out, "h")
+        push(out, "e")
+        push(out, "l")
+        push(out, "l")
+        push(out, "o")
+    else:
+        if word == "world":
+            push(out, "w")
+            push(out, "o")
+            push(out, "r")
+            push(out, "l")
+            push(out, "d")
+        else:
+            # fallback: treat whole word as one symbol
+            push(out, word)
+    return out
+
+fn bpe_encode_words(tok: &BPETokenizer, words: &List[Str]) -> List[Int]:
+    let mut ids: List[Int] = []
+    push(ids, tok.bos_token_id)
+    for w in words:
+        let symbols = word_to_symbols(w)
+        let pieces = bpe_tokenize_symbols(tok, symbols)
+        for p in pieces:
+            push(ids, bpe_lookup(tok, p))
+    push(ids, tok.eos_token_id)
+    return ids
+
+fn bpe_decode(tok: &BPETokenizer, ids: &List[Int]) -> List[Str]:
+    let mut out: List[Str] = []
+    for id in ids:
+        push(out, bpe_lookup_token(tok, id))
+    return out
+
+fn main():
+    let tok = bpe_tokenizer_new()
+    print("vocab_size:", len(tok.vocab_tokens))
+
+    let words = ["hello", "world"]
+    let ids = bpe_encode_words(&tok, &words)
+    print("ids:", ids)
+    print("tokens:", bpe_decode(&tok, &ids))
+
+    let hello_syms = word_to_symbols("hello")
+    let pieces = bpe_tokenize_symbols(&tok, hello_syms)
+    print("hello pieces:", pieces)

@@ -1,0 +1,116 @@
+﻿# Candle vision helpers (ported conceptually from candle-examples / vision patterns).
+# Source: https://github.com/huggingface/candle (examples vision utilities)
+
+struct ImageTensor:
+    data: List[Float]
+    channels: Int
+    height: Int
+    width: Int
+
+fn image_new(data: List[Float], channels: Int, height: Int, width: Int) -> ImageTensor:
+    return ImageTensor { data: data, channels: channels, height: height, width: width }
+
+fn chw_to_hwc(img: &ImageTensor) -> List[Float]:
+    # [C,H,W] -> [H,W,C] flat
+    let mut out: List[Float] = []
+    let mut h = 0
+    while h < img.height:
+        let mut w = 0
+        while w < img.width:
+            let mut c = 0
+            while c < img.channels:
+                let idx = c * (img.height * img.width) + h * img.width + w
+                push(out, img.data[idx])
+                c = c + 1
+            w = w + 1
+        h = h + 1
+    return out
+
+fn hwc_to_chw(data: &List[Float], channels: Int, height: Int, width: Int) -> ImageTensor:
+    # [H,W,C] -> [C,H,W]
+    let mut out: List[Float] = []
+    let mut c = 0
+    while c < channels:
+        let mut h = 0
+        while h < height:
+            let mut w = 0
+            while w < width:
+                let idx = h * (width * channels) + w * channels + c
+                push(out, data[idx])
+                w = w + 1
+            h = h + 1
+        c = c + 1
+    return ImageTensor { data: out, channels: channels, height: height, width: width }
+
+fn normalize_per_channel(img: &ImageTensor, mean: &List[Float], std: &List[Float]) -> ImageTensor:
+    let mut out: List[Float] = []
+    let mut c = 0
+    while c < img.channels:
+        let mut h = 0
+        while h < img.height:
+            let mut w = 0
+            while w < img.width:
+                let idx = c * (img.height * img.width) + h * img.width + w
+                let v = (img.data[idx] - mean[c]) / std[c]
+                push(out, v)
+                w = w + 1
+            h = h + 1
+        c = c + 1
+    return ImageTensor { data: out, channels: img.channels, height: img.height, width: img.width }
+
+fn resize_nearest(img: &ImageTensor, new_h: Int, new_w: Int) -> ImageTensor:
+    let mut out: List[Float] = []
+    let mut c = 0
+    while c < img.channels:
+        let mut h = 0
+        while h < new_h:
+            let src_h = h * img.height / new_h
+            let mut w = 0
+            while w < new_w:
+                let src_w = w * img.width / new_w
+                let idx = c * (img.height * img.width) + src_h * img.width + src_w
+                push(out, img.data[idx])
+                w = w + 1
+            h = h + 1
+        c = c + 1
+    return ImageTensor { data: out, channels: img.channels, height: new_h, width: new_w }
+
+fn center_crop(img: &ImageTensor, crop_h: Int, crop_w: Int) -> ImageTensor:
+    let start_h = (img.height - crop_h) / 2
+    let start_w = (img.width - crop_w) / 2
+    let mut out: List[Float] = []
+    let mut c = 0
+    while c < img.channels:
+        let mut h = 0
+        while h < crop_h:
+            let mut w = 0
+            while w < crop_w:
+                let src_h = start_h + h
+                let src_w = start_w + w
+                let idx = c * (img.height * img.width) + src_h * img.width + src_w
+                push(out, img.data[idx])
+                w = w + 1
+            h = h + 1
+        c = c + 1
+    return ImageTensor { data: out, channels: img.channels, height: crop_h, width: crop_w }
+
+fn main():
+    print("== candle vision demo ==")
+    # 1 channel 2x2 image
+    let img = image_new([0.0, 0.5, 1.0, 0.25], 1, 2, 2)
+    let mean = [0.5]
+    let std = [0.5]
+    let norm = normalize_per_channel(&img, &mean, &std)
+    print("normalized:")
+    print(norm.data)
+    let resized = resize_nearest(&img, 4, 4)
+    print("resized 4x4 first row:")
+    let mut row0: List[Float] = []
+    let mut i = 0
+    while i < 4:
+        push(row0, resized.data[i])
+        i = i + 1
+    print(row0)
+    let cropped = center_crop(&resized, 2, 2)
+    print("center crop 2x2:")
+    print(cropped.data)

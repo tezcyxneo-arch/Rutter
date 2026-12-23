@@ -1,0 +1,77 @@
+﻿# Ported concepts from:
+# - transformers/src/transformers/models/llama/modeling_llama.py (LlamaModel, LlamaForCausalLM)
+# Simplified Llama model stubs.
+
+struct LlamaConfig:
+    vocab_size: Int
+    hidden_size: Int
+    intermediate_size: Int
+    num_hidden_layers: Int
+    num_attention_heads: Int
+    num_key_value_heads: Int
+    rms_norm_eps: Float
+    rope_theta: Float
+
+fn llama_config_small() -> LlamaConfig:
+    return LlamaConfig {
+        vocab_size: 32000,
+        hidden_size: 4096,
+        intermediate_size: 11008,
+        num_hidden_layers: 32,
+        num_attention_heads: 32,
+        num_key_value_heads: 8,
+        rms_norm_eps: 0.00001,
+        rope_theta: 10000.0,
+    }
+
+struct LlamaModelOutput:
+    last_hidden_state: List[Float]
+
+fn rms_norm(x: &List[Float], eps: Float) -> List[Float]:
+    let mut ss = 0.0
+    for v in x:
+        ss = ss + v * v
+    let mut mean = 0.0
+    if len(x) > 0:
+        mean = ss / to_float(len(x))
+    # sqrt approx via Newton
+    let mut r = mean + eps
+    let mut i = 0
+    while i < 10:
+        r = 0.5 * (r + (mean + eps) / r)
+        i = i + 1
+    let mut out: List[Float] = []
+    for v in x:
+        push(out, v / r)
+    return out
+
+fn llama_model_forward(cfg: &LlamaConfig, input_ids: &List[Int]) -> LlamaModelOutput:
+    let mut hidden: List[Float] = []
+    for id in input_ids:
+        push(hidden, to_float(id % 101) * 0.01)
+    let normed = rms_norm(&hidden, cfg.rms_norm_eps)
+    return LlamaModelOutput { last_hidden_state: normed }
+
+struct LlamaForCausalLMOutput:
+    logits: List[Float]
+
+fn llama_lm_head_forward(cfg: &LlamaConfig, input_ids: &List[Int]) -> LlamaForCausalLMOutput:
+    let mut logits: List[Float] = []
+    let last = input_ids[len(input_ids) - 1]
+    let mut i = 0
+    while i < 32:
+        let mut score = 0.0
+        if i == (last + 1) % 32:
+            score = 3.0
+        push(logits, score)
+        i = i + 1
+    return LlamaForCausalLMOutput { logits: logits }
+
+fn main():
+    let cfg = llama_config_small()
+    print("llama layers:", cfg.num_hidden_layers, "kv_heads:", cfg.num_key_value_heads)
+    let ids = [1, 15043, 29892]
+    let out = llama_model_forward(&cfg, &ids)
+    print("hidden_len:", len(out.last_hidden_state))
+    let lm = llama_lm_head_forward(&cfg, &ids)
+    print("next_token:", argmax(lm.logits))

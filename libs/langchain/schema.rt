@@ -1,0 +1,67 @@
+# Ported from: langchain_core/documents/base.py, outputs/{generation,chat_generation,chat_result}.py
+# Core schema/data structures used across LangChain.
+
+struct Document:
+    page_content: Str
+    metadata_source: Str
+    metadata_type: Str
+    id: Str
+
+struct Generation:
+    text: Str
+    generation_info: Str
+
+struct ChatGeneration:
+    text: Str
+    message_role: Str
+    message_content: Str
+    generation_info: Str
+
+struct LLMResult:
+    generation_text: Str
+    model_name: Str
+    prompt_tokens: Int
+    completion_tokens: Int
+    total_tokens: Int
+
+fn document(page_content: Str, source: Str, id: Str) -> Document:
+    # Mirrors Document(page_content=..., metadata={"source": ...}, id=...)
+    return Document { page_content: page_content, metadata_source: source, metadata_type: "text", id: id }
+
+fn document_with_type(page_content: Str, source: Str, id: Str, metadata_type: Str) -> Document:
+    return Document { page_content: page_content, metadata_source: source, metadata_type: metadata_type, id: id }
+
+fn document_repr(doc: &Document) -> Str:
+    return "Document(id=" + doc.id + ", source=" + doc.metadata_source + ", type=" + doc.metadata_type + ", content=" + doc.page_content + ")"
+
+fn generation(text: Str) -> Generation:
+    # Mirrors Generation(text=...)
+    return Generation { text: text, generation_info: "" }
+
+fn chat_generation(role: Str, content: Str) -> ChatGeneration:
+    # Mirrors ChatGeneration(message=...) flattened.
+    return ChatGeneration { text: content, message_role: role, message_content: content, generation_info: "" }
+
+fn llm_result(text: Str, model_name: Str, prompt_tokens: Int, completion_tokens: Int) -> LLMResult:
+    # Mirrors LLMResult/generations/llm_output (simplified).
+    let total = prompt_tokens + completion_tokens
+    return LLMResult { generation_text: text, model_name: model_name, prompt_tokens: prompt_tokens, completion_tokens: completion_tokens, total_tokens: total }
+
+fn llm_result_repr(result: &LLMResult) -> Str:
+    return "LLMResult(model=" + result.model_name + ", total_tokens=" + str(result.total_tokens) + ", text=" + result.generation_text + ")"
+
+fn main():
+    print("== LangChain schema port ==")
+    let doc = document("Bears like honey.", "nature.txt", "doc-1")
+    print(document_repr(&doc))
+
+    let gen = generation("Hello from LLM")
+    print("generation:")
+    print(gen.text)
+
+    let cg = chat_generation("ai", "Hi there")
+    print("chat_generation:")
+    print(cg.message_role + ": " + cg.message_content)
+
+    let res = llm_result("Paris", "fake-model", 10, 2)
+    print(llm_result_repr(&res))

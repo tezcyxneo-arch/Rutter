@@ -1,0 +1,287 @@
+﻿# sklearn.naive_bayes (Rutter port)
+# Source inspirations:
+# - sklearn/naive_bayes.py (GaussianNB, MultinomialNB)
+
+fn _abs(x: Float) -> Float:
+    if x < 0.0:
+        return 0.0 - x
+    return x
+
+fn _pi() -> Float:
+    return 3.141592653589793
+
+fn _ln(x: Float) -> Float:
+    # Natural log approximation (Newton on exp(y)=x)
+    if x <= 0.0:
+        return -999999999.0
+    let mut y = 0.0
+    let mut k = 0
+    while k < 50:
+        let ey = _exp(y)
+        y = y - (ey - x) / ey
+        k = k + 1
+    return y
+
+fn _exp(x: Float) -> Float:
+    let mut term = 1.0
+    let mut sum = 1.0
+    let mut i = 1
+    while i < 50:
+        term = term * x / to_float(i)
+        sum = sum + term
+        i = i + 1
+    return sum
+
+struct GaussianNB:
+    class_count_: List[Int]
+    class_prior_: List[Float]
+    theta_: List[Float]
+    var_: List[Float]
+    classes_: List[Int]
+    n_features: Int
+
+fn gaussian_nb_new() -> GaussianNB:
+    # Mirrors GaussianNB()
+    return GaussianNB { class_count_: [], class_prior_: [], theta_: [], var_: [], classes_: [], n_features: 0 }
+
+fn gaussian_nb_fit(model: GaussianNB, X_flat: &List[Float], y: &List[Int], n_samples: Int, n_features: Int) -> GaussianNB:
+    # GaussianNB.fit: per-class mean/variance.
+    # Source: sklearn/naive_bayes.py GaussianNB
+    # collect classes
+    let mut classes: List[Int] = []
+    let mut i = 0
+    while i < n_samples:
+        let v = y[i]
+        let mut seen = false
+        let mut j = 0
+        while j < len(classes):
+            if classes[j] == v:
+                seen = true
+            j = j + 1
+        if seen == false:
+            push(classes, v)
+        i = i + 1
+    let n_classes = len(classes)
+    let mut class_count: List[Int] = []
+    let mut theta: List[Float] = []
+    let mut varr: List[Float] = []
+    let mut c = 0
+    while c < n_classes:
+        push(class_count, 0)
+        let mut j = 0
+        while j < n_features:
+            push(theta, 0.0)
+            push(varr, 0.0)
+            j = j + 1
+        c = c + 1
+
+    # means
+    i = 0
+    while i < n_samples:
+        let mut ci = 0
+        let mut c = 0
+        while c < n_classes:
+            if classes[c] == y[i]:
+                ci = c
+            c = c + 1
+        class_count[ci] = class_count[ci] + 1
+        let mut j = 0
+        while j < n_features:
+            theta[ci * n_features + j] = theta[ci * n_features + j] + X_flat[i * n_features + j]
+            j = j + 1
+        i = i + 1
+    c = 0
+    while c < n_classes:
+        let mut j = 0
+        while j < n_features:
+            theta[c * n_features + j] = theta[c * n_features + j] / to_float(class_count[c])
+            j = j + 1
+        c = c + 1
+
+    # variances
+    i = 0
+    while i < n_samples:
+        let mut ci = 0
+        let mut c2 = 0
+        while c2 < n_classes:
+            if classes[c2] == y[i]:
+                ci = c2
+            c2 = c2 + 1
+        let mut j = 0
+        while j < n_features:
+            let diff = X_flat[i * n_features + j] - theta[ci * n_features + j]
+            varr[ci * n_features + j] = varr[ci * n_features + j] + diff * diff
+            j = j + 1
+        i = i + 1
+    c = 0
+    while c < n_classes:
+        let mut j = 0
+        while j < n_features:
+            varr[c * n_features + j] = varr[c * n_features + j] / to_float(class_count[c]) + 0.000000001
+            j = j + 1
+        c = c + 1
+
+    let mut priors: List[Float] = []
+    c = 0
+    while c < n_classes:
+        push(priors, to_float(class_count[c]) / to_float(n_samples))
+        c = c + 1
+
+    return GaussianNB { class_count_: class_count, class_prior_: priors, theta_: theta, var_: varr, classes_: classes, n_features: n_features }
+
+fn gaussian_nb_predict_one(model: &GaussianNB, x_row: &List[Float]) -> Int:
+    let n_classes = len(model.classes_)
+    let mut best_class = model.classes_[0]
+    let mut best_logp = 0.0 - 999999999.0
+    let mut c = 0
+    while c < n_classes:
+        let mut logp = _ln(model.class_prior_[c])
+        let mut j = 0
+        while j < model.n_features:
+            let mean = model.theta_[c * model.n_features + j]
+            let varr = model.var_[c * model.n_features + j]
+            let diff = x_row[j] - mean
+            logp = logp - 0.5 * _ln(2.0 * _pi() * varr) - (diff * diff) / (2.0 * varr)
+            j = j + 1
+        if logp > best_logp:
+            best_logp = logp
+            best_class = model.classes_[c]
+        c = c + 1
+    return best_class
+
+fn gaussian_nb_predict(model: &GaussianNB, X_flat: &List[Float], n_samples: Int) -> List[Int]:
+    let mut out: List[Int] = []
+    let mut i = 0
+    while i < n_samples:
+        let mut row: List[Float] = []
+        let mut j = 0
+        while j < model.n_features:
+            push(row, X_flat[i * model.n_features + j])
+            j = j + 1
+        push(out, gaussian_nb_predict_one(model, &row))
+        i = i + 1
+    return out
+
+struct MultinomialNB:
+    class_log_prior_: List[Float]
+    feature_log_prob_: List[Float]
+    classes_: List[Int]
+    n_features: Int
+    alpha: Float
+
+fn multinomial_nb_new(alpha: Float) -> MultinomialNB:
+    # Mirrors MultinomialNB(alpha=...)
+    return MultinomialNB { class_log_prior_: [], feature_log_prob_: [], classes_: [], n_features: 0, alpha: alpha }
+
+fn multinomial_nb_fit(model: MultinomialNB, X_flat: &List[Float], y: &List[Int], n_samples: Int, n_features: Int) -> MultinomialNB:
+    # MultinomialNB.fit: count features per class + Laplace smoothing.
+    # Source: sklearn/naive_bayes.py MultinomialNB
+    let mut classes: List[Int] = []
+    let mut i = 0
+    while i < n_samples:
+        let v = y[i]
+        let mut seen = false
+        let mut j = 0
+        while j < len(classes):
+            if classes[j] == v:
+                seen = true
+            j = j + 1
+        if seen == false:
+            push(classes, v)
+        i = i + 1
+    let n_classes = len(classes)
+    let mut class_count: List[Int] = []
+    let mut feat_count: List[Float] = []
+    let mut c = 0
+    while c < n_classes:
+        push(class_count, 0)
+        let mut j = 0
+        while j < n_features:
+            push(feat_count, 0.0)
+            j = j + 1
+        c = c + 1
+
+    i = 0
+    while i < n_samples:
+        let mut ci = 0
+        let mut c2 = 0
+        while c2 < n_classes:
+            if classes[c2] == y[i]:
+                ci = c2
+            c2 = c2 + 1
+        class_count[ci] = class_count[ci] + 1
+        let mut j = 0
+        while j < n_features:
+            feat_count[ci * n_features + j] = feat_count[ci * n_features + j] + X_flat[i * n_features + j]
+            j = j + 1
+        i = i + 1
+
+    let mut feat_log_prob: List[Float] = []
+    c = 0
+    while c < n_classes:
+        let mut total = 0.0
+        let mut j = 0
+        while j < n_features:
+            total = total + feat_count[c * n_features + j] + model.alpha
+            j = j + 1
+        j = 0
+        while j < n_features:
+            push(feat_log_prob, _ln((feat_count[c * n_features + j] + model.alpha) / total))
+            j = j + 1
+        c = c + 1
+
+    let mut class_log_prior: List[Float] = []
+    c = 0
+    while c < n_classes:
+        push(class_log_prior, _ln(to_float(class_count[c]) / to_float(n_samples)))
+        c = c + 1
+
+    return MultinomialNB { class_log_prior_: class_log_prior, feature_log_prob_: feat_log_prob, classes_: classes, n_features: n_features, alpha: model.alpha }
+
+fn multinomial_nb_predict_one(model: &MultinomialNB, x_row: &List[Float]) -> Int:
+    let n_classes = len(model.classes_)
+    let mut best_class = model.classes_[0]
+    let mut best_logp = 0.0 - 999999999.0
+    let mut c = 0
+    while c < n_classes:
+        let mut logp = model.class_log_prior_[c]
+        let mut j = 0
+        while j < model.n_features:
+            logp = logp + x_row[j] * model.feature_log_prob_[c * model.n_features + j]
+            j = j + 1
+        if logp > best_logp:
+            best_logp = logp
+            best_class = model.classes_[c]
+        c = c + 1
+    return best_class
+
+fn multinomial_nb_predict(model: &MultinomialNB, X_flat: &List[Float], n_samples: Int) -> List[Int]:
+    let mut out: List[Int] = []
+    let mut i = 0
+    while i < n_samples:
+        let mut row: List[Float] = []
+        let mut j = 0
+        while j < model.n_features:
+            push(row, X_flat[i * model.n_features + j])
+            j = j + 1
+        push(out, multinomial_nb_predict_one(model, &row))
+        i = i + 1
+    return out
+
+fn main():
+    print("=== naive_bayes demo ===")
+    # GaussianNB
+    let X = [1.0, 2.0, 1.2, 1.8, 1.1, 2.1, 5.0, 8.0, 5.2, 7.9, 5.1, 8.2]
+    let y = [0, 0, 0, 1, 1, 1]
+    let gnb = gaussian_nb_fit(gaussian_nb_new(), &X, &y, 6, 2)
+    let preds = gaussian_nb_predict(&gnb, &X, 6)
+    print("gnb_pred0=" + str(preds[0]))
+    print("gnb_pred5=" + str(preds[5]))
+
+    # MultinomialNB (word counts)
+    let Xc = [2.0, 1.0, 0.0, 1.0, 1.0, 0.0, 0.0, 1.0, 2.0, 0.0, 2.0, 1.0]
+    let yc = [0, 0, 1, 1]
+    let mnb = multinomial_nb_fit(multinomial_nb_new(1.0), &Xc, &yc, 4, 3)
+    let p2 = multinomial_nb_predict(&mnb, &Xc, 4)
+    print("mnb_pred0=" + str(p2[0]))
+    print("mnb_pred3=" + str(p2[3]))

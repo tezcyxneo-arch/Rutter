@@ -1,0 +1,34 @@
+﻿# Ported concepts from:
+# - transformers/src/transformers/modeling_utils.py (PreTrainedModel stub)
+# Simplified model base.
+
+struct PreTrainedModel:
+    model_type: Str
+    config_name: Str
+    num_parameters: Int
+    is_training: Bool
+
+fn pretrained_model_new(model_type: Str, config_name: Str, num_parameters: Int) -> PreTrainedModel:
+    return PreTrainedModel { model_type: model_type, config_name: config_name, num_parameters: num_parameters, is_training: false }
+
+fn train_mode(model: PreTrainedModel) -> PreTrainedModel:
+    return PreTrainedModel { model_type: model.model_type, config_name: model.config_name, num_parameters: model.num_parameters, is_training: true }
+
+fn eval_mode(model: PreTrainedModel) -> PreTrainedModel:
+    return PreTrainedModel { model_type: model.model_type, config_name: model.config_name, num_parameters: model.num_parameters, is_training: false }
+
+fn count_parameters(model: &PreTrainedModel) -> Int:
+    return model.num_parameters
+
+fn post_init(model: &PreTrainedModel) -> Str:
+    return "initialized " + model.model_type
+
+fn main():
+    let m = pretrained_model_new("bert", "BertConfig", 110000000)
+    print(post_init(&m))
+    print("params:", count_parameters(&m))
+    print("training:", m.is_training)
+    let m2 = train_mode(m)
+    print("training after:", m2.is_training)
+    let m3 = eval_mode(m2)
+    print("training eval:", m3.is_training)

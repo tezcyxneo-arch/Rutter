@@ -1,0 +1,73 @@
+﻿# Ported concepts from:
+# - transformers/src/transformers/training_args.py (TrainingArguments key fields)
+# Simplified training args stub.
+
+struct TrainingArguments:
+    output_dir: Str
+    overwrite_output_dir: Bool
+    do_train: Bool
+    do_eval: Bool
+    do_predict: Bool
+    per_device_train_batch_size: Int
+    per_device_eval_batch_size: Int
+    gradient_accumulation_steps: Int
+    learning_rate: Float
+    weight_decay: Float
+    num_train_epochs: Float
+    max_steps: Int
+    warmup_steps: Int
+    logging_steps: Int
+    save_steps: Int
+    eval_steps: Int
+    seed: Int
+    fp16: Bool
+    bf16: Bool
+    remove_unused_columns: Bool
+    push_to_hub: Bool
+
+fn training_args_default(output_dir: Str) -> TrainingArguments:
+    return TrainingArguments {
+        output_dir: output_dir,
+        overwrite_output_dir: false,
+        do_train: false,
+        do_eval: false,
+        do_predict: false,
+        per_device_train_batch_size: 8,
+        per_device_eval_batch_size: 8,
+        gradient_accumulation_steps: 1,
+        learning_rate: 0.00005,
+        weight_decay: 0.0,
+        num_train_epochs: 3.0,
+        max_steps: -1,
+        warmup_steps: 0,
+        logging_steps: 500,
+        save_steps: 500,
+        eval_steps: 500,
+        seed: 42,
+        fp16: false,
+        bf16: false,
+        remove_unused_columns: true,
+        push_to_hub: false,
+    }
+
+fn training_args_train(output_dir: Str, lr: Float, epochs: Float) -> TrainingArguments:
+    let mut args = training_args_default(output_dir)
+    args.do_train = true
+    args.do_eval = true
+    args.learning_rate = lr
+    args.num_train_epochs = epochs
+    return args
+
+fn effective_batch_size(args: &TrainingArguments) -> Int:
+    return args.per_device_train_batch_size * args.gradient_accumulation_steps
+
+fn main():
+    let args = training_args_default("./out")
+    print("output_dir:", args.output_dir)
+    print("lr:", args.learning_rate)
+    print("batch:", args.per_device_train_batch_size)
+    print("epochs:", args.num_train_epochs)
+
+    let train = training_args_train("./out", 0.00003, 2.0)
+    print("do_train:", train.do_train)
+    print("effective_batch:", effective_batch_size(&train))

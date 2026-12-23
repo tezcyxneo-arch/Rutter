@@ -1,0 +1,78 @@
+﻿# LangChain-like mini framework ported to Rutter (expanded).
+# Modules in this folder (each runnable with its own main demo):
+# - messages.rt         : BaseMessage/HumanMessage/AIMessage/SystemMessage/ChatMessage
+# - prompts.rt          : PromptTemplate/ChatPromptTemplate/MessagesPlaceholder
+# - chat_models.rt      : FakeListChatModel / chat model invoke
+# - llms.rt             : FakeListLLM / generate / batch
+# - output_parsers.rt   : StrOutputParser/BooleanOutputParser/list helpers
+# - runnables.rt        : RunnablePassthrough/RunnableLambda/RunnableSequence/RunnableParallel
+# - chains.rt           : RunnableSequence-style chain composition
+# - tools.rt            : Tool/ToolCall/ToolMessage
+# - agents.rt           : AgentAction/AgentFinish/AgentExecutor (ReAct-style)
+# - memory.rt           : ChatMessageHistory/ConversationBufferMemory
+# - retriever.rt        : Document + similarity search retriever
+# - vectorstores.rt     : InMemoryVectorStore similarity search
+# - document_loaders.rt : TextLoader/CSVLoader/WebBaseLoader
+# - text_splitters.rt   : CharacterTextSplitter/RecursiveCharacterTextSplitter
+# - embeddings.rt       : FakeEmbeddings embed_query/embed_documents
+# - callbacks.rt        : StdOutCallbackHandler/CallbackManager
+# - schema.rt           : Document/Generation/ChatGeneration/LLMResult
+#
+# This file gives a compact end-to-end demo using the same patterns.
+
+struct Message:
+    role: Str
+    content: Str
+
+struct PromptTemplate:
+    prefix: Str
+    suffix: Str
+
+struct FakeChatModel:
+    model_name: Str
+
+fn prompt_format(prefix: Str, suffix: Str, value: Str) -> Str:
+    return prefix + value + suffix
+
+fn model_invoke(model: &FakeChatModel, prompt: Str) -> Str:
+    return "[" + model.model_name + "] " + prompt
+
+fn retriever_best_doc(contents: &List[Str], sources: &List[Str], query: Str) -> Int:
+    # Tiny keyword-based selection (simplified retriever).
+    let mut i = 0
+    while i < len(contents):
+        if query == "bears" and sources[i] == "nature":
+            return i
+        if query == "cats" and sources[i] == "pets":
+            return i
+        i = i + 1
+    if len(contents) > 0:
+        return 0
+    return -1
+
+fn main():
+    print("=== LangChain (Rutter port) expanded demo ===")
+
+    let sys = Message { role: "system", content: "You are a helpful assistant." }
+    let human = Message { role: "human", content: "Tell me about bears." }
+    print(sys.role + ": " + sys.content)
+    print(human.role + ": " + human.content)
+
+    let prompt = prompt_format("Summarize: ", ".", "bears and honey")
+    let model = FakeChatModel { model_name: "fake-chat-model" }
+    let answer = model_invoke(&model, prompt)
+    print("llm:")
+    print(answer)
+
+    let mut contents: List[Str] = []
+    let mut sources: List[Str] = []
+    push(contents, "Bears like honey.")
+    push(sources, "nature")
+    push(contents, "Cats purr.")
+    push(sources, "pets")
+    let idx = retriever_best_doc(&contents, &sources, "bears")
+    if idx >= 0:
+        print("retrieved:")
+        print(contents[idx])
+
+    print("modules: messages,prompts,chat_models,llms,output_parsers,runnables,chains,tools,agents,memory,retriever,vectorstores,document_loaders,text_splitters,embeddings,callbacks,schema")

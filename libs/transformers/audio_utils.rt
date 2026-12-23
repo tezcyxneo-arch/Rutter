@@ -1,0 +1,48 @@
+﻿# Ported concepts from:
+# - transformers/src/transformers/audio_utils.py
+# Simplified audio helpers.
+
+fn max_abs(samples: &List[Float]) -> Float:
+    let mut m = 0.0
+    for s in samples:
+        let a = abs(s)
+        if a > m:
+            m = a
+    return m
+
+fn rescale_audio(samples: &List[Float], scale: Float) -> List[Float]:
+    let mut out: List[Float] = []
+    for s in samples:
+        push(out, s * scale)
+    return out
+
+fn clip_audio(samples: &List[Float], min_v: Float, max_v: Float) -> List[Float]:
+    let mut out: List[Float] = []
+    for s in samples:
+        let mut v = s
+        if v < min_v:
+            v = min_v
+        if v > max_v:
+            v = max_v
+        push(out, v)
+    return out
+
+fn zero_crossing_rate(samples: &List[Float]) -> Float:
+    if len(samples) <= 1:
+        return 0.0
+    let mut count = 0
+    let mut i = 1
+    while i < len(samples):
+        let prev = samples[i - 1]
+        let cur = samples[i]
+        if (prev >= 0.0 and cur < 0.0) or (prev < 0.0 and cur >= 0.0):
+            count = count + 1
+        i = i + 1
+    return to_float(count) / to_float(len(samples) - 1)
+
+fn main():
+    let samples = [0.1, -0.2, 0.3, -0.1, 0.05]
+    print("max_abs:", max_abs(&samples))
+    print("zcr:", zero_crossing_rate(&samples))
+    print("clipped:", clip_audio(&samples, -0.1, 0.1))
+    print("rescaled:", rescale_audio(&samples, 2.0))

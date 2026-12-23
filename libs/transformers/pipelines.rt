@@ -1,0 +1,78 @@
+﻿# Ported concepts from:
+# - transformers/src/transformers/pipelines/__init__.py and pipeline abstractions
+# Simplified pipeline registry and task dispatch.
+
+struct Pipeline:
+    task: Str
+    model_name: Str
+
+fn pipeline(task: Str, model_name: Str) -> Pipeline:
+    return Pipeline { task: task, model_name: model_name }
+
+fn supported_tasks() -> List[Str]:
+    let mut tasks: List[Str] = []
+    push(tasks, "text-classification")
+    push(tasks, "token-classification")
+    push(tasks, "question-answering")
+    push(tasks, "fill-mask")
+    push(tasks, "summarization")
+    push(tasks, "translation")
+    push(tasks, "text-generation")
+    push(tasks, "feature-extraction")
+    push(tasks, "image-classification")
+    push(tasks, "object-detection")
+    push(tasks, "automatic-speech-recognition")
+    push(tasks, "text-to-speech")
+    return tasks
+
+fn is_supported_task(task: Str) -> Bool:
+    let tasks = supported_tasks()
+    for t in tasks:
+        if t == task:
+            return true
+    return false
+
+fn run_text_classification(model_name: Str, text: Str) -> Str:
+    # Stub: deterministic fake label.
+    if model_name == "bad-model":
+        return "NEGATIVE"
+    return "POSITIVE"
+
+fn run_fill_mask(model_name: Str, text: Str) -> Str:
+    return "the cat sat on the [MASK] -> mat"
+
+fn run_text_generation(model_name: Str, prompt: Str) -> Str:
+    return prompt + " ... generated"
+
+fn run_pipeline(p: &Pipeline, input_text: Str) -> Str:
+    if p.task == "text-classification":
+        return run_text_classification(p.model_name, input_text)
+    if p.task == "fill-mask":
+        return run_fill_mask(p.model_name, input_text)
+    if p.task == "text-generation":
+        return run_text_generation(p.model_name, input_text)
+    if p.task == "question-answering":
+        return "answer: Paris"
+    if p.task == "summarization":
+        return "summary: ..."
+    if p.task == "translation":
+        return "translation: ..."
+    if p.task == "automatic-speech-recognition":
+        return "transcript: hello world"
+    if p.task == "image-classification":
+        return "label: cat"
+    return "unsupported task"
+
+fn main():
+    let tasks = supported_tasks()
+    print("num_tasks:", len(tasks))
+    print("has text-generation:", is_supported_task("text-generation"))
+
+    let clf = pipeline("text-classification", "distilbert-base-uncased-finetuned-sst-2-english")
+    print("clf:", run_pipeline(&clf, "I love Rutter"))
+
+    let gen = pipeline("text-generation", "gpt2")
+    print("gen:", run_pipeline(&gen, "Once upon a time"))
+
+    let asr = pipeline("automatic-speech-recognition", "openai/whisper-base")
+    print("asr:", run_pipeline(&asr, "<audio>"))

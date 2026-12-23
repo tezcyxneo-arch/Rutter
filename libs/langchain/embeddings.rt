@@ -1,0 +1,105 @@
+# Ported from: langchain_core/embeddings/embeddings.py and fake.py
+# Embeddings convert text into numeric vectors.
+# Rutter has no traits; we model an Embeddings interface as concrete structs.
+
+struct FakeEmbeddings:
+    name: Str
+    size: Int
+
+struct EmbeddingVector:
+    values: List[Float]
+
+fn fake_embeddings(size: Int) -> FakeEmbeddings:
+    # Mirrors FakeEmbeddings(size=...) / DeterministicFakeEmbedding concept.
+    return FakeEmbeddings { name: "FakeEmbeddings", size: size }
+
+fn _hash_like(text: Str) -> Int:
+    # Deterministic simple hash based on string length and a constant.
+    # Rutter lacks char access; we use length as a stable proxy.
+    let n = len(text)
+    return (n * 31 + 7) % 1000
+
+fn int_to_float(n: Int) -> Float:
+    let mut f = 0.0
+    let mut i = 0
+    let mut m = n
+    if m < 0:
+        m = 0 - m
+    while i < m:
+        f = f + 1.0
+        i = i + 1
+    if n < 0:
+        return 0.0 - f
+    return f
+
+fn embed_query(emb: &FakeEmbeddings, text: Str) -> List[Float]:
+    # Mirrors Embeddings.embed_query(text) -> list[float]
+    let mut out: List[Float] = []
+    let base = _hash_like(text)
+    let mut i = 0
+    while i < emb.size:
+        # Deterministic pseudo-vector in [0,1)
+        let v = ((base + (i * 17) + 13) % 100)
+        let vf = int_to_float(v) / 100.0
+        push(out, vf)
+        i = i + 1
+    return out
+
+fn embed_documents(emb: &FakeEmbeddings, texts: &List[Str]) -> List[Float]:
+    # Mirrors Embeddings.embed_documents(texts) -> list[list[float]]
+    # Rutter has no List[List[Float]]; return flattened vectors with fixed size.
+    let mut flat: List[Float] = []
+    let mut i = 0
+    while i < len(texts):
+        let vec = embed_query(emb, texts[i])
+        let mut j = 0
+        while j < len(vec):
+            push(flat, vec[j])
+            j = j + 1
+        i = i + 1
+    return flat
+
+fn vector_to_string(vec: &List[Float]) -> Str:
+    let mut out = "["
+    let mut i = 0
+    while i < len(vec):
+        if i > 0:
+            out = out + ", "
+        out = out + str(vec[i])
+        i = i + 1
+    return out + "]"
+
+fn cosine_similarity(a: &List[Float], b: &List[Float]) -> Float:
+    # Mirrors common similarity helper used with embeddings.
+    let mut dotp = 0.0
+    let mut na = 0.0
+    let mut nb = 0.0
+    let mut i = 0
+    while i < len(a) and i < len(b):
+        dotp = dotp + (a[i] * b[i])
+        na = na + (a[i] * a[i])
+        nb = nb + (b[i] * b[i])
+        i = i + 1
+    let denom = sqrt(na) * sqrt(nb)
+    if denom == 0.0:
+        return 0.0
+    return dotp / denom
+
+fn main():
+    print("== LangChain embeddings port ==")
+    let emb = fake_embeddings(4)
+    let v1 = embed_query(&emb, "hello")
+    let v2 = embed_query(&emb, "hello world")
+    print("v1:")
+    print(vector_to_string(&v1))
+    print("v2:")
+    print(vector_to_string(&v2))
+    print("cosine(v1,v2):")
+    print(cosine_similarity(&v1, &v2))
+
+    let mut docs: List[Str] = []
+    push(docs, "bears")
+    push(docs, "cats")
+    let flat = embed_documents(&emb, &docs)
+    print("flat embeddings len:")
+    print(len(flat))

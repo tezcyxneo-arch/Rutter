@@ -1,0 +1,85 @@
+﻿# Burn train ported to Rutter (representative subset).
+# Source: burn/crates/burn-train/src/learner/{train_val.rs, builder.rs} concepts.
+# Preserves: LearnerBuilder/SupervisedTraining/Learner naming and epoch/step flow.
+
+struct TrainStepOutput:
+    loss: Float
+
+fn train_step_output_new(loss: Float) -> TrainStepOutput:
+    return TrainStepOutput { loss: loss }
+
+struct LearnerBuilder:
+    num_epochs: Int
+    learning_rate: Float
+
+fn learner_builder_new() -> LearnerBuilder:
+    return LearnerBuilder { num_epochs: 1, learning_rate: 0.1 }
+
+fn learner_builder_num_epochs(b: &LearnerBuilder, n: Int) -> LearnerBuilder:
+    return LearnerBuilder { num_epochs: n, learning_rate: b.learning_rate }
+
+fn learner_builder_learning_rate(b: &LearnerBuilder, lr: Float) -> LearnerBuilder:
+    return LearnerBuilder { num_epochs: b.num_epochs, learning_rate: lr }
+
+struct Learner:
+    num_epochs: Int
+    learning_rate: Float
+
+fn learner_builder_build(b: &LearnerBuilder) -> Learner:
+    return Learner { num_epochs: b.num_epochs, learning_rate: b.learning_rate }
+
+# Toy model: y = w*x + b
+struct LinearModel:
+    w: Float
+    b: Float
+
+fn model_forward(m: &LinearModel, x: Float) -> Float:
+    return m.w * x + m.b
+
+fn mse_loss(pred: Float, target: Float) -> Float:
+    let d = pred - target
+    return d * d
+
+fn train_step(m: &LinearModel, x: Float, y: Float, lr: Float) -> LinearModel:
+    let pred = model_forward(m, x)
+    # grads for mse: d/dw = 2*(pred-y)*x, d/db = 2*(pred-y)
+    let diff = pred - y
+    let grad_w = 2.0 * diff * x
+    let grad_b = 2.0 * diff
+    return LinearModel { w: m.w - lr * grad_w, b: m.b - lr * grad_b }
+
+fn fit(learner: &Learner, model: LinearModel, xs: &List[Float], ys: &List[Float]) -> LinearModel:
+    let mut m = model
+    let mut epoch = 0
+    while epoch < learner.num_epochs:
+        let mut i = 0
+        let mut total_loss = 0.0
+        while i < len(xs):
+            let pred = model_forward(&m, xs[i])
+            total_loss = total_loss + mse_loss(pred, ys[i])
+            m = train_step(&m, xs[i], ys[i], learner.learning_rate)
+            i = i + 1
+        let avg = total_loss / to_float(len(xs))
+        print("epoch loss:")
+        print(avg)
+        epoch = epoch + 1
+    return m
+
+fn main():
+    # y = 2x + 1 data
+    let xs = [0.0, 1.0, 2.0, 3.0]
+    let ys = [1.0, 3.0, 5.0, 7.0]
+
+    let builder = learner_builder_new()
+    let builder2 = learner_builder_num_epochs(&builder, 100)
+    let builder3 = learner_builder_learning_rate(&builder2, 0.01)
+    let learner = learner_builder_build(&builder3)
+
+    let mut model = LinearModel { w: 0.0, b: 0.0 }
+    model = fit(&learner, model, &xs, &ys)
+    print("trained w:")
+    print(model.w)
+    print("trained b:")
+    print(model.b)
+    print("pred for x=4:")
+    print(model_forward(&model, 4.0))

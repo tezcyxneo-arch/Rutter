@@ -1,0 +1,117 @@
+# image.rt - Port of JAX image APIs (inspired by jax/_src/image/scale.py and jax/image)
+# Source: jax/_src/image/scale.py
+# Recognizable names: resize, ResizeMethod, scale_and_translate, resize_linear, resize_nearest.
+
+enum ResizeMethod:
+    Nearest
+    Linear
+    Lanczos3
+
+# --- 1D resize (building block; JAX operates on N-D) ---
+
+fn resize_nearest_1d(xs: &List[Float], out_len: Int) -> List[Float]:
+    # jax.image.resize(image, shape, method='nearest') (1D case)
+    let mut out: List[Float] = []
+    if out_len <= 0:
+        return []
+    let n = len(xs)
+    let mut i = 0
+    while i < out_len:
+        # nearest index
+        let mut src = (i * n) / out_len
+        if src >= n:
+            src = n - 1
+        push(&mut out, xs[src])
+        i = i + 1
+    return out
+
+fn resize_linear_1d(xs: &List[Float], out_len: Int) -> List[Float]:
+    # jax.image.resize(..., method='linear') (1D case)
+    let mut out: List[Float] = []
+    let n = len(xs)
+    if out_len <= 0 or n == 0:
+        return []
+    if n == 1:
+        let mut out1: List[Float] = []
+        let mut i = 0
+        while i < out_len:
+            push(&mut out1, xs[0])
+            i = i + 1
+        return out1
+    let mut i = 0
+    while i < out_len:
+        let pos = to_float(i) * to_float(n - 1) / to_float(out_len - 1)
+        let mut idx0 = to_int(pos)
+        let mut idx1 = idx0 + 1
+        if idx1 >= n:
+            idx1 = n - 1
+        let t = pos - to_float(idx0)
+        let v = xs[idx0] * (1.0 - t) + xs[idx1] * t
+        push(&mut out, v)
+        i = i + 1
+    return out
+
+# dispatch by method name
+fn resize(xs: &List[Float], out_len: Int, method: Str) -> List[Float]:
+    # jax.image.resize
+    if method == "nearest":
+        return resize_nearest_1d(xs, out_len)
+    if method == "linear":
+        return resize_linear_1d(xs, out_len)
+    # fallback
+    return resize_linear_1d(xs, out_len)
+
+# scale_and_translate (simplified 1D) (jax.image.scale_and_translate)
+fn scale_and_translate(xs: &List[Float], out_len: Int, scale: Float, translation: Float) -> List[Float]:
+    let mut out: List[Float] = []
+    let n = len(xs)
+    let mut i = 0
+    while i < out_len:
+        let src = to_float(i) * scale + translation
+        let mut idx0 = to_int(src)
+        if idx0 < 0:
+            idx0 = 0
+        let mut idx1 = idx0 + 1
+        if idx0 >= n:
+            idx0 = n - 1
+        if idx1 >= n:
+            idx1 = n - 1
+        let mut t = src - to_float(to_int(src))
+        if t < 0.0:
+            t = 0.0
+        let v = xs[idx0] * (1.0 - t) + xs[idx1] * t
+        push(&mut out, v)
+        i = i + 1
+    return out
+
+# 2D nearest resize for flat row-major image
+fn resize_nearest_2d(xs: &List[Float], in_h: Int, in_w: Int, out_h: Int, out_w: Int) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut y = 0
+    while y < out_h:
+        let mut src_y = (y * in_h) / out_h
+        if src_y >= in_h:
+            src_y = in_h - 1
+        let mut x = 0
+        while x < out_w:
+            let mut src_x = (x * in_w) / out_w
+            if src_x >= in_w:
+                src_x = in_w - 1
+            push(&mut out, xs[src_y * in_w + src_x])
+            x = x + 1
+        y = y + 1
+    return out
+
+fn main():
+    print("=== jax.image (Rutter port) ===")
+    let xs = [0.0, 10.0, 20.0, 30.0]
+    print("src =", xs)
+    print("resize_nearest_1d(src,8) =", resize_nearest_1d(&xs, 8))
+    print("resize_linear_1d(src,7) =", resize_linear_1d(&xs, 7))
+    print("resize(src,6,'linear') =", resize(&xs, 6, "linear"))
+    print("resize(src,6,'nearest') =", resize(&xs, 6, "nearest"))
+    print("scale_and_translate(src,6,0.5,0.0) =", scale_and_translate(&xs, 6, 0.5, 0.0))
+
+    let img = [1.0, 2.0, 3.0, 4.0] # 2x2
+    print("resize_nearest_2d(2x2,4x4) =", resize_nearest_2d(&img, 2, 2, 4, 4))
+    print("=== done ===")

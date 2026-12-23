@@ -1,0 +1,97 @@
+# Ported from: langchain_core/runnables/base.py, passthrough.py, RunnableLambda, RunnableSequence.
+# Runnables provide the LCEL-style invoke/pipe composition model.
+
+struct RunnablePassthrough:
+    name: Str
+
+struct RunnableLambda:
+    name: Str
+    func_name: Str
+
+struct RunnableSequence:
+    name: Str
+    first_kind: Str
+    middle_kind: Str
+    last_kind: Str
+
+struct RunnableParallel:
+    name: Str
+    left_key: Str
+    right_key: Str
+
+fn runnable_passthrough() -> RunnablePassthrough:
+    # Mirrors RunnablePassthrough()
+    return RunnablePassthrough { name: "RunnablePassthrough" }
+
+fn passthrough_invoke(_r: &RunnablePassthrough, input: Str) -> Str:
+    # Mirrors RunnablePassthrough.invoke(input) -> input
+    return input
+
+fn runnable_lambda(name: Str, func_name: Str) -> RunnableLambda:
+    # Mirrors RunnableLambda(func)
+    return RunnableLambda { name: name, func_name: func_name }
+
+fn lambda_invoke(r: &RunnableLambda, input: Str) -> Str:
+    # Mirrors RunnableLambda.invoke
+    if r.func_name == "upper_marker":
+        return "[UPPER] " + input
+    if r.func_name == "exclaim":
+        return input + "!"
+    if r.func_name == "reverse_marker":
+        return "[rev] " + input
+    return input
+
+fn runnable_sequence(name: Str, first_kind: Str, middle_kind: Str, last_kind: Str) -> RunnableSequence:
+    # Mirrors RunnableSequence / prompt | model | parser
+    return RunnableSequence { name: name, first_kind: first_kind, middle_kind: middle_kind, last_kind: last_kind }
+
+fn step_invoke(kind: Str, input: Str) -> Str:
+    if kind == "prompt":
+        return "Prompt: " + input
+    if kind == "model":
+        return "ModelAnswer(" + input + ")"
+    if kind == "parser":
+        return input
+    if kind == "passthrough":
+        return input
+    if kind == "lambda_exclaim":
+        return input + "!"
+    return input
+
+fn sequence_invoke(seq: &RunnableSequence, input: Str) -> Str:
+    # Mirrors RunnableSequence.invoke (3-step simplified).
+    let a = step_invoke(seq.first_kind, input)
+    let b = step_invoke(seq.middle_kind, a)
+    return step_invoke(seq.last_kind, b)
+
+fn runnable_parallel(name: Str, left_key: Str, right_key: Str) -> RunnableParallel:
+    # Mirrors RunnableParallel / dict literal in LCEL.
+    return RunnableParallel { name: name, left_key: left_key, right_key: right_key }
+
+fn parallel_invoke(par: &RunnableParallel, input: Str) -> Str:
+    # Simplified: returns a flat representation of two branches.
+    let left = input
+    let right = step_invoke("lambda_exclaim", input)
+    return "{" + par.left_key + ": " + left + ", " + par.right_key + ": " + right + "}"
+
+fn pipe(input: Str, kind_a: Str, kind_b: Str) -> Str:
+    # Mirrors LCEL pipe operator a | b
+    let mid = step_invoke(kind_a, input)
+    return step_invoke(kind_b, mid)
+
+fn main():
+    print("== LangChain runnables port ==")
+
+    let pt = runnable_passthrough()
+    print(passthrough_invoke(&pt, "unchanged"))
+
+    let lam = runnable_lambda("exclaim", "exclaim")
+    print(lambda_invoke(&lam, "hello"))
+
+    let seq = runnable_sequence("prompt|model|parser", "prompt", "model", "parser")
+    print(sequence_invoke(&seq, "bears"))
+
+    let par = runnable_parallel("map", "original", "excited")
+    print(parallel_invoke(&par, "hi"))
+
+    print(pipe("hello", "prompt", "lambda_exclaim"))

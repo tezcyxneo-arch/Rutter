@@ -1,0 +1,141 @@
+﻿# Ported training-loop concepts from TensorFlow/Keras training APIs
+# Source references:
+# - C:\Users\Light\AppData\Local\Temp\opencode\portsrc\tensorflow\tensorflow\python\keras\engine\training.py (fit/train_step concepts)
+# - C:\Users\Light\AppData\Local\Temp\opencode\portsrc\tensorflow\tensorflow\python\ops\losses\losses_impl.py
+# Notes: Rutter has no autograd; this module provides explicit gradient helpers
+#        for simple linear models and a manual SGD training loop.
+
+struct LinearModel:
+    weights: List[Float]
+    bias: Float
+
+fn copy_list(xs: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for v in xs:
+        push(out, v)
+    return out
+
+fn model_weights_copy(model: &LinearModel) -> List[Float]:
+    let mut out: List[Float] = []
+    for v in model.weights:
+        push(out, v)
+    return out
+
+fn linear_model_new(weights: &List[Float], bias: Float) -> LinearModel:
+    return LinearModel { weights: copy_list(weights), bias: bias }
+
+fn linear_predict(model: &LinearModel, x: &List[Float]) -> Float:
+    let mut sum = model.bias
+    let mut i = 0
+    while i < len(model.weights) and i < len(x):
+        sum = sum + model.weights[i] * x[i]
+        i = i + 1
+    return sum
+
+fn linear_predict_batch(model: &LinearModel, xs: &List[Float], n_features: Int) -> List[Float]:
+    let mut out: List[Float] = []
+    let n = len(xs) / n_features
+    let mut i = 0
+    while i < n:
+        let mut sum = model.bias
+        let mut j = 0
+        while j < n_features:
+            sum = sum + model.weights[j] * xs[i * n_features + j]
+            j = j + 1
+        push(out, sum)
+        i = i + 1
+    return out
+
+fn mse_loss(y_true: &List[Float], y_pred: &List[Float]) -> Float:
+    let n = len(y_true)
+    if n == 0:
+        return 0.0
+    let mut total = 0.0
+    let mut i = 0
+    while i < n and i < len(y_pred):
+        let d = y_pred[i] - y_true[i]
+        total = total + d * d
+        i = i + 1
+    return total / to_float(n)
+
+# Gradient for MSE of linear model over one sample.
+fn linear_grad_weights(model: &LinearModel, x: &List[Float], y_true: Float) -> List[Float]:
+    let pred = linear_predict(model, x)
+    let diff = 2.0 * (pred - y_true)
+    let mut grad: List[Float] = []
+    for v in x:
+        push(grad, diff * v)
+    return grad
+
+fn linear_grad_bias(model: &LinearModel, x: &List[Float], y_true: Float) -> Float:
+    let pred = linear_predict(model, x)
+    return 2.0 * (pred - y_true)
+
+fn linear_sgd_step(model: &LinearModel, x: &List[Float], y_true: Float, lr: Float) -> LinearModel:
+    let gw = linear_grad_weights(model, x, y_true)
+    let gb = linear_grad_bias(model, x, y_true)
+    let mut new_w: List[Float] = []
+    let mut i = 0
+    while i < len(model.weights) and i < len(gw):
+        push(new_w, model.weights[i] - lr * gw[i])
+        i = i + 1
+    return LinearModel { weights: new_w, bias: model.bias - lr * gb }
+
+# Train for epochs over a tiny dataset (xs flattened, n_features known).
+fn fit_linear(model: &LinearModel, xs: &List[Float], ys: &List[Float], n_features: Int, lr: Float, epochs: Int) -> LinearModel:
+    let mut current_w = model_weights_copy(model)
+    let mut current_b = model.bias
+    let n = len(ys)
+    let mut epoch = 0
+    while epoch < epochs:
+        let mut i = 0
+        while i < n:
+            let mut x: List[Float] = []
+            let mut j = 0
+            while j < n_features:
+                push(x, xs[i * n_features + j])
+                j = j + 1
+            let current = LinearModel { weights: copy_list(&current_w), bias: current_b }
+            let next = linear_sgd_step(&current, &x, ys[i], lr)
+            current_w = model_weights_copy(&next)
+            current_b = next.bias
+            i = i + 1
+        epoch = epoch + 1
+    return LinearModel { weights: current_w, bias: current_b }
+
+fn print_model(model: &LinearModel):
+    print("weights:")
+    print(model.weights)
+    print("bias:")
+    print(model.bias)
+
+fn main():
+    # y = 2*x1 - 1*x2 + 0.5
+    let xs = [
+        1.0, 2.0,
+        2.0, 1.0,
+        3.0, 0.0,
+        0.0, 1.0,
+        4.0, 2.0,
+        1.0, 1.0
+    ]
+    let ys = [0.5, 3.5, 6.5, -0.5, 6.5, 1.5]
+
+    let init_w = [0.0, 0.0]
+    let model = linear_model_new(&init_w, 0.0)
+    print("initial:")
+    print_model(&model)
+    let preds0 = linear_predict_batch(&model, &xs, 2)
+    print("initial mse:")
+    print(mse_loss(&ys, &preds0))
+
+    let trained = fit_linear(&model, &xs, &ys, 2, 0.01, 200)
+    print("trained:")
+    print_model(&trained)
+    let preds = linear_predict_batch(&trained, &xs, 2)
+    print("trained mse:")
+    print(mse_loss(&ys, &preds))
+    print("predictions:")
+    print(preds)
+    print("targets:")
+    print(ys)

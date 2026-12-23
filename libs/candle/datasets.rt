@@ -1,0 +1,93 @@
+﻿# Candle datasets module (ported conceptually from candle-datasets).
+# Source: https://github.com/huggingface/candle (candle-datasets/src)
+
+struct Dataset:
+    data: List[Float]
+    labels: List[Int]
+    rows: Int
+    cols: Int
+
+fn dataset_new(data: List[Float], labels: List[Int], rows: Int, cols: Int) -> Dataset:
+    return Dataset { data: data, labels: labels, rows: rows, cols: cols }
+
+fn len_rows(self: &Dataset) -> Int:
+    return self.rows
+
+fn get_row(self: &Dataset, row: Int) -> List[Float]:
+    let mut out: List[Float] = []
+    let start = row * self.cols
+    let mut c = 0
+    while c < self.cols:
+        push(out, self.data[start + c])
+        c = c + 1
+    return out
+
+fn get_label(self: &Dataset, row: Int) -> Int:
+    return self.labels[row]
+
+struct Batch:
+    data: List[Float]
+    labels: List[Int]
+    batch_size: Int
+    cols: Int
+
+fn next_batch(self: &Dataset, offset: Int, batch_size: Int) -> Batch:
+    let mut end = offset + batch_size
+    if end > self.rows:
+        end = self.rows
+    let actual = end - offset
+    let mut data: List[Float] = []
+    let mut labels: List[Int] = []
+    let mut r = offset
+    while r < end:
+        let mut c = 0
+        while c < self.cols:
+            push(data, self.data[r * self.cols + c])
+            c = c + 1
+        push(labels, self.labels[r])
+        r = r + 1
+    return Batch { data: data, labels: labels, batch_size: actual, cols: self.cols }
+
+fn batch_data(self: &Batch) -> List[Float]:
+    let mut out: List[Float] = []
+    for x in self.data:
+        push(out, x)
+    return out
+
+fn batch_labels(self: &Batch) -> List[Int]:
+    let mut out: List[Int] = []
+    for x in self.labels:
+        push(out, x)
+    return out
+
+# Tiny synthetic "mnist-like" dataset stub.
+fn synthetic_mnist_like(n: Int) -> Dataset:
+    let cols = 16
+    let mut data: List[Float] = []
+    let mut labels: List[Int] = []
+    let mut i = 0
+    while i < n:
+        let mut j = 0
+        while j < cols:
+            let v = to_float((i * 7 + j * 3) % 10) / 10.0
+            push(data, v)
+            j = j + 1
+        push(labels, i % 10)
+        i = i + 1
+    return dataset_new(data, labels, n, cols)
+
+fn main():
+    print("== candle datasets demo ==")
+    let ds = synthetic_mnist_like(8)
+    print("rows:")
+    print(ds.len_rows())
+    print("row0:")
+    print(ds.get_row(0))
+    print("label0:")
+    print(ds.get_label(0))
+
+    let b = ds.next_batch(0, 4)
+    print("batch_size:")
+    print(b.batch_size)
+    print("batch labels:")
+    print(b.batch_labels())

@@ -1,0 +1,196 @@
+# rttorch/tensor_ops.rt
+# Ported concepts from torch tensor creation/ops (torch/_tensor.py, torch/functional).
+# Extra tensor utilities: arange, linspace, where, clamp, cat, stack-like, reshape helpers.
+
+struct Tensor1D:
+    data: List[Float]
+
+struct Tensor2D:
+    data: List[Float]
+    rows: Int
+    cols: Int
+
+fn tensor1d(data: List[Float]) -> Tensor1D:
+    return Tensor1D { data: data }
+
+fn tensor2d(data: List[Float], rows: Int, cols: Int) -> Tensor2D:
+    return Tensor2D { data: data, rows: rows, cols: cols }
+
+fn zeros(n: Int) -> Tensor1D:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < n:
+        push(out, 0.0)
+        i = i + 1
+    return Tensor1D { data: out }
+
+fn ones(n: Int) -> Tensor1D:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < n:
+        push(out, 1.0)
+        i = i + 1
+    return Tensor1D { data: out }
+
+fn full(n: Int, value: Float) -> Tensor1D:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < n:
+        push(out, value)
+        i = i + 1
+    return Tensor1D { data: out }
+
+fn arange(start: Float, end: Float, step: Float) -> Tensor1D:
+    # Mirrors torch.arange (end exclusive)
+    let mut out: List[Float] = []
+    let mut v = start
+    while v < end:
+        push(out, v)
+        v = v + step
+    return Tensor1D { data: out }
+
+fn linspace(start: Float, end: Float, steps: Int) -> Tensor1D:
+    # Mirrors torch.linspace
+    let mut out: List[Float] = []
+    if steps <= 1:
+        push(out, start)
+        return Tensor1D { data: out }
+    let mut i = 0
+    while i < steps:
+        let t = to_float(i) / to_float(steps - 1)
+        push(out, start + (end - start) * t)
+        i = i + 1
+    return Tensor1D { data: out }
+
+fn clamp(t: &Tensor1D, minv: Float, maxv: Float) -> Tensor1D:
+    let mut out: List[Float] = []
+    for x in t.data:
+        let mut v = x
+        if v < minv:
+            v = minv
+        if v > maxv:
+            v = maxv
+        push(out, v)
+    return Tensor1D { data: out }
+
+fn where_gt(t: &Tensor1D, threshold: Float, x: Float, y: Float) -> Tensor1D:
+    # Simplified torch.where(condition, x, y)
+    let mut out: List[Float] = []
+    for v in t.data:
+        if v > threshold:
+            push(out, x)
+        else:
+            push(out, y)
+    return Tensor1D { data: out }
+
+fn cat(a: &Tensor1D, b: &Tensor1D) -> Tensor1D:
+    # torch.cat for 1D
+    let mut out: List[Float] = []
+    for x in a.data:
+        push(out, x)
+    for x in b.data:
+        push(out, x)
+    return Tensor1D { data: out }
+
+fn add_scalar(t: &Tensor1D, value: Float) -> Tensor1D:
+    let mut out: List[Float] = []
+    for x in t.data:
+        push(out, x + value)
+    return Tensor1D { data: out }
+
+fn mul_scalar(t: &Tensor1D, value: Float) -> Tensor1D:
+    let mut out: List[Float] = []
+    for x in t.data:
+        push(out, x * value)
+    return Tensor1D { data: out }
+
+fn pow_scalar(t: &Tensor1D, power: Float) -> Tensor1D:
+    let mut out: List[Float] = []
+    for x in t.data:
+        # support common integer powers 2 and 3, fallback via exp(p*ln(x)) for positive x
+        let mut p = power
+        if p == 2.0:
+            push(out, x * x)
+        else:
+            if p == 3.0:
+                push(out, x * x * x)
+            else:
+                let mut xv = x
+                if xv < 0.0000001:
+                    xv = 0.0000001
+                let mut y = 0.0
+                if xv > 1.0:
+                    y = 1.0
+                else:
+                    y = -1.0
+                let mut k = 0
+                while k < 20:
+                    let mut term = 1.0
+                    let mut sum = 1.0
+                    let mut m = 1
+                    while m < 20:
+                        term = term * y / to_float(m)
+                        sum = sum + term
+                        m = m + 1
+                    y = y - (sum - xv) / sum
+                    k = k + 1
+                let z = p * y
+                let mut term2 = 1.0
+                let mut sum2 = 1.0
+                let mut m2 = 1
+                while m2 < 25:
+                    term2 = term2 * z / to_float(m2)
+                    sum2 = sum2 + term2
+                    m2 = m2 + 1
+                push(out, sum2)
+    return Tensor1D { data: out }
+
+fn sum_tensor(t: &Tensor1D) -> Float:
+    let mut total = 0.0
+    for x in t.data:
+        total = total + x
+    return total
+
+fn mean_tensor(t: &Tensor1D) -> Float:
+    if len(t.data) == 0:
+        return 0.0
+    return sum_tensor(t) / to_float(len(t.data))
+
+fn argmax_tensor(t: &Tensor1D) -> Int:
+    let mut best_i = 0
+    let mut best_v = t.data[0]
+    let mut i = 1
+    while i < len(t.data):
+        if t.data[i] > best_v:
+            best_v = t.data[i]
+            best_i = i
+        i = i + 1
+    return best_i
+
+fn reshape_1d_to_2d(t: &Tensor1D, rows: Int, cols: Int) -> Tensor2D:
+    # torch.reshape/view like helper
+    return Tensor2D { data: t.data, rows: rows, cols: cols }
+
+fn flatten_2d(t: &Tensor2D) -> Tensor1D:
+    return Tensor1D { data: t.data }
+
+fn main():
+    print("== rttorch.tensor_ops demo ==")
+    let out0 = zeros(4)
+    print("zeros:", out0.data)
+    print("ones:", ones(3).data)
+    print("full:", full(3, 7.0).data)
+    print("arange:", arange(0.0, 5.0, 1.0).data)
+    print("linspace:", linspace(0.0, 1.0, 5).data)
+    let a = tensor1d([-1.0, 0.5, 2.0, 3.5])
+    print("clamp:", clamp(&a, 0.0, 2.0).data)
+    print("where_gt:", where_gt(&a, 0.0, 1.0, 0.0).data)
+    let b = tensor1d([10.0, 20.0])
+    print("cat:", cat(&a, &b).data)
+    print("add_scalar:", add_scalar(&a, 1.0).data)
+    print("mul_scalar:", mul_scalar(&a, 2.0).data)
+    print("pow2:", pow_scalar(&a, 2.0).data)
+    print("sum/mean/argmax:", sum_tensor(&a), mean_tensor(&a), argmax_tensor(&a))
+    let m = reshape_1d_to_2d(&a, 2, 2)
+    print("reshape rows/cols:", m.rows, m.cols)
+    print("flatten:", flatten_2d(&m).data)
