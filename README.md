@@ -45,7 +45,7 @@ The compiler checks types and ownership before execution. Contracts can be check
 .\target\release\rutter.exe verify examples/contracts.rt square -2 20
 ```
 
-Browse [language examples](examples/) for functions, collections, ownership, structs, enums, generics, modules and foreign calls.
+Browse [language examples](examples/) for functions, collections, ownership, structs, enums, generics, modules and foreign calls. See [language rules](docs/LANGUAGE.md) for ownership and borrowing semantics.
 
 ## Compilation
 

@@ -8,6 +8,8 @@ Small Rutter ports of popular library ideas:
 - `mathlib.rt` — port of common Python/C math helpers (`gcd`, `lcm`, `pow_int`, `factorial`, `is_prime`, `clamp`, `sign`).
 - `algo.rt` — port of common algorithm utilities (`linear_search`, `binary_search`, `is_sorted`, `bubble_sort`, `unique_sorted`).
 - `deque.rt` — port of common queue/stack helpers over lists (`queue_push`, `queue_pop_front`, `stack_push`, `stack_pop`).
+- `ai.rt` — small AI/ML vector helpers (`dot`, `mean_f`, `l1_distance`, `linear_score`, `predict_label`, `relu`, `clamp01`).
+- `metrics.rt` — small AI evaluation metrics (`mse`, `mae`, `accuracy`, `argmax`).
 
 Run:
 

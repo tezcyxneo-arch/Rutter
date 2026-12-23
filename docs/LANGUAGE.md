@@ -1,0 +1,123 @@
+# Language rules
+
+This document defines the core Rutter language rules as implemented by the compiler. When behavior and this document disagree, behavior is a bug unless the change is intentional and documented.
+
+## Syntax and structure
+
+- Source files use indentation-based blocks. A block starts after `:` and ends when indentation returns.
+- Top-level items are functions, structs, enums, and `import` declarations.
+- `main` is the program entry point for `run`/`build`.
+- Statements include `let`, assignment, `if`/`elif`/`else`, `for`, `while`, `match`, `return`, `break`, `continue`, and expression statements.
+
+## Types
+
+Built-in types:
+
+- `Int` — 64-bit signed integer.
+- `Float` — 64-bit floating point.
+- `Bool` — `true` or `false`.
+- `Str` — UTF-8 string value.
+- `List[T]` — owned growable list.
+
+User-defined types:
+
+- `struct` — named product type with typed fields.
+- `enum` — sum type with typed variant payloads.
+
+References are parameter/borrow types:
+
+- `&T` — shared borrow.
+- `&mut T` — mutable borrow.
+
+References are not general stored value types; borrows are created in calls/expressions such as `&x`, `&mut x`, and `&mut obj.field`.
+
+## Variables and mutability
+
+- `let name = expr` creates an immutable binding.
+- `let mut name = expr` creates a mutable binding.
+- Assigning to an immutable binding is a compile-time error.
+- Types are checked statically. An annotation must match the inferred/assigned type.
+
+## Ownership
+
+Rutter uses move semantics for owned non-copy values.
+
+- Copy-like scalar values (`Int`, `Float`, `Bool`) can be used after assignment/passing as usual.
+- Owned values (`Str`, `List[T]`, structs, enums) are moved when passed by value or assigned in a way that transfers ownership.
+- After a move, the original binding cannot be used again (compile-time error).
+- A moved binding may be reinitialized by assignment if it is mutable (for example `xs = [1]`).
+
+Example (error):
+
+```rutter
+fn main():
+    let xs = [1, 2]
+    let ys = xs
+    print(xs)   # error: xs was moved
+```
+
+## Borrowing and lifetimes
+
+Rutter borrows are lexical and scope-checked at compile time. There are no user-written lifetime parameters.
+
+### Borrow rules
+
+- `&x` creates a shared borrow.
+- `&mut x` creates a mutable borrow.
+- A borrow may only target a variable or a struct field (`&obj.field`, `&mut obj.field`).
+- While a value is borrowed, it cannot be moved.
+- While a shared borrow is active, the value cannot be mutably borrowed or mutated through conflicting access.
+- While a mutable borrow is active, no other shared or mutable borrow of the same value is allowed.
+- Mutable borrows require the original binding/field to be mutable.
+
+### Lifetime model
+
+- A borrow's lifetime is lexical: it lasts for the scope of the call/expression that created it.
+- Rutter does not support returning references from functions.
+- References are restricted to function parameters / call-site borrowing; they cannot be stored as general owned data.
+- Because references cannot escape through returns or owned storage, dangling references are rejected by the type/borrow rules.
+
+Example (error):
+
+```rutter
+fn push_one(xs: &mut List[Int]):
+    push(xs, 1)
+
+fn main():
+    let xs = [1]
+    let r = &xs
+    push_one(&mut xs)  # error: mutable/shared borrow conflict
+    print(r)
+```
+
+## Functions and methods
+
+- Functions declare parameter and return types: `fn f(x: Int) -> Int:`
+- A missing return on a non-`Unit` path is a compile-time error.
+- Methods are declared as functions with a `self` parameter and called with field-call syntax (`obj.method(...)`).
+- `self` must be an explicit reference parameter (`self: &T` or `self: &mut T`).
+
+## Control flow
+
+- `if` conditions must be `Bool`.
+- `for` iterates over ranges and lists.
+- `while` repeats while condition is `Bool`.
+- `match` must be exhaustive for the matched enum/shape.
+
+## Contracts and verification
+
+- `requires(expr)` states a precondition.
+- `ensures(expr)` states a postcondition; `result` refers to the return value.
+- Runtime checks enforce contracts during execution.
+- `rutter verify <file.rt> <fn>` performs formal symbolic proof for supported one-`Int` functions.
+- `rutter verify <file.rt> <fn> <min> <max>` performs bounded exhaustive VM checking.
+
+## Errors
+
+Compiler/runtime diagnostics are designed to be actionable:
+
+- clear message (`error: ...`)
+- source location and caret
+- `help:` hint when a common fix is known
+
+The goal is Python-like clarity with Rust-like safety.
