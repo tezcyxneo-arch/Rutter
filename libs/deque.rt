@@ -1,0 +1,45 @@
+# Port of common deque/queue-style helpers over lists.
+
+fn queue_push(xs: &mut List[Int], value: Int):
+    push(xs, value)
+
+fn queue_pop_front(xs: &mut List[Int]) -> Int:
+    let value = xs[0]
+    let mut out: List[Int] = []
+    let mut i = 1
+    while i < len(xs):
+        push(out, xs[i])
+        i = i + 1
+    # copy back
+    let mut j = 0
+    while len(xs) > 0:
+        pop(xs)
+    for v in out:
+        push(xs, v)
+    return value
+
+fn stack_push(xs: &mut List[Int], value: Int):
+    push(xs, value)
+
+fn stack_pop(xs: &mut List[Int]) -> Int:
+    return pop(xs)
+
+fn peek_last(xs: &List[Int]) -> Int:
+    return xs[len(xs) - 1]
+
+fn peek_first(xs: &List[Int]) -> Int:
+    return xs[0]
+
+fn main():
+    let mut q: List[Int] = []
+    queue_push(&mut q, 10)
+    queue_push(&mut q, 20)
+    queue_push(&mut q, 30)
+    print(queue_pop_front(&mut q))
+    print(q)
+
+    let mut st: List[Int] = []
+    stack_push(&mut st, 1)
+    stack_push(&mut st, 2)
+    print(stack_pop(&mut st))
+    print(peek_last(&st))

@@ -1,0 +1,30 @@
+# Port of npm left-pad (string padding helpers).
+
+fn left_pad(text: Str, width: Int, ch: Str) -> Str:
+    let mut out = text
+    let mut i = len(out)
+    while i < width:
+        out = ch + out
+        i = i + len(ch)
+    return out
+
+fn right_pad(text: Str, width: Int, ch: Str) -> Str:
+    let mut out = text
+    let mut i = len(out)
+    while i < width:
+        out = out + ch
+        i = i + len(ch)
+    return out
+
+fn repeat(text: Str, count: Int) -> Str:
+    let mut out = ""
+    let mut i = 0
+    while i < count:
+        out = out + text
+        i = i + 1
+    return out
+
+fn main():
+    print(left_pad("42", 5, "0"))
+    print(right_pad("hi", 5, "."))
+    print(repeat("ab", 3))
