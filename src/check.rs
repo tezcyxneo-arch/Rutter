@@ -106,6 +106,15 @@ pub fn is_builtin(name: &str) -> bool {
             | "dot"
             | "argmax"
             | "softmax"
+            | "str_contains"
+            | "str_starts_with"
+            | "str_ends_with"
+            | "str_replace"
+            | "str_trim"
+            | "str_split"
+            | "str_lower"
+            | "str_upper"
+            | "str_slice"
             | "panic"
             | "assert"
             | "read_text"
@@ -2695,6 +2704,62 @@ impl<'a> FnChecker<'a> {
                     return Err(Error::at("`softmax` expects List[Float]", args[0].pos()));
                 }
                 Ok(Type::List(Box::new(Type::Float)))
+            }
+            "str_contains" | "str_starts_with" | "str_ends_with" => {
+                require_argc(name, args, 2, pos)?;
+                for arg in args {
+                    let t = self.check_expr(arg, Some(&Type::Str))?;
+                    if self.info.deref(&t).clone() != Type::Str {
+                        return Err(Error::at(format!("`{}` expects Str", name), arg.pos()));
+                    }
+                }
+                Ok(Type::Bool)
+            }
+            "str_replace" => {
+                require_argc(name, args, 3, pos)?;
+                for arg in args {
+                    let t = self.check_expr(arg, Some(&Type::Str))?;
+                    if self.info.deref(&t).clone() != Type::Str {
+                        return Err(Error::at("`str_replace` expects Str arguments", arg.pos()));
+                    }
+                }
+                Ok(Type::Str)
+            }
+            "str_trim" | "str_lower" | "str_upper" => {
+                require_argc(name, args, 1, pos)?;
+                let t = self.check_expr(&args[0], Some(&Type::Str))?;
+                if self.info.deref(&t).clone() != Type::Str {
+                    return Err(Error::at(format!("`{}` expects Str", name), args[0].pos()));
+                }
+                Ok(Type::Str)
+            }
+            "str_split" => {
+                require_argc(name, args, 2, pos)?;
+                for arg in args {
+                    let t = self.check_expr(arg, Some(&Type::Str))?;
+                    if self.info.deref(&t).clone() != Type::Str {
+                        return Err(Error::at("`str_split` expects Str arguments", arg.pos()));
+                    }
+                }
+                Ok(Type::List(Box::new(Type::Str)))
+            }
+            "str_slice" => {
+                require_argc(name, args, 3, pos)?;
+                let s = self.check_expr(&args[0], Some(&Type::Str))?;
+                if self.info.deref(&s).clone() != Type::Str {
+                    return Err(Error::at(
+                        "`str_slice` expects Str as first argument",
+                        args[0].pos(),
+                    ));
+                }
+                let a = self.check_expr(&args[1], Some(&Type::Int))?;
+                let b = self.check_expr(&args[2], Some(&Type::Int))?;
+                if self.info.deref(&a).clone() != Type::Int
+                    || self.info.deref(&b).clone() != Type::Int
+                {
+                    return Err(Error::at("`str_slice` expects (Str, Int, Int)", pos));
+                }
+                Ok(Type::Str)
             }
             "panic" => {
                 require_argc(name, args, 1, pos)?;
