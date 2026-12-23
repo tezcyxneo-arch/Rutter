@@ -61,6 +61,7 @@ fn load_file(
     active: &mut HashSet<PathBuf>,
     seen: &mut HashSet<PathBuf>,
     result: &mut Source,
+    is_root: bool,
 ) -> Result<(), String> {
     let path = normalize(path).map_err(|e| format!("{}: {}", path.display(), e))?;
     if active.contains(&path) {
@@ -72,8 +73,10 @@ fn load_file(
     active.insert(path.clone());
     let raw = fs::read_to_string(&path).map_err(|e| e.to_string())?;
     let mut body = Vec::new();
+    let mut skip_main = false;
     for (i, line) in raw.trim_start_matches('\u{feff}').lines().enumerate() {
         if let Some(rest) = line.strip_prefix("use ") {
+            skip_main = false;
             let name = rest.split('#').next().unwrap_or("").trim();
             if !valid_name(name) {
                 return Err(format!("{}:{}: Invalid module name", path.display(), i + 1));
@@ -100,8 +103,23 @@ fn load_file(
                     name
                 ));
             };
-            load_file(&module, active, seen, result)?;
+            load_file(&module, active, seen, result, false)?;
         } else {
+            if !is_root {
+                let trimmed = line.trim_start();
+                let indent = line.len() - trimmed.len();
+                if indent == 0 && (trimmed.starts_with("fn main(") || trimmed == "fn main():") {
+                    skip_main = true;
+                    continue;
+                }
+                if skip_main {
+                    if indent == 0 && !trimmed.is_empty() && !trimmed.starts_with('#') {
+                        skip_main = false;
+                    } else {
+                        continue;
+                    }
+                }
+            }
             body.push((i + 1, line.to_string()));
         }
     }
@@ -120,7 +138,13 @@ pub fn load(path: &Path) -> Result<Source, String> {
         text: String::new(),
         origins: Vec::new(),
     };
-    load_file(path, &mut HashSet::new(), &mut HashSet::new(), &mut result)?;
+    load_file(
+        path,
+        &mut HashSet::new(),
+        &mut HashSet::new(),
+        &mut result,
+        true,
+    )?;
     Ok(result)
 }
 

@@ -38,6 +38,13 @@ impl ToFloat for String { fn convert_float(self) -> f64 { self.parse().expect("I
 trait Absolute { fn absolute(self) -> Self; }
 impl Absolute for i64 { fn absolute(self) -> Self { self.checked_abs().expect("Integer overflow") } }
 impl Absolute for f64 { fn absolute(self) -> Self { self.abs() } }
+
+trait RtMin { fn rt_min(self, other: Self) -> Self; }
+impl RtMin for i64 { fn rt_min(self, other: Self) -> Self { self.min(other) } }
+impl RtMin for f64 { fn rt_min(self, other: Self) -> Self { self.min(other) } }
+trait RtMax { fn rt_max(self, other: Self) -> Self; }
+impl RtMax for i64 { fn rt_max(self, other: Self) -> Self { self.max(other) } }
+impl RtMax for f64 { fn rt_max(self, other: Self) -> Self { self.max(other) } }
 trait RAdd { fn radd(self, rhs: Self) -> Self; }
 impl RAdd for i64 { fn radd(self, rhs: Self) -> Self { self + rhs } }
 impl RAdd for f64 { fn radd(self, rhs: Self) -> Self { self + rhs } }
@@ -261,6 +268,12 @@ fn expr(ctx: &Context, e: &Expr) -> Result<String, String> {
                     "{{ let x = {}; assert!(x >= 0.0, \"Invalid sqrt\"); x.sqrt() }}",
                     args[0]
                 ),
+                "floor" => format!("({} as f64).floor() as i64", args[0]),
+                "ceil" => format!("({} as f64).ceil() as i64", args[0]),
+                "round" => format!("({} as f64).round() as i64", args[0]),
+                "pow" => format!("({} as f64).powf({} as f64)", args[0], args[1]),
+                "min" => format!("({}).rt_min({})", args[0], args[1]),
+                "max" => format!("({}).rt_max({})", args[0], args[1]),
                 "relu" => format!("{{ let x: f64 = {}; if x < 0.0 {{ 0.0 }} else {{ x }} }}", args[0]),
                 "sigmoid" => format!("{{ let x: f64 = {}; 1.0 / (1.0 + (-x).exp()) }}", args[0]),
                 "tanh" => format!("{{ let x: f64 = {}; x.tanh() }}", args[0]),
