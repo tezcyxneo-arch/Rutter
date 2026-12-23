@@ -100,6 +100,12 @@ pub fn is_builtin(name: &str) -> bool {
             | "to_float"
             | "abs"
             | "sqrt"
+            | "floor"
+            | "ceil"
+            | "round"
+            | "pow"
+            | "min"
+            | "max"
             | "relu"
             | "sigmoid"
             | "tanh"
@@ -2662,6 +2668,47 @@ impl<'a> FnChecker<'a> {
                     ));
                 }
                 Ok(Type::Float)
+            }
+            "floor" | "ceil" | "round" => {
+                require_argc(name, args, 1, pos)?;
+                let t = self.check_expr(&args[0], None)?;
+                let t = self.info.deref(&t).clone();
+                if t != Type::Float {
+                    return Err(Error::at(
+                        format!("`{}` expects Float, got `{}`", name, t),
+                        args[0].pos(),
+                    ));
+                }
+                Ok(Type::Int)
+            }
+            "pow" => {
+                require_argc(name, args, 2, pos)?;
+                let a = self.check_expr(&args[0], Some(&Type::Float))?;
+                let b = self.check_expr(&args[1], Some(&Type::Float))?;
+                let a = self.info.deref(&a).clone();
+                let b = self.info.deref(&b).clone();
+                if a != Type::Float || b != Type::Float {
+                    return Err(Error::at("`pow` expects (Float, Float)", pos));
+                }
+                Ok(Type::Float)
+            }
+            "min" | "max" => {
+                require_argc(name, args, 2, pos)?;
+                let a = self.check_expr(&args[0], None)?;
+                let b = self.check_expr(&args[1], None)?;
+                let a = self.info.deref(&a).clone();
+                let b = self.info.deref(&b).clone();
+                match (&a, &b) {
+                    (Type::Int, Type::Int) => Ok(Type::Int),
+                    (Type::Float, Type::Float) => Ok(Type::Float),
+                    _ => Err(Error::at(
+                        format!(
+                            "`{}` expects (Int, Int) or (Float, Float), got ({}, {})",
+                            name, a, b
+                        ),
+                        pos,
+                    )),
+                }
             }
             "relu" | "sigmoid" | "tanh" => {
                 require_argc(name, args, 1, pos)?;
