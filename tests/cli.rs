@@ -608,6 +608,36 @@ fn error_mutate_shared_borrow() {
 }
 
 #[test]
+fn error_use_after_move_has_help() {
+    let o = run_source(
+        "move_help",
+        "fn main():\n    let xs = [1]\n    let ys = xs\n    print(xs)\n",
+    );
+    assert!(!o.status.success());
+    let err = stderr(&o);
+    assert!(err.contains("was moved"), "{}", err);
+    assert!(err.contains("help:"), "{}", err);
+}
+
+#[test]
+fn error_move_while_borrowed() {
+    assert_compile_error(
+        "move_while_borrowed",
+        "fn read(xs: &List[Int]) -> Int:\n    return len(xs)\n\nfn main():\n    let xs = [1, 2]\n    let r = &xs\n    let ys = xs\n    print(r, ys)\n",
+        "borrowed",
+    );
+}
+
+#[test]
+fn error_double_mutable_borrow_conflict() {
+    assert_compile_error(
+        "double_mut_conflict",
+        "fn touch(a: &mut List[Int], b: &mut List[Int]):\n    push(a, 1)\n    push(b, 2)\n\nfn main():\n    let mut xs = [1]\n    touch(&mut xs, &mut xs)\n",
+        "borrowed multiple times",
+    );
+}
+
+#[test]
 fn error_unknown_function() {
     assert_compile_error(
         "unknown_fn",
