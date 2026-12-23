@@ -13,5 +13,5 @@ For a workspace containing `rut/`, omit `-Source`. Set `RUTTER_COMPILER` to the 
 
 ```powershell
 cargo test --locked
-cargo test --manifest-path rut/Cargo.toml --locked
+if (Test-Path rut/Cargo.toml) { cargo test --manifest-path rut/Cargo.toml --locked }
 ```

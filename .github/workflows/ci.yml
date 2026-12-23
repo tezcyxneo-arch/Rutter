@@ -19,4 +19,5 @@ jobs:
       - name: Test compiler
         run: cargo test --locked
       - name: Test rut
+        if: hashFiles('rut/Cargo.toml') != ''
         run: cargo test --manifest-path rut/Cargo.toml --locked

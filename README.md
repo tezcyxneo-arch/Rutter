@@ -105,7 +105,7 @@ Read [verification](docs/VERIFICATION.md) and [production goals](docs/PRODUCTION
 ```powershell
 cargo fmt --check
 cargo test --locked
-cargo test --manifest-path rut/Cargo.toml --locked
+if [ -f rut/Cargo.toml ]; then cargo test --manifest-path rut/Cargo.toml --locked; fi
 ```
 
 The compiler and `rut` have separate Cargo manifests. When changing the shared package API, keep the compiler snapshot synchronized with `rut/src/lib.rs`. See [contributors](CONTRIBUTORS.md).
