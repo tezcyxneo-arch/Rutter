@@ -1,0 +1,62 @@
+# Small AI/ML helper port (vector math, scoring, normalization helpers).
+
+fn dot(xs: &List[Float], ys: &List[Float]) -> Float:
+    let mut total = 0.0
+    let mut i = 0
+    while i < len(xs):
+        total = total + xs[i] * ys[i]
+        i = i + 1
+    return total
+
+fn sum_f(xs: &List[Float]) -> Float:
+    let mut total = 0.0
+    for x in xs:
+        total = total + x
+    return total
+
+fn mean_f(xs: &List[Float]) -> Float:
+    return sum_f(xs) / to_float(len(xs))
+
+fn l1_distance(xs: &List[Float], ys: &List[Float]) -> Float:
+    let mut total = 0.0
+    let mut i = 0
+    while i < len(xs):
+        let d = xs[i] - ys[i]
+        if d < 0.0:
+            total = total + (0.0 - d)
+        else:
+            total = total + d
+        i = i + 1
+    return total
+
+fn linear_score(xs: &List[Float], weights: &List[Float], bias: Float) -> Float:
+    return dot(xs, weights) + bias
+
+fn predict_label(xs: &List[Float], weights: &List[Float], bias: Float) -> Int:
+    let score = linear_score(xs, weights, bias)
+    if score >= 0.0:
+        return 1
+    return 0
+
+fn clamp01(x: Float) -> Float:
+    if x < 0.0:
+        return 0.0
+    if x > 1.0:
+        return 1.0
+    return x
+
+fn relu(x: Float) -> Float:
+    if x < 0.0:
+        return 0.0
+    return x
+
+fn main():
+    let xs = [1.0, 2.0, 3.0]
+    let ys = [0.5, 1.0, 1.5]
+    let w = [0.2, 0.1, -0.3]
+    print(dot(&xs, &ys))
+    print(mean_f(&xs))
+    print(l1_distance(&xs, &ys))
+    print(predict_label(&xs, &w, 0.0))
+    print(relu(-2.0))
+    print(clamp01(1.5))
