@@ -21,18 +21,31 @@ try {
             @{ Name = 'Rutter VM'; Exe = $rutter; Args = @('run', 'benchmarks/sum.rt') }
         )
         $cc = Get-Command gcc,clang -ErrorAction SilentlyContinue | Select-Object -First 1
+        $cpp = Get-Command g++,clang++ -ErrorAction SilentlyContinue | Select-Object -First 1
+        $vcvars = Get-ChildItem 'C:\Program Files\Microsoft Visual Studio' -Filter vcvars64.bat -Recurse -ErrorAction SilentlyContinue | Select-Object -First 1
         if ($cc) {
             $c = Join-Path $dir "c$suffix"
             & $cc.Source -O3 benchmarks/sum.c -o $c
             if ($LASTEXITCODE -ne 0) { throw 'C build failed' }
             $cases += @{ Name = 'C'; Exe = $c; Args = @() }
+        } elseif ($vcvars) {
+            $c = Join-Path $dir "c$suffix"
+            $cmd = 'call "' + $vcvars.FullName + '" && cl /O2 /Fe:' + $c + ' ' + (Join-Path $root 'benchmarks/sum.c')
+            & cmd /c $cmd
+            if ($LASTEXITCODE -ne 0) { throw 'C build failed' }
+            $cases += @{ Name = 'C'; Exe = $c; Args = @() }
         } else {
             Write-Host 'C compiler not found; skipping C benchmark.'
         }
-        $cpp = Get-Command g++,clang++ -ErrorAction SilentlyContinue | Select-Object -First 1
         if ($cpp) {
             $cppBinary = Join-Path $dir "cpp$suffix"
             & $cpp.Source -O3 benchmarks/sum.cpp -o $cppBinary
+            if ($LASTEXITCODE -ne 0) { throw 'C++ build failed' }
+            $cases += @{ Name = 'C++'; Exe = $cppBinary; Args = @() }
+        } elseif ($vcvars) {
+            $cppBinary = Join-Path $dir "cpp$suffix"
+            $cmd = 'call "' + $vcvars.FullName + '" && cl /O2 /EHsc /Fe:' + $cppBinary + ' ' + (Join-Path $root 'benchmarks/sum.cpp')
+            & cmd /c $cmd
             if ($LASTEXITCODE -ne 0) { throw 'C++ build failed' }
             $cases += @{ Name = 'C++'; Exe = $cppBinary; Args = @() }
         } else {
@@ -57,9 +70,6 @@ try {
         }
     } finally { Pop-Location }
 } finally {
-    foreach ($name in @("native$suffix", "rust$suffix", "c$suffix", "cpp$suffix", "native.pdb", "rust.pdb", "c.pdb", "cpp.pdb")) {
-        $file = Join-Path $dir $name
-        if ([IO.File]::Exists($file)) { [IO.File]::Delete($file) }
-    }
-    if ([IO.Directory]::Exists($dir)) { [IO.Directory]::Delete($dir) }
+    if (Test-Path $dir) { Remove-Item -Recurse -Force $dir -ErrorAction SilentlyContinue }
 }
+

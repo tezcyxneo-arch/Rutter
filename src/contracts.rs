@@ -156,10 +156,24 @@ fn check_shadowing(body: &[Stmt], params: &HashSet<String>) -> Result<(), Error>
             Stmt::While { body, .. } => check_shadowing(body, params)?,
             Stmt::Match { arms, .. } => {
                 for arm in arms {
-                    if let Pattern::Variant { bindings, pos, .. } = &arm.pattern {
-                        if bindings.iter().any(|n| params.contains(n)) {
-                            return Err(Error::at("A contract parameter cannot be shadowed", *pos));
+                    match &arm.pattern {
+                        Pattern::Variant { bindings, pos, .. } => {
+                            if bindings.iter().any(|n| params.contains(n)) {
+                                return Err(Error::at(
+                                    "A contract parameter cannot be shadowed",
+                                    *pos,
+                                ));
+                            }
                         }
+                        Pattern::Binding(name, pos) => {
+                            if params.contains(name) {
+                                return Err(Error::at(
+                                    "A contract parameter cannot be shadowed",
+                                    *pos,
+                                ));
+                            }
+                        }
+                        _ => (),
                     }
                     check_shadowing(&arm.body, params)?;
                 }

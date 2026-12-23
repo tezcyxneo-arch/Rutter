@@ -8,6 +8,7 @@ fn divide(a: Int, b: Int) -> Result[Int, Str]:
 
 fn main():
     print(identity[Int](42), identity[Str]("Welcome"))
+    print(identity(7), identity("inferred"))
     let value = divide(20, 4)
     match value:
         Result[Int, Str].Ok(n):
@@ -17,6 +18,7 @@ fn main():
 
 test "generic identity":
     assert(identity[Int](7) == 7)
+    assert(identity(9) == 9)
 
 test "option":
     let value = Option[Int].Some(3)

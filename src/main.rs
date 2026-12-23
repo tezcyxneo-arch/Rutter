@@ -11,8 +11,10 @@ mod lexer;
 mod lsp;
 mod native;
 mod net_runtime;
+mod optimize;
 mod package;
 mod parser;
+mod prove;
 mod rut_api;
 mod test_runner;
 mod verify;
@@ -30,7 +32,7 @@ fn usage() -> String {
 USAGE
   rutter run <file.rt>                      Check and run a program
   rutter check <file.rt>                    Check types and ownership
-  rutter verify <file.rt> <fn> <min> <max>   Check contracts over a range
+  rutter verify <file.rt> <fn> [min max]      Prove contracts (or check a range)
   rutter build <file.rt> [output]           Build a native executable
   rutter emit-c <file.rt> [output.c]         Generate standalone C11 source
   rutter build-c <file.rt> [output]         Build with a C11 compiler
@@ -323,7 +325,7 @@ fn run_pipeline(
     execute: bool,
     build: Option<(Option<&str>, bool, bool, u8)>,
     testing: bool,
-    verification: Option<verify::Request>,
+    mut verification: Option<verify::Request>,
 ) -> ExitCode {
     let loaded = match if testing {
         package::load_tests(std::path::Path::new(path))
@@ -346,7 +348,7 @@ fn run_pipeline(
         Ok(p) => p,
         Err(e) => return fail_source(&e, &loaded, path),
     };
-    if let Some(request) = &verification {
+    if let Some(request) = &mut verification {
         if let Err(e) = verify::prepare(&mut program, request) {
             return fail_source(&e, &loaded, path);
         }
