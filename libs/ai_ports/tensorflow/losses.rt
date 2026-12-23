@@ -1,0 +1,172 @@
+﻿# Ported from tensorflow/python/ops/losses/losses_impl.py
+# Source: C:\Users\Light\AppData\Local\Temp\opencode\portsrc\tensorflow\tensorflow\python\ops\losses\losses_impl.py
+# Notes: TF losses accept tensors/weights/reduction; this Rutter port uses List[Float]
+#        and returns scalar losses (reduced mean/sum as named).
+
+fn clamp_prob(x: Float, epsilon: Float) -> Float:
+    let mut v = x
+    if v < epsilon:
+        v = epsilon
+    if v > 1.0 - epsilon:
+        v = 1.0 - epsilon
+    return v
+
+fn log_scalar(x: Float) -> Float:
+    # natural log approximation via Newton's method
+    if x <= 0.0:
+        return -1000000.0
+    let mut y = 0.0
+    if x > 1.0:
+        y = 1.0
+    else:
+        y = 0.0 - 1.0
+    let mut i = 0
+    while i < 30:
+        # exp(y) approximation
+        let mut term = 1.0
+        let mut ey = 1.0
+        let mut n = 1
+        while n < 20:
+            term = term * y / to_float(n)
+            ey = ey + term
+            n = n + 1
+        y = y - (ey - x) / ey
+        i = i + 1
+    return y
+
+# tf.losses.mean_squared_error(labels, predictions)
+# Returns mean(sum of squares) over elements.
+fn mean_squared_error(labels: &List[Float], predictions: &List[Float]) -> Float:
+    let n = len(labels)
+    if n == 0:
+        return 0.0
+    let mut total = 0.0
+    let mut i = 0
+    while i < n and i < len(predictions):
+        let diff = predictions[i] - labels[i]
+        total = total + diff * diff
+        i = i + 1
+    return total / to_float(n)
+
+# alias common TF/keras name
+fn mse(labels: &List[Float], predictions: &List[Float]) -> Float:
+    return mean_squared_error(labels, predictions)
+
+# mean absolute error
+fn mean_absolute_error(labels: &List[Float], predictions: &List[Float]) -> Float:
+    let n = len(labels)
+    if n == 0:
+        return 0.0
+    let mut total = 0.0
+    let mut i = 0
+    while i < n and i < len(predictions):
+        let diff = predictions[i] - labels[i]
+        total = total + abs(diff)
+        i = i + 1
+    return total / to_float(n)
+
+fn mae(labels: &List[Float], predictions: &List[Float]) -> Float:
+    return mean_absolute_error(labels, predictions)
+
+# tf.losses.log_loss(labels, predictions, epsilon=1e-7)
+fn log_loss(labels: &List[Float], predictions: &List[Float], epsilon: Float) -> Float:
+    let n = len(labels)
+    if n == 0:
+        return 0.0
+    let mut total = 0.0
+    let mut i = 0
+    while i < n and i < len(predictions):
+        let y = labels[i]
+        let p = clamp_prob(predictions[i], epsilon)
+        total = total - (y * log_scalar(p) + (1.0 - y) * log_scalar(1.0 - p))
+        i = i + 1
+    return total / to_float(n)
+
+fn binary_crossentropy(labels: &List[Float], predictions: &List[Float]) -> Float:
+    return log_loss(labels, predictions, 0.0000001)
+
+# tf.losses.hinge_loss(labels, logits)
+# labels expected 0/1, converted to -1/1; loss = relu(1 - labels*logits)
+fn hinge_loss(labels: &List[Float], logits: &List[Float]) -> Float:
+    let n = len(labels)
+    if n == 0:
+        return 0.0
+    let mut total = 0.0
+    let mut i = 0
+    while i < n and i < len(logits):
+        let y = 2.0 * labels[i] - 1.0
+        let margin = 1.0 - y * logits[i]
+        if margin > 0.0:
+            total = total + margin
+        i = i + 1
+    return total / to_float(n)
+
+# tf.losses.huber_loss(labels, predictions, delta=1.0)
+fn huber_loss(labels: &List[Float], predictions: &List[Float], delta: Float) -> Float:
+    let n = len(labels)
+    if n == 0:
+        return 0.0
+    let mut total = 0.0
+    let mut i = 0
+    while i < n and i < len(predictions):
+        let err = labels[i] - predictions[i]
+        let a = abs(err)
+        if a <= delta:
+            total = total + 0.5 * err * err
+        else:
+            total = total + delta * (a - 0.5 * delta)
+        i = i + 1
+    return total / to_float(n)
+
+# softmax cross entropy (single-label, labels are one-hot)
+fn softmax_cross_entropy(one_hot_labels: &List[Float], logits: &List[Float]) -> Float:
+    # stable: -sum(y * (logit - log(sum(exp(logit)))))
+    let n = len(logits)
+    if n == 0:
+        return 0.0
+    # max logit
+    let mut maxv = logits[0]
+    let mut i = 0
+    while i < n:
+        if logits[i] > maxv:
+            maxv = logits[i]
+        i = i + 1
+    let mut sum_exp = 0.0
+    let mut j = 0
+    while j < n:
+        # exp(logits[j]-maxv)
+        let z = logits[j] - maxv
+        let mut term = 1.0
+        let mut ez = 1.0
+        let mut k = 1
+        while k < 20:
+            term = term * z / to_float(k)
+            ez = ez + term
+            k = k + 1
+        sum_exp = sum_exp + ez
+        j = j + 1
+    let log_sum_exp = maxv + log_scalar(sum_exp)
+    let mut total = 0.0
+    let mut m = 0
+    while m < n and m < len(one_hot_labels):
+        total = total - one_hot_labels[m] * (logits[m] - log_sum_exp)
+        m = m + 1
+    return total
+
+fn main():
+    let labels = [1.0, 0.0, 1.0, 1.0]
+    let preds = [0.9, 0.1, 0.8, 0.7]
+    print("mean_squared_error:")
+    print(mean_squared_error(&labels, &preds))
+    print("mean_absolute_error:")
+    print(mean_absolute_error(&labels, &preds))
+    print("binary_crossentropy:")
+    print(binary_crossentropy(&labels, &preds))
+    print("hinge_loss:")
+    print(hinge_loss(&labels, &preds))
+    print("huber_loss:")
+    print(huber_loss(&labels, &preds, 1.0))
+    let one_hot = [0.0, 1.0, 0.0]
+    let logits = [0.2, 3.0, 0.1]
+    print("softmax_cross_entropy:")
+    print(softmax_cross_entropy(&one_hot, &logits))

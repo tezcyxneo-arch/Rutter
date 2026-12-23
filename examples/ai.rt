@@ -1,0 +1,20 @@
+fn main():
+    let xs = [1.0, 2.0, 3.0]
+    let ys = [0.5, 1.0, 1.5]
+    let weights = [0.2, 0.1, -0.3]
+    let bias = 0.0
+
+    print("dot:", dot(xs, ys))
+    print("argmax:", argmax([0.1, 0.9, 0.2]))
+    print("softmax:", softmax([1.0, 2.0, 3.0]))
+    print("relu(-1):", relu(-1.0))
+    print("sigmoid(0):", sigmoid(0.0))
+    print("tanh(1):", tanh(1.0))
+
+    let xs2 = [1.0, 2.0, 3.0]
+    let weights2 = [0.2, 0.1, -0.3]
+    let score = dot(xs2, weights2) + bias
+    if score >= 0.0:
+        print("prediction: 1")
+    else:
+        print("prediction: 0")

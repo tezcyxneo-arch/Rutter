@@ -1692,6 +1692,109 @@ impl<'a> Vm<'a> {
                 Some(Value::Float(f)) if f >= 0.0 => Ok(Value::Float(f.sqrt())),
                 _ => Err("Negative or invalid value for sqrt".into()),
             },
+            Builtin::Relu => match args.pop() {
+                Some(Value::Float(f)) => Ok(Value::Float(if f < 0.0 { 0.0 } else { f })),
+                _ => Err("relu expects Float".into()),
+            },
+            Builtin::Sigmoid => match args.pop() {
+                Some(Value::Float(f)) => Ok(Value::Float(1.0 / (1.0 + (-f).exp()))),
+                _ => Err("sigmoid expects Float".into()),
+            },
+            Builtin::Tanh => match args.pop() {
+                Some(Value::Float(f)) => Ok(Value::Float(f.tanh())),
+                _ => Err("tanh expects Float".into()),
+            },
+            Builtin::Dot => {
+                if args.len() != 2 {
+                    return Err("dot expects two lists".into());
+                }
+                let b = args.pop().unwrap();
+                let a = args.pop().unwrap();
+                match (a, b) {
+                    (Value::List(a), Value::List(b)) => {
+                        let a = a
+                            .try_borrow()
+                            .map_err(|_| "Internal error: conflicting list borrow".to_string())?;
+                        let b = b
+                            .try_borrow()
+                            .map_err(|_| "Internal error: conflicting list borrow".to_string())?;
+                        if a.len() != b.len() {
+                            return Err("dot expects lists of the same length".into());
+                        }
+                        let mut total = 0.0f64;
+                        for (x, y) in a.iter().zip(b.iter()) {
+                            match (x, y) {
+                                (Value::Float(x), Value::Float(y)) => total += x * y,
+                                _ => return Err("dot expects List[Float]".into()),
+                            }
+                        }
+                        Ok(Value::Float(total))
+                    }
+                    _ => Err("dot expects List[Float]".into()),
+                }
+            }
+            Builtin::Argmax => match args.pop() {
+                Some(Value::List(xs)) => {
+                    let xs = xs
+                        .try_borrow()
+                        .map_err(|_| "Internal error: conflicting list borrow".to_string())?;
+                    if xs.is_empty() {
+                        return Err("argmax expects a non-empty list".into());
+                    }
+                    let mut best_i: i64 = 0;
+                    let mut best_v: f64 = match &xs[0] {
+                        Value::Float(v) => *v,
+                        _ => return Err("argmax expects List[Float]".into()),
+                    };
+                    for (i, v) in xs.iter().enumerate().skip(1) {
+                        let v = match v {
+                            Value::Float(v) => *v,
+                            _ => return Err("argmax expects List[Float]".into()),
+                        };
+                        if v > best_v {
+                            best_v = v;
+                            best_i = i as i64;
+                        }
+                    }
+                    Ok(Value::Int(best_i))
+                }
+                _ => Err("argmax expects List[Float]".into()),
+            },
+            Builtin::Softmax => match args.pop() {
+                Some(Value::List(xs)) => {
+                    let xs = xs
+                        .try_borrow()
+                        .map_err(|_| "Internal error: conflicting list borrow".to_string())?;
+                    if xs.is_empty() {
+                        return Err("softmax expects a non-empty list".into());
+                    }
+                    let mut vals = Vec::with_capacity(xs.len());
+                    let mut max_v = f64::NEG_INFINITY;
+                    for v in xs.iter() {
+                        let v = match v {
+                            Value::Float(v) => *v,
+                            _ => return Err("softmax expects List[Float]".into()),
+                        };
+                        if v > max_v {
+                            max_v = v;
+                        }
+                        vals.push(v);
+                    }
+                    let mut sum = 0.0f64;
+                    let mut exps = Vec::with_capacity(vals.len());
+                    for v in vals {
+                        let e = (v - max_v).exp();
+                        sum += e;
+                        exps.push(e);
+                    }
+                    let out = exps
+                        .into_iter()
+                        .map(|e| Value::Float(e / sum))
+                        .collect::<Vec<_>>();
+                    Ok(Value::List(Rc::new(RefCell::new(out))))
+                }
+                _ => Err("softmax expects List[Float]".into()),
+            },
             Builtin::Panic => Err(args
                 .pop()
                 .map(|v| display_top(&v))

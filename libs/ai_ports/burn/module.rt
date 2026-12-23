@@ -1,0 +1,109 @@
+﻿# Burn nn module (core) ported to Rutter.
+# Source: burn/crates/burn-nn/src/modules/linear.rs, modules/mod.rs (representative subset)
+# Notes:
+# - Burn's Module/Param are trait/system concepts. In Rutter we model them as structs + functions.
+# - No user generics; tensors are represented as flat float lists with explicit shapes.
+
+struct Tensor2:
+    data: List[Float]
+    rows: Int
+    cols: Int
+
+fn tensor2_zeros(rows: Int, cols: Int) -> Tensor2:
+    let mut data: List[Float] = []
+    let mut i = 0
+    while i < rows * cols:
+        push(data, 0.0)
+        i = i + 1
+    return Tensor2 { data: data, rows: rows, cols: cols }
+
+fn tensor2_from_data(data: List[Float], rows: Int, cols: Int) -> Tensor2:
+    return Tensor2 { data: data, rows: rows, cols: cols }
+
+fn tensor2_get(m: &Tensor2, r: Int, c: Int) -> Float:
+    return m.data[r * m.cols + c]
+
+# LinearConfig (mirrors burn-nn LinearConfig)
+struct LinearConfig:
+    d_input: Int
+    d_output: Int
+    bias: Bool
+
+fn linear_config_new(d_input: Int, d_output: Int) -> LinearConfig:
+    return LinearConfig { d_input: d_input, d_output: d_output, bias: true }
+
+fn linear_config_with_bias(d_input: Int, d_output: Int, bias: Bool) -> LinearConfig:
+    return LinearConfig { d_input: d_input, d_output: d_output, bias: bias }
+
+# Linear module (mirrors burn-nn Linear)
+# weight shape: [d_input, d_output] in Burn; we store as [d_output, d_input] row-major for easy matmul.
+struct Linear:
+    weight: Tensor2
+    bias: List[Float]
+    has_bias: Bool
+    d_input: Int
+    d_output: Int
+
+fn linear_init(config: &LinearConfig) -> Linear:
+    # Default init: zeros (real Burn uses initializer; kept simple but structure-preserving).
+    let weight = tensor2_zeros(config.d_output, config.d_input)
+    let mut bias: List[Float] = []
+    if config.bias:
+        let mut i = 0
+        while i < config.d_output:
+            push(bias, 0.0)
+            i = i + 1
+    return Linear {
+        weight: weight,
+        bias: bias,
+        has_bias: config.bias,
+        d_input: config.d_input,
+        d_output: config.d_output
+    }
+
+fn linear_from_weights(weight: Tensor2, bias: List[Float], has_bias: Bool) -> Linear:
+    let d_output = weight.rows
+    let d_input = weight.cols
+    return Linear {
+        weight: weight,
+        bias: bias,
+        has_bias: has_bias,
+        d_input: d_input,
+        d_output: d_output
+    }
+
+# Applies the forward pass on the input tensor.
+# Shapes (Burn):
+# - input:  [..., d_input]
+# - output: [..., d_output]
+# This port supports 1D input vector.
+fn linear_forward(layer: &Linear, input: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut o = 0
+    while o < layer.d_output:
+        let mut sum = 0.0
+        let mut i = 0
+        while i < layer.d_input:
+            sum = sum + layer.weight.data[o * layer.weight.cols + i] * input[i]
+            i = i + 1
+        if layer.has_bias:
+            sum = sum + layer.bias[o]
+        push(out, sum)
+        o = o + 1
+    return out
+
+fn linear_to_string(layer: &Linear) -> Str:
+    return "Linear(d_input=" + str(layer.d_input) + ", d_output=" + str(layer.d_output) + ", bias=" + str(layer.has_bias) + ")"
+
+fn main():
+    let config = linear_config_new(3, 2)
+    # Build weights explicitly (row-major [d_output, d_input]):
+    # out0 = 1*x0 + 2*x1 + 3*x2 + 0.5
+    # out1 = -1*x0 + 0*x1 + 1*x2 + 0.0
+    let weight = tensor2_from_data([1.0, 2.0, 3.0, -1.0, 0.0, 1.0], 2, 3)
+    let layer = linear_from_weights(weight, [0.5, 0.0], true)
+
+    let x = [1.0, 2.0, 3.0]
+    print(linear_to_string(&layer))
+    print(linear_forward(&layer, &x))
+

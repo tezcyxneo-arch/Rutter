@@ -1,0 +1,190 @@
+﻿# Ported from tensorflow/python/ops/nn_ops.py and nn_impl.py (core NN ops)
+# Source:
+# - C:\Users\Light\AppData\Local\Temp\opencode\portsrc\tensorflow\tensorflow\python\ops\nn_ops.py
+# - C:\Users\Light\AppData\Local\Temp\opencode\portsrc\tensorflow\tensorflow\python\ops\nn_impl.py
+# Notes: TF ops operate on tensors; this Rutter port uses List[Float] activations
+#        and preserves recognizable TF nn API names.
+
+# tf.nn.relu(features) -> max(features, 0)
+fn relu_scalar(x: Float) -> Float:
+    return relu(x)
+
+fn relu_vec(features: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for x in features:
+        push(out, relu(x))
+    return out
+
+# tf.nn.relu6(features) -> min(max(features, 0), 6)
+fn relu6_scalar(x: Float) -> Float:
+    let r = relu(x)
+    if r > 6.0:
+        return 6.0
+    return r
+
+fn relu6(features: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for x in features:
+        push(out, relu6_scalar(x))
+    return out
+
+# tf.nn.leaky_relu(features, alpha=0.2)
+fn leaky_relu_scalar(x: Float, alpha: Float) -> Float:
+    if x >= 0.0:
+        return x
+    return alpha * x
+
+fn leaky_relu(features: &List[Float], alpha: Float) -> List[Float]:
+    let mut out: List[Float] = []
+    for x in features:
+        push(out, leaky_relu_scalar(x, alpha))
+    return out
+
+# tf.nn.elu (simplified for x>=0 / x<0; uses approx for exp via limited series)
+fn approx_exp(x: Float) -> Float:
+    # Taylor series around 0, reasonable for small |x|
+    let mut term = 1.0
+    let mut sum = 1.0
+    let mut n = 1
+    while n < 20:
+        term = term * x / to_float(n)
+        sum = sum + term
+        n = n + 1
+    return sum
+
+fn elu_scalar(x: Float, alpha: Float) -> Float:
+    if x >= 0.0:
+        return x
+    return alpha * (approx_exp(x) - 1.0)
+
+fn elu(features: &List[Float], alpha: Float) -> List[Float]:
+    let mut out: List[Float] = []
+    for x in features:
+        push(out, elu_scalar(x, alpha))
+    return out
+
+# tf.nn.sigmoid
+fn sigmoid_scalar(x: Float) -> Float:
+    return sigmoid(x)
+
+fn sigmoid_vec(features: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for x in features:
+        push(out, sigmoid(x))
+    return out
+
+# tf.nn.tanh
+fn tanh_scalar(x: Float) -> Float:
+    return tanh(x)
+
+fn tanh_vec(features: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for x in features:
+        push(out, tanh(x))
+    return out
+
+# tf.nn.softmax(logits, axis=-1)
+fn softmax_vec(logits: &List[Float]) -> List[Float]:
+    return softmax(logits)
+
+# tf.nn.log_softmax
+fn log_scalar(x: Float) -> Float:
+    # natural log approximation via Newton's method
+    if x <= 0.0:
+        return -1000000.0
+    let mut y = 0.0
+    # initial guess
+    if x > 1.0:
+        y = 1.0
+    else:
+        y = 0.0 - 1.0
+    let mut i = 0
+    while i < 30:
+        let ey = approx_exp(y)
+        y = y - (ey - x) / ey
+        i = i + 1
+    return y
+
+fn log_softmax(logits: &List[Float]) -> List[Float]:
+    let sm = softmax(logits)
+    let mut out: List[Float] = []
+    for p in sm:
+        push(out, log_scalar(p))
+    return out
+
+# tf.nn.softplus: log(exp(features) + 1)
+fn softplus_scalar(x: Float) -> Float:
+    # stable form
+    if x > 20.0:
+        return x
+    return log_scalar(approx_exp(x) + 1.0)
+
+fn softplus(features: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    for x in features:
+        push(out, softplus_scalar(x))
+    return out
+
+# tf.nn.l2_normalize(x, axis=None)
+fn l2_normalize(x: &List[Float], epsilon: Float) -> List[Float]:
+    let mut sum_sq = 0.0
+    for v in x:
+        sum_sq = sum_sq + v * v
+    let mut denom = sqrt(sum_sq)
+    if denom < epsilon:
+        denom = epsilon
+    let mut out: List[Float] = []
+    for v in x:
+        push(out, v / denom)
+    return out
+
+# tf.nn.bias_add(value, bias)
+fn bias_add(value: &List[Float], bias: &List[Float]) -> List[Float]:
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < len(value) and i < len(bias):
+        push(out, value[i] + bias[i])
+        i = i + 1
+    return out
+
+# tf.nn.dropout (inference-style passthrough; training dropout is stochastic in TF)
+fn dropout(x: &List[Float], rate: Float) -> List[Float]:
+    # deterministic passthrough port: keep values (rate ignored in this simple port)
+    let mut out: List[Float] = []
+    for v in x:
+        push(out, v)
+    return out
+
+# tf.nn.relu_layer(x, weights, biases) style helper (1D)
+fn relu_layer(x: &List[Float], weights: &List[Float], bias: Float) -> Float:
+    let z = dot(x, weights) + bias
+    return relu(z)
+
+fn main():
+    let xs = [-2.0, -1.0, 0.0, 1.0, 2.0]
+    print("relu:")
+    print(relu_vec(&xs))
+    print("relu6:")
+    print(relu6(&xs))
+    print("leaky_relu(0.1):")
+    print(leaky_relu(&xs, 0.1))
+    print("sigmoid:")
+    let s_in = [0.0, 1.0, -1.0]
+    print(sigmoid_vec(&s_in))
+    print("tanh:")
+    let t_in = [0.0, 1.0, -1.0]
+    print(tanh_vec(&t_in))
+    print("softmax:")
+    let sm_in = [1.0, 2.0, 3.0]
+    print(softmax_vec(&sm_in))
+    print("log_softmax:")
+    let ls_in = [1.0, 2.0, 3.0]
+    print(log_softmax(&ls_in))
+    print("l2_normalize:")
+    let ln_in = [3.0, 4.0]
+    print(l2_normalize(&ln_in, 0.000001))
+    print("bias_add:")
+    let ba = [1.0, 2.0, 3.0]
+    let bb = [0.1, 0.2, 0.3]
+    print(bias_add(&ba, &bb))
+

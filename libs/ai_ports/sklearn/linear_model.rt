@@ -1,0 +1,275 @@
+﻿# sklearn.linear_model (Rutter port)
+# Source inspirations:
+# - sklearn/linear_model/_base.py (LinearRegression, LinearModel decision/predict)
+# - sklearn/linear_model/_logistic.py (LogisticRegression concept: sigmoid + gradient descent)
+#
+# Note: sklearn uses 2D arrays; this Rutter port uses flat row-major lists plus n_features.
+
+struct LinearRegression:
+    coef_: List[Float]
+    intercept_: Float
+    fit_intercept: Bool
+
+fn linear_regression_new(fit_intercept: Bool) -> LinearRegression:
+    # Mirrors LinearRegression(fit_intercept=...)
+    return LinearRegression {
+        coef_: [],
+        intercept_: 0.0,
+        fit_intercept: fit_intercept
+    }
+
+fn linear_regression_fit_1d(model: LinearRegression, X: &List[Float], y: &List[Float]) -> LinearRegression:
+    # Ordinary least squares for a single feature.
+    # Mirrors LinearRegression.fit for 1D X: y ~= w*x + b
+    let n = len(X)
+    let mut sum_x = 0.0
+    let mut sum_y = 0.0
+    let mut i = 0
+    while i < n:
+        sum_x = sum_x + X[i]
+        sum_y = sum_y + y[i]
+        i = i + 1
+    let mean_x = sum_x / to_float(n)
+    let mean_y = sum_y / to_float(n)
+
+    let mut num = 0.0
+    let mut den = 0.0
+    i = 0
+    while i < n:
+        let dx = X[i] - mean_x
+        let dy = y[i] - mean_y
+        num = num + dx * dy
+        den = den + dx * dx
+        i = i + 1
+
+    let mut w = 0.0
+    if den != 0.0:
+        w = num / den
+
+    let mut b = 0.0
+    if model.fit_intercept:
+        b = mean_y - w * mean_x
+    else:
+        # fit_intercept=False: least squares through origin for 1D
+        let mut num0 = 0.0
+        let mut den0 = 0.0
+        i = 0
+        while i < n:
+            num0 = num0 + X[i] * y[i]
+            den0 = den0 + X[i] * X[i]
+            i = i + 1
+        if den0 != 0.0:
+            w = num0 / den0
+        b = 0.0
+
+    let mut coefs: List[Float] = []
+    push(coefs, w)
+    return LinearRegression {
+        coef_: coefs,
+        intercept_: b,
+        fit_intercept: model.fit_intercept
+    }
+
+fn linear_regression_predict_1d(model: &LinearRegression, X: &List[Float]) -> List[Float]:
+    # Mirrors LinearRegression.predict for 1D feature.
+    let mut out: List[Float] = []
+    let w = model.coef_[0]
+    let mut i = 0
+    while i < len(X):
+        push(out, w * X[i] + model.intercept_)
+        i = i + 1
+    return out
+
+fn _row_dot(X_flat: &List[Float], row: Int, n_features: Int, coef: &List[Float]) -> Float:
+    let mut total = 0.0
+    let mut j = 0
+    while j < n_features:
+        total = total + X_flat[row * n_features + j] * coef[j]
+        j = j + 1
+    return total
+
+fn linear_regression_predict_row(model: &LinearRegression, x_row: &List[Float]) -> Float:
+    # Mirrors LinearRegression.decision_function/predict for one sample with multiple features.
+    let mut total = model.intercept_
+    let mut j = 0
+    while j < len(x_row):
+        total = total + x_row[j] * model.coef_[j]
+        j = j + 1
+    return total
+
+fn linear_regression_fit_gd(model: LinearRegression, X_flat: &List[Float], n_features: Int, y: &List[Float], learning_rate: Float, epochs: Int) -> LinearRegression:
+    # Multi-feature fit using batch gradient descent (Rutter-friendly translation).
+    # sklearn uses lstsq/solver backends; this keeps the same model shape (coef_, intercept_).
+    let n_samples = len(y)
+
+    let mut coefs: List[Float] = []
+    let mut j = 0
+    while j < n_features:
+        push(coefs, 0.0)
+        j = j + 1
+    let mut b = 0.0
+
+    let mut epoch = 0
+    while epoch < epochs:
+        let mut grad_w: List[Float] = []
+        j = 0
+        while j < n_features:
+            push(grad_w, 0.0)
+            j = j + 1
+        let mut grad_b = 0.0
+
+        let mut i = 0
+        while i < n_samples:
+            let pred = _row_dot(X_flat, i, n_features, &coefs) + b
+            let err = pred - y[i]
+            j = 0
+            while j < n_features:
+                grad_w[j] = grad_w[j] + (2.0 * err * X_flat[i * n_features + j]) / to_float(n_samples)
+                j = j + 1
+            grad_b = grad_b + (2.0 * err) / to_float(n_samples)
+            i = i + 1
+
+        j = 0
+        while j < n_features:
+            coefs[j] = coefs[j] - learning_rate * grad_w[j]
+            j = j + 1
+        if model.fit_intercept:
+            b = b - learning_rate * grad_b
+        else:
+            b = 0.0
+
+        epoch = epoch + 1
+
+    return LinearRegression {
+        coef_: coefs,
+        intercept_: b,
+        fit_intercept: model.fit_intercept
+    }
+
+fn linear_regression_predict(model: &LinearRegression, X_flat: &List[Float], n_features: Int) -> List[Float]:
+    let n_samples = len(X_flat) / n_features
+    let mut out: List[Float] = []
+    let mut i = 0
+    while i < n_samples:
+        let mut pred = model.intercept_
+        let mut j = 0
+        while j < n_features:
+            pred = pred + X_flat[i * n_features + j] * model.coef_[j]
+            j = j + 1
+        push(out, pred)
+        i = i + 1
+    return out
+
+struct LogisticRegression:
+    coef_: List[Float]
+    intercept_: Float
+    learning_rate: Float
+    max_iter: Int
+
+fn logistic_regression_new(learning_rate: Float, max_iter: Int) -> LogisticRegression:
+    # Mirrors LogisticRegression(...) (simplified binary classifier)
+    return LogisticRegression {
+        coef_: [],
+        intercept_: 0.0,
+        learning_rate: learning_rate,
+        max_iter: max_iter
+    }
+
+fn logistic_regression_fit(model: LogisticRegression, X_flat: &List[Float], n_features: Int, y: &List[Int]) -> LogisticRegression:
+    # Binary LogisticRegression fit via batch gradient descent.
+    # Source inspiration: sklearn/linear_model/_logistic.py objective (log loss + linear decision).
+    let n_samples = len(y)
+
+    let mut coefs: List[Float] = []
+    let mut j = 0
+    while j < n_features:
+        push(coefs, 0.0)
+        j = j + 1
+    let mut b = 0.0
+
+    let mut iter = 0
+    while iter < model.max_iter:
+        let mut grad_w: List[Float] = []
+        j = 0
+        while j < n_features:
+            push(grad_w, 0.0)
+            j = j + 1
+        let mut grad_b = 0.0
+
+        let mut i = 0
+        while i < n_samples:
+            let z = _row_dot(X_flat, i, n_features, &coefs) + b
+            let pred = sigmoid(z)
+            let target = to_float(y[i])
+            let err = pred - target
+            j = 0
+            while j < n_features:
+                grad_w[j] = grad_w[j] + (err * X_flat[i * n_features + j]) / to_float(n_samples)
+                j = j + 1
+            grad_b = grad_b + err / to_float(n_samples)
+            i = i + 1
+
+        j = 0
+        while j < n_features:
+            coefs[j] = coefs[j] - model.learning_rate * grad_w[j]
+            j = j + 1
+        b = b - model.learning_rate * grad_b
+        iter = iter + 1
+
+    return LogisticRegression {
+        coef_: coefs,
+        intercept_: b,
+        learning_rate: model.learning_rate,
+        max_iter: model.max_iter
+    }
+
+fn logistic_regression_predict_proba_row(model: &LogisticRegression, x_row: &List[Float]) -> Float:
+    # predict_proba for positive class
+    let mut z = model.intercept_
+    let mut j = 0
+    while j < len(x_row):
+        z = z + x_row[j] * model.coef_[j]
+        j = j + 1
+    return sigmoid(z)
+
+fn logistic_regression_predict_row(model: &LogisticRegression, x_row: &List[Float], threshold: Float) -> Int:
+    let p = logistic_regression_predict_proba_row(model, x_row)
+    if p >= threshold:
+        return 1
+    return 0
+
+fn logistic_regression_predict(model: &LogisticRegression, X_flat: &List[Float], n_features: Int, threshold: Float) -> List[Int]:
+    let n_samples = len(X_flat) / n_features
+    let mut out: List[Int] = []
+    let mut i = 0
+    while i < n_samples:
+        let mut row: List[Float] = []
+        let mut j = 0
+        while j < n_features:
+            push(row, X_flat[i * n_features + j])
+            j = j + 1
+        push(out, logistic_regression_predict_row(model, &row, threshold))
+        i = i + 1
+    return out
+
+fn main():
+    let X1 = [1.0, 2.0, 3.0, 4.0]
+    let y1 = [3.0, 5.0, 7.0, 9.0]
+    let lr = linear_regression_new(true)
+    let lr_fit = linear_regression_fit_1d(lr, &X1, &y1)
+    print("lr_coef=" + str(lr_fit.coef_[0]))
+    print("lr_intercept=" + str(lr_fit.intercept_))
+    let pred1 = linear_regression_predict_1d(&lr_fit, &X1)
+    print("lr_pred0=" + str(pred1[0]))
+
+    # 2-feature binary classification (row-major flat)
+    let X_rows = [1.0, 1.0, 1.0, 2.0, 2.0, 2.0, 2.0, 3.0]
+    let y_cls = [0, 0, 1, 1]
+    let clf = logistic_regression_new(0.1, 3000)
+    let clf_fit = logistic_regression_fit(clf, &X_rows, 2, &y_cls)
+    let preds = logistic_regression_predict(&clf_fit, &X_rows, 2, 0.5)
+    print("logreg_pred0=" + str(preds[0]))
+    print("logreg_pred3=" + str(preds[3]))
+
+
+
