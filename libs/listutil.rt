@@ -1,0 +1,57 @@
+# Port of common lodash-style list helpers.
+
+fn contains_int(xs: &List[Int], needle: Int) -> Bool:
+    for x in xs:
+        if x == needle:
+            return true
+    return false
+
+fn index_of_int(xs: &List[Int], needle: Int) -> Int:
+    let mut i = 0
+    for x in xs:
+        if x == needle:
+            return i
+        i = i + 1
+    return -1
+
+fn reverse_int(xs: &List[Int]) -> List[Int]:
+    let mut out: List[Int] = []
+    let mut i = len(xs) - 1
+    while i >= 0:
+        push(out, xs[i])
+        i = i - 1
+    return out
+
+fn take_int(xs: &List[Int], n: Int) -> List[Int]:
+    let mut out: List[Int] = []
+    let mut i = 0
+    for x in xs:
+        if i < n:
+            push(out, x)
+        i = i + 1
+    return out
+
+fn drop_int(xs: &List[Int], n: Int) -> List[Int]:
+    let mut out: List[Int] = []
+    let mut i = 0
+    for x in xs:
+        if i >= n:
+            push(out, x)
+        i = i + 1
+    return out
+
+fn count_int(xs: &List[Int], needle: Int) -> Int:
+    let mut n = 0
+    for x in xs:
+        if x == needle:
+            n = n + 1
+    return n
+
+fn main():
+    let xs = [1, 2, 3, 2, 4]
+    print(contains_int(&xs, 3))
+    print(index_of_int(&xs, 2))
+    print(reverse_int(&xs))
+    print(take_int(&xs, 3))
+    print(drop_int(&xs, 2))
+    print(count_int(&xs, 2))

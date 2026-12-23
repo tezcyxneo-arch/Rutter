@@ -79,7 +79,7 @@ rut run
 rut install package-name
 ```
 
-The current registry is local, under `.rutter/registry` in the user's home directory. Use `RUTTER_HOME` to select another location. A public registry and automatic conversion of arbitrary Python or Rust packages are not available yet. See [repository separation](docs/REPO_SEPARATION.md).
+The registry is local by default, under `.rutter/registry` in the user's home directory. Set `RUTTER_REGISTRY` to an HTTP(S) URL to install packages from a public/static registry (`<base>/<name>/versions.txt` and `<base>/<name>/<version>/...`). Use `RUTTER_HOME` to select the local cache location. Automatic conversion of arbitrary Python or Rust packages is not available yet. See [repository separation](docs/REPO_SEPARATION.md).
 
 ## Desktop projects
 
@@ -95,8 +95,8 @@ See [Projects](Projects/README.md) for the Snake and HelloWorld applications and
 
 - The Rust native backend requires `rustc`. The C backend covers a smaller scalar subset.
 - C ABI calls support selected types. Rust libraries need compatible C exports. The Python bridge requires Python and launches a process per call.
-- HTTP support currently covers plain HTTP text responses. HTTPS and a hosted package registry remain future work.
-- Verification checks a bounded range in the VM. It does not prove compiler correctness.
+- `http_get` supports `http://` and `https://` text responses.
+- `verify` supports formal symbolic proof (`rutter verify <file.rt> <fn>`) and bounded exhaustive checking (`rutter verify <file.rt> <fn> <min> <max>`). It does not prove compiler correctness.
 
 Read [verification](docs/VERIFICATION.md) and [production goals](docs/PRODUCTION_GOALS.md) for the current scope.
 
