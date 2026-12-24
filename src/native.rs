@@ -12,14 +12,14 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 const RUNTIME: &str = r#"
 #![allow(unused, unused_mut, unreachable_code)]
-trait Show { fn show(&self) -> String; }
+trait Show { fn show(&self) -> String; fn show_nested(&self) -> String { self.show() } }
 impl Show for i64 { fn show(&self) -> String { self.to_string() } }
 impl Show for f64 { fn show(&self) -> String { format!("{:?}", self) } }
 impl Show for bool { fn show(&self) -> String { self.to_string() } }
-impl Show for String { fn show(&self) -> String { self.clone() } }
+impl Show for String { fn show(&self) -> String { self.clone() } fn show_nested(&self) -> String { format!("{:?}", self) } }
 impl Show for () { fn show(&self) -> String { "()".into() } }
 impl<T: Show> Show for Vec<T> { fn show(&self) -> String {
-    format!("[{}]", self.iter().map(|v| v.show()).collect::<Vec<_>>().join(", "))
+    format!("[{}]", self.iter().map(|v| v.show_nested()).collect::<Vec<_>>().join(", "))
 } }
 trait Length { fn length(&self) -> i64; }
 impl Length for String { fn length(&self) -> i64 { self.chars().count() as i64 } }
@@ -120,6 +120,49 @@ fn read_expr(ctx: &Context, e: &Expr) -> Result<String, String> {
     }
 }
 
+// Build a variable or struct-field place expression without cloning.
+fn place_expr_opt(e: &Expr) -> Option<String> {
+    match e {
+        Expr::Var(n, _) => Some(format!("v_{}", n)),
+        Expr::Dot {
+            target,
+            name,
+            args: None,
+            ..
+        } => Some(format!("{}.f_{}", place_expr_opt(target)?, name)),
+        _ => None,
+    }
+}
+
+fn place_expr(e: &Expr) -> Result<String, String> {
+    place_expr_opt(e)
+        .ok_or_else(|| "Borrowing or list mutation requires a variable or struct field".into())
+}
+
+// Mutating list builtins accept a mutable place or an explicit `&mut place`.
+fn mutable_list_place(arg: &Expr) -> Result<String, String> {
+    match arg {
+        Expr::Ref {
+            mutable, target, ..
+        } => {
+            if *mutable {
+                place_expr(target)
+            } else {
+                Err("List mutation requires a mutable borrow (`&mut`)".into())
+            }
+        }
+        other => place_expr(other),
+    }
+}
+
+// Borrow an argument for a read-only operation, keeping variables in place.
+fn borrow_expr(ctx: &Context, e: &Expr) -> Result<String, String> {
+    match e {
+        Expr::Var(n, _) => Ok(format!("&v_{}", n)),
+        _ => Ok(format!("&({})", expr(ctx, e)?)),
+    }
+}
+
 fn expr(ctx: &Context, e: &Expr) -> Result<String, String> {
     Ok(match e {
         Expr::Int(n, _) => format!("({}i64)", n),
@@ -129,12 +172,11 @@ fn expr(ctx: &Context, e: &Expr) -> Result<String, String> {
         Expr::Var(n, _) => format!("v_{}.clone()", n),
         Expr::Ref {
             mutable, target, ..
-        } => {
-            let Expr::Var(name, _) = &**target else {
-                return Err("Borrowing requires a variable".into());
-            };
-            format!("&{}v_{}", if *mutable { "mut " } else { "" }, name)
-        }
+        } => format!(
+            "&{}{}",
+            if *mutable { "mut " } else { "" },
+            place_expr(target)?
+        ),
         Expr::StructLit { name, fields, .. } => format!(
             "t_{} {{ {} }}",
             name,
@@ -222,18 +264,173 @@ fn expr(ctx: &Context, e: &Expr) -> Result<String, String> {
             }
         }
         Expr::Call { name, args, .. } => {
-            if name == "push" || name == "pop" {
-                let Some(Expr::Var(var, _)) = args.first() else {
-                    return Err("List operation requires a variable".into());
-                };
-                return if name == "push" {
-                    Ok(format!("v_{}.push({})", var, expr(ctx, &args[1])?))
-                } else {
-                    Ok(format!(
-                        "v_{}.pop().expect(\"pop from an empty list\")",
-                        var
-                    ))
-                };
+            match name.as_str() {
+                "push" => {
+                    if args.len() != 2 {
+                        return Err("push expects 2 arguments".into());
+                    }
+                    let place = mutable_list_place(&args[0])?;
+                    return Ok(format!("{}.push({})", place, expr(ctx, &args[1])?));
+                }
+                "pop" => {
+                    if args.len() != 1 {
+                        return Err("pop expects 1 argument".into());
+                    }
+                    let place = mutable_list_place(&args[0])?;
+                    return Ok(format!(
+                        "{}.pop().expect(\"pop from an empty list\")",
+                        place
+                    ));
+                }
+                "list_insert" => {
+                    if args.len() != 3 {
+                        return Err("list_insert expects 3 arguments".into());
+                    }
+                    let place = mutable_list_place(&args[0])?;
+                    let index = expr(ctx, &args[1])?;
+                    let value = expr(ctx, &args[2])?;
+                    return Ok(format!(
+                        "{{ let __idx: i64 = {}; let __val = {}; let __len = {}.len() as i64; if __idx < 0 || __idx > __len {{ panic!(\"List index out of bounds: insert index {{}}, length {{}}\", __idx, __len); }} {}.insert(__idx as usize, __val); }}",
+                        index, value, place, place
+                    ));
+                }
+                "list_remove" => {
+                    if args.len() != 2 {
+                        return Err("list_remove expects 2 arguments".into());
+                    }
+                    let place = mutable_list_place(&args[0])?;
+                    let index = expr(ctx, &args[1])?;
+                    return Ok(format!(
+                        "{{ let __idx: i64 = {}; let __len = {}.len() as i64; if __idx < 0 || __idx >= __len {{ panic!(\"List index out of bounds: index {{}}, length {{}}\", __idx, __len); }} {}.remove(__idx as usize) }}",
+                        index, place, place
+                    ));
+                }
+                "list_reverse" => {
+                    if args.len() != 1 {
+                        return Err("list_reverse expects 1 argument".into());
+                    }
+                    let place = mutable_list_place(&args[0])?;
+                    return Ok(format!("{{ {}.reverse(); }}", place));
+                }
+                "list_clear" => {
+                    if args.len() != 1 {
+                        return Err("list_clear expects 1 argument".into());
+                    }
+                    let place = mutable_list_place(&args[0])?;
+                    return Ok(format!("{{ {}.clear(); }}", place));
+                }
+                "list_swap" => {
+                    if args.len() != 3 {
+                        return Err("list_swap expects 3 arguments".into());
+                    }
+                    let place = mutable_list_place(&args[0])?;
+                    let i = expr(ctx, &args[1])?;
+                    let j = expr(ctx, &args[2])?;
+                    return Ok(format!(
+                        "{{ let __i: i64 = {}; let __j: i64 = {}; let __len = {}.len() as i64; if __i < 0 || __i >= __len {{ panic!(\"List index out of bounds: index {{}}, length {{}}\", __i, __len); }} if __j < 0 || __j >= __len {{ panic!(\"List index out of bounds: index {{}}, length {{}}\", __j, __len); }} {}.swap(__i as usize, __j as usize); }}",
+                        i, j, place, place
+                    ));
+                }
+                "list_extend" => {
+                    if args.len() != 2 {
+                        return Err("list_extend expects 2 arguments".into());
+                    }
+                    let place = mutable_list_place(&args[0])?;
+                    let other = borrow_expr(ctx, &args[1])?;
+                    return Ok(format!(
+                        "{{ let __rutter_extend: Vec<_> = ({}).iter().cloned().collect(); {}.extend(__rutter_extend); }}",
+                        other, place
+                    ));
+                }
+                "list_slice" => {
+                    if args.len() != 3 {
+                        return Err("list_slice expects 3 arguments".into());
+                    }
+                    let start = expr(ctx, &args[1])?;
+                    let end = expr(ctx, &args[2])?;
+                    let prelude = match place_expr_opt(&args[0]) {
+                        Some(place) => format!(
+                            "let mut __a: i64 = {}; let mut __b: i64 = {}; let __src = &{}; ",
+                            start, end, place
+                        ),
+                        None => {
+                            let source = expr(ctx, &args[0])?;
+                            format!(
+                                "let __src_owned = {}; let mut __a: i64 = {}; let mut __b: i64 = {}; let __src = &__src_owned; ",
+                                source, start, end
+                            )
+                        }
+                    };
+                    return Ok(format!(
+                        "{{ {}let __len = __src.len() as i64; if __a < 0 {{ __a = __len + __a; }} if __b < 0 {{ __b = __len + __b; }} if __a < 0 {{ __a = 0; }} if __b < 0 {{ __b = 0; }} if __a > __len {{ __a = __len; }} if __b > __len {{ __b = __len; }} if __b < __a {{ __b = __a; }} __src.iter().skip(__a as usize).take((__b - __a) as usize).cloned().collect::<Vec<_>>() }}",
+                        prelude
+                    ));
+                }
+                "list_contains" => {
+                    if args.len() != 2 {
+                        return Err("list_contains expects 2 arguments".into());
+                    }
+                    let needle = expr(ctx, &args[1])?;
+                    let prelude = match place_expr_opt(&args[0]) {
+                        Some(place) => {
+                            format!("let __needle = {}; let __src = &{}; ", needle, place)
+                        }
+                        None => {
+                            let source = expr(ctx, &args[0])?;
+                            format!(
+                                "let __src_owned = {}; let __needle = {}; let __src = &__src_owned; ",
+                                source, needle
+                            )
+                        }
+                    };
+                    return Ok(format!(
+                        "{{ {}__src.iter().any(|__item| __item == &__needle) }}",
+                        prelude
+                    ));
+                }
+                "list_index_of" => {
+                    if args.len() != 2 {
+                        return Err("list_index_of expects 2 arguments".into());
+                    }
+                    let needle = expr(ctx, &args[1])?;
+                    let prelude = match place_expr_opt(&args[0]) {
+                        Some(place) => {
+                            format!("let __needle = {}; let __src = &{}; ", needle, place)
+                        }
+                        None => {
+                            let source = expr(ctx, &args[0])?;
+                            format!(
+                                "let __src_owned = {}; let __needle = {}; let __src = &__src_owned; ",
+                                source, needle
+                            )
+                        }
+                    };
+                    return Ok(format!(
+                        "{{ {}let mut __found: i64 = -1; for (__i, __item) in __src.iter().enumerate() {{ if __item == &__needle {{ __found = __i as i64; break; }} }} __found }}",
+                        prelude
+                    ));
+                }
+                "str_join" => {
+                    if args.len() != 2 {
+                        return Err("str_join expects 2 arguments".into());
+                    }
+                    let sep = expr(ctx, &args[1])?;
+                    let prelude = match place_expr_opt(&args[0]) {
+                        Some(place) => format!("let __sep = {}; let __src = &{}; ", sep, place),
+                        None => {
+                            let source = expr(ctx, &args[0])?;
+                            format!(
+                                "let __src_owned = {}; let __sep = {}; let __src = &__src_owned; ",
+                                source, sep
+                            )
+                        }
+                    };
+                    return Ok(format!(
+                        "{{ {}__src.iter().map(|__item: &String| __item.as_str()).collect::<Vec<_>>().join(__sep.as_str()) }}",
+                        prelude
+                    ));
+                }
+                _ => {}
             }
             let args: Vec<String> = if matches!(name.as_str(), "print" | "len" | "str") {
                 args.iter()
@@ -611,7 +808,7 @@ fn generate(program: &Program) -> Result<String, String> {
         fields.sort_by(|a, b| a.name.cmp(&b.name));
         for field in fields {
             out.push_str(&format!(
-                "parts.push(format!(\"{}: {{}}\", self.f_{}.show()));",
+                "parts.push(format!(\"{}: {{}}\", self.f_{}.show_nested()));",
                 field.name, field.name
             ));
         }
@@ -649,7 +846,7 @@ fn generate(program: &Program) -> Result<String, String> {
                     .collect::<Vec<_>>();
                 let parts = names
                     .iter()
-                    .map(|n| format!("{}.show()", n))
+                    .map(|n| format!("{}.show_nested()", n))
                     .collect::<Vec<_>>()
                     .join(",");
                 out.push_str(&format!(

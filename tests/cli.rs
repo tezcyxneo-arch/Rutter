@@ -990,6 +990,289 @@ fn error_ai_builtin_rejects_integer_lists() {
     );
 }
 
+const LIST_AND_STRING_BUILTINS_PROGRAM: &str = r#"struct Bag:
+    items: List[Int]
+
+fn mutate(xs: &mut List[Int]) -> Int:
+    list_insert(xs, 1, 99)
+    list_reverse(xs)
+    list_swap(xs, 0, len(xs) - 1)
+    let removed = list_remove(xs, 0)
+    list_extend(xs, [7, 8])
+    list_extend(xs, xs)
+    print("mutated:", xs)
+    list_clear(xs)
+    return removed
+
+fn describe(xs: &List[Int], words: &List[Str]) -> Str:
+    let summary = str_join(words, ":")
+    return summary
+
+fn main():
+    let mut xs: List[Int] = [1, 2, 3]
+    list_insert(xs, 3, 4)
+    print("insert:", xs)
+    let removed = list_remove(xs, 1)
+    print("remove:", removed, xs)
+    list_swap(xs, 0, 2)
+    print("swap:", xs)
+    list_reverse(xs)
+    print("reverse:", xs)
+    list_extend(xs, [5, 6])
+    print("extend:", xs)
+    list_extend(xs, xs)
+    print("self-extend:", xs)
+    print("query:", list_contains(xs, 5), list_contains(xs, 99), list_index_of(xs, 6), list_index_of(xs, 99))
+    print("slice:", list_slice(xs, 1, 4), list_slice(xs, -3, 100), list_slice(xs, 4, 2), list_slice(xs, -100, 2))
+    let mut words: List[Str] = ["alpha", "beta", "gamma"]
+    let sep = "-"
+    print("join:", str_join(words, sep), "empty:", str_join([], ","))
+    print("kept:", words, len(words), sep)
+    print("describe:", describe(&xs, &words))
+    let needle = "beta"
+    print("word query:", list_contains(words, needle), list_index_of(words, needle), needle)
+    let mut bag = Bag { items: [1, 2] }
+    list_reverse(bag.items)
+    list_extend(bag.items, [3])
+    print("field:", bag.items, list_contains(bag.items, 3), list_slice(bag.items, 0, 2))
+    print("mutate result:", mutate(&mut xs), len(xs))
+    list_clear(words)
+    print("cleared:", words, len(words))
+    let flag = true
+    print("bang:", !flag, !!flag, !(1 == 1), 1 != 2, !flag == false, !false and true)
+"#;
+
+const LIST_AND_STRING_BUILTINS_OUTPUT: &str = "insert: [1, 2, 3, 4]\nremove: 2 [1, 3, 4]\nswap: [4, 3, 1]\nreverse: [1, 3, 4]\nextend: [1, 3, 4, 5, 6]\nself-extend: [1, 3, 4, 5, 6, 1, 3, 4, 5, 6]\nquery: true false 4 -1\nslice: [3, 4, 5] [4, 5, 6] [] [1, 3]\njoin: alpha-beta-gamma empty: \nkept: [\"alpha\", \"beta\", \"gamma\"] 3 -\ndescribe: alpha:beta:gamma\nword query: true 1 beta\nfield: [2, 1, 3] true [2, 1]\nmutated: [5, 4, 3, 1, 6, 5, 4, 3, 99, 6, 7, 8, 5, 4, 3, 1, 6, 5, 4, 3, 99, 6, 7, 8]\nmutate result: 1 0\ncleared: [] 0\nbang: false true false true true true\n";
+
+#[test]
+fn list_and_string_builtins_vm() {
+    let o = run_source("list_string_builtins", LIST_AND_STRING_BUILTINS_PROGRAM);
+    assert!(o.status.success(), "{}", stderr(&o));
+    assert_eq!(stdout(&o), LIST_AND_STRING_BUILTINS_OUTPUT);
+}
+
+#[test]
+fn native_list_and_string_builtins_match_vm() {
+    let dir = std::env::temp_dir().join(format!(
+        "rutter_list_builtins_native_{}",
+        std::process::id()
+    ));
+    fs::create_dir_all(&dir).unwrap();
+    let source = dir.join("program.rt");
+    let binary = dir.join(format!("program{}", std::env::consts::EXE_SUFFIX));
+    fs::write(&source, LIST_AND_STRING_BUILTINS_PROGRAM).unwrap();
+    let vm = rutter().arg("run").arg(&source).output().unwrap();
+    assert!(vm.status.success(), "{}", stderr(&vm));
+    let build = rutter()
+        .arg("build")
+        .arg(&source)
+        .arg(&binary)
+        .output()
+        .unwrap();
+    assert!(build.status.success(), "{}", stderr(&build));
+    let native = Command::new(&binary).output().unwrap();
+    assert!(native.status.success(), "{}", stderr(&native));
+    assert_eq!(stdout(&native), stdout(&vm));
+    assert_eq!(stdout(&native), LIST_AND_STRING_BUILTINS_OUTPUT);
+    remove_build_artifacts(&binary);
+    fs::remove_file(source).unwrap();
+    let _ = fs::remove_dir(dir);
+}
+
+#[test]
+fn list_read_only_builtin_evaluation_order_matches_vm() {
+    let source = r#"fn append(xs: &mut List[Int], value: Int) -> Int:
+    push(xs, value)
+    return value
+
+fn main():
+    let mut xs = [1, 2]
+    print("slice:", list_slice(xs, append(&mut xs, 2), 3), xs)
+    print("contains:", list_contains(xs, append(&mut xs, 5)), xs)
+    print("index:", list_index_of(xs, append(&mut xs, 7)), xs)
+"#;
+    let expected = "slice: [2] [1, 2, 2]\ncontains: true [1, 2, 2, 5]\nindex: 4 [1, 2, 2, 5, 7]\n";
+    let vm = run_source("list_builtin_order_vm", source);
+    assert!(vm.status.success(), "{}", stderr(&vm));
+    assert_eq!(stdout(&vm), expected);
+    let dir = std::env::temp_dir().join(format!(
+        "rutter_list_builtin_order_native_{}",
+        std::process::id()
+    ));
+    fs::create_dir_all(&dir).unwrap();
+    let source_path = dir.join("program.rt");
+    let binary = dir.join(format!("program{}", std::env::consts::EXE_SUFFIX));
+    fs::write(&source_path, source).unwrap();
+    let build = rutter()
+        .arg("build")
+        .arg(&source_path)
+        .arg(&binary)
+        .output()
+        .unwrap();
+    assert!(build.status.success(), "{}", stderr(&build));
+    let native = Command::new(&binary).output().unwrap();
+    assert!(native.status.success(), "{}", stderr(&native));
+    assert_eq!(stdout(&native), expected);
+    remove_build_artifacts(&binary);
+    fs::remove_file(source_path).unwrap();
+    let _ = fs::remove_dir(dir);
+}
+
+#[test]
+fn list_builtin_borrow_and_mutation_errors() {
+    assert_compile_error(
+        "list_insert_immutable",
+        "fn main():\n    let xs = [1, 2]\n    list_insert(xs, 0, 3)\n",
+        "immutable",
+    );
+    assert_compile_error(
+        "list_reverse_shared_ref",
+        "fn touch(xs: &List[Int]):\n    list_reverse(xs)\n\nfn main():\n    let xs = [1, 2]\n    touch(&xs)\n",
+        "cannot modify it with `list_reverse`",
+    );
+    assert_compile_error(
+        "list_clear_shared_ref",
+        "fn touch(xs: &List[Int]):\n    list_clear(xs)\n\nfn main():\n    let xs = [1, 2]\n    touch(&xs)\n",
+        "cannot modify it with `list_clear`",
+    );
+    assert_compile_error(
+        "list_extend_shared_ref",
+        "fn touch(xs: &List[Int]):\n    list_extend(xs, xs)\n\nfn main():\n    let xs = [1, 2]\n    touch(&xs)\n",
+        "cannot modify it with `list_extend`",
+    );
+    assert_compile_error(
+        "list_swap_immutable",
+        "fn main():\n    let xs = [1, 2]\n    list_swap(xs, 0, 1)\n",
+        "immutable",
+    );
+    assert_compile_error(
+        "list_remove_immutable",
+        "fn main():\n    let xs = [1, 2]\n    let x = list_remove(xs, 0)\n    print(x)\n",
+        "immutable",
+    );
+}
+
+#[test]
+fn list_builtin_type_and_arity_errors() {
+    assert_compile_error(
+        "list_insert_bad_index",
+        "fn main():\n    let mut xs = [1, 2]\n    list_insert(xs, \"zero\", 3)\n",
+        "expects an Int index",
+    );
+    assert_compile_error(
+        "list_insert_bad_value",
+        "fn main():\n    let mut xs = [1, 2]\n    list_insert(xs, 0, \"three\")\n",
+        "expects a value of type `Int`",
+    );
+    assert_compile_error(
+        "list_remove_arity",
+        "fn main():\n    let mut xs = [1, 2]\n    let x = list_remove(xs, 0, 1)\n    print(x)\n",
+        "expects 2 arguments, got 3",
+    );
+    assert_compile_error(
+        "list_slice_bad_list",
+        "fn main():\n    print(list_slice(\"abc\", 0, 1))\n",
+        "expects a List as first argument",
+    );
+    assert_compile_error(
+        "list_slice_bad_index",
+        "fn main():\n    let xs = [1, 2]\n    print(list_slice(xs, 0.5, 1))\n",
+        "expects (List, Int, Int)",
+    );
+    assert_compile_error(
+        "list_contains_bad_value",
+        "fn main():\n    let xs = [1, 2]\n    print(list_contains(xs, \"2\"))\n",
+        "expects an element of type `Int`",
+    );
+    assert_compile_error(
+        "str_join_bad_list",
+        "fn main():\n    print(str_join([1, 2], \",\"))\n",
+        "expects List[Str] as first argument",
+    );
+    assert_compile_error(
+        "str_join_bad_separator",
+        "fn main():\n    print(str_join([\"a\", \"b\"], 1))\n",
+        "expects a Str separator",
+    );
+    assert_compile_error(
+        "list_extend_bad_source",
+        "fn main():\n    let mut xs = [1, 2]\n    list_extend(xs, [\"a\"])\n",
+        "expects List[Int] as second argument",
+    );
+    assert_compile_error(
+        "not_bang_non_bool",
+        "fn main():\n    print(!1)\n",
+        "requires Bool",
+    );
+}
+
+#[test]
+fn list_builtin_runtime_bounds_errors() {
+    for (name, source, expected) in [
+        (
+            "insert_bounds_hi",
+            "fn main():\n    let mut xs = [1, 2, 3]\n    list_insert(xs, 4, 9)\n",
+            "insert index 4, length 3",
+        ),
+        (
+            "insert_bounds_neg",
+            "fn main():\n    let mut xs = [1, 2, 3]\n    list_insert(xs, -1, 9)\n",
+            "insert index -1, length 3",
+        ),
+        (
+            "remove_bounds",
+            "fn main():\n    let mut xs = [1, 2, 3]\n    let x = list_remove(xs, 3)\n    print(x)\n",
+            "index 3, length 3",
+        ),
+        (
+            "swap_bounds",
+            "fn main():\n    let mut xs = [1, 2, 3]\n    list_swap(xs, 0, 3)\n",
+            "index 3, length 3",
+        ),
+    ] {
+        let o = run_source(name, source);
+        assert!(!o.status.success(), "{} unexpectedly succeeded", name);
+        let err = stderr(&o);
+        assert!(
+            err.contains("List index out of bounds") && err.contains(expected),
+            "expected bounds error `{}` for {}, got:\n{}",
+            expected,
+            name,
+            err
+        );
+    }
+}
+
+#[test]
+fn list_and_string_builtins_rejected_by_unsupported_backends() {
+    let dir = std::env::temp_dir().join(format!("rutter_builtin_backend_{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let source = dir.join("main.rt");
+    fs::write(
+        &source,
+        "fn main():\n    let mut xs = [1, 2]\n    list_insert(xs, 0, 3)\n    print(xs)\n",
+    )
+    .unwrap();
+    let c = rutter()
+        .arg("emit-c")
+        .arg(&source)
+        .arg(dir.join("main.c"))
+        .output()
+        .unwrap();
+    assert!(!c.status.success());
+    assert!(stderr(&c).contains("C backend does not support"));
+    let js = rutter()
+        .arg("build-js")
+        .arg(&source)
+        .arg(dir.join("main.js"))
+        .output()
+        .unwrap();
+    assert!(!js.status.success());
+    assert!(stderr(&js).contains("Unsupported JavaScript builtin: list_insert"));
+    fs::remove_file(source).unwrap();
+    let _ = fs::remove_dir(dir);
+}
+
 #[test]
 fn native_matches_vm() {
     let dir = std::env::temp_dir().join(format!("rutter_native_test_{}", std::process::id()));

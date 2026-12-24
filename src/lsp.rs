@@ -169,7 +169,7 @@ pub fn serve() -> io::Result<()> {
                 reply = false;
             }
             "textDocument/completion" => {
-                let mut names = words("fn let mut if elif else while for in return struct enum match break continue pass Int Float Bool Str List Option Result requires ensures assert print len");
+                let mut names = words("fn let mut if elif else while for in return struct enum match break continue pass not Int Float Bool Str List Option Result requires ensures print len push pop list_insert list_remove list_reverse list_clear list_extend list_slice list_contains list_index_of list_swap str_join");
                 if let Some(text) = params["textDocument"]["uri"]
                     .as_str()
                     .and_then(|u| documents.get(u))
