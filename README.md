@@ -68,7 +68,7 @@ The C backend supports integer, Boolean and string values, functions, conditiona
 
 ## Package management
 
-[`rut`](https://github.com/tezcyxneo-arch/rut) is the separately maintained Rutter package manager. It provides project creation, dependency installation, locking and compiler commands.
+[`rut`](https://github.com/tezcyxneo-arch/rut) 1.0 is the separately maintained Rutter package manager. It provides project creation, dependency installation, updates, removal, inspection, locking and compiler commands.
 
 After installing `rut` and `rutter` on your PATH:
 
