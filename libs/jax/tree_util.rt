@@ -8,11 +8,6 @@ fn abs_float(x: Float) -> Float:
         return 0.0 - x
     return x
 
-fn relu(x: Float) -> Float:
-    if x > 0.0:
-        return x
-    return 0.0
-
 fn reduce_sum(xs: &List[Float]) -> Float:
     let mut total = 0.0
     let mut i = 0

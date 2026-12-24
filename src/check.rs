@@ -813,7 +813,11 @@ impl<'a> FnChecker<'a> {
                     self.push_scope();
                     self.check_stmts(b)?;
                     self.pop_scope();
-                    outcomes.push(self.scopes.clone());
+                    // A branch that always returns never reaches the merge point;
+                    // its moves must not taint variables used after the `if`.
+                    if !stmts_always_return(b) {
+                        outcomes.push(self.scopes.clone());
+                    }
                 }
                 match else_body {
                     Some(eb) => {
@@ -821,7 +825,9 @@ impl<'a> FnChecker<'a> {
                         self.push_scope();
                         self.check_stmts(eb)?;
                         self.pop_scope();
-                        outcomes.push(self.scopes.clone());
+                        if !stmts_always_return(eb) {
+                            outcomes.push(self.scopes.clone());
+                        }
                     }
                     None => outcomes.push(base.clone()),
                 }
@@ -1444,7 +1450,9 @@ impl<'a> FnChecker<'a> {
             }
             self.check_stmts(&arm.body)?;
             self.pop_scope();
-            outcomes.push(self.scopes.clone());
+            if !stmts_always_return(&arm.body) {
+                outcomes.push(self.scopes.clone());
+            }
         }
         self.scopes = base.clone();
         if !has_catchall {
@@ -2724,8 +2732,8 @@ impl<'a> FnChecker<'a> {
             }
             "dot" => {
                 require_argc(name, args, 2, pos)?;
-                let a = self.check_expr(&args[0], None)?;
-                let b = self.check_expr(&args[1], None)?;
+                let a = self.check_borrow_expr(&args[0], None)?;
+                let b = self.check_borrow_expr(&args[1], None)?;
                 let a = self.info.deref(&a).clone();
                 let b = self.info.deref(&b).clone();
                 if a != Type::List(Box::new(Type::Float)) || b != Type::List(Box::new(Type::Float))
@@ -2736,7 +2744,7 @@ impl<'a> FnChecker<'a> {
             }
             "argmax" => {
                 require_argc(name, args, 1, pos)?;
-                let t = self.check_expr(&args[0], None)?;
+                let t = self.check_borrow_expr(&args[0], None)?;
                 let t = self.info.deref(&t).clone();
                 if t != Type::List(Box::new(Type::Float)) {
                     return Err(Error::at("`argmax` expects List[Float]", args[0].pos()));
@@ -2745,7 +2753,7 @@ impl<'a> FnChecker<'a> {
             }
             "softmax" => {
                 require_argc(name, args, 1, pos)?;
-                let t = self.check_expr(&args[0], None)?;
+                let t = self.check_borrow_expr(&args[0], None)?;
                 let t = self.info.deref(&t).clone();
                 if t != Type::List(Box::new(Type::Float)) {
                     return Err(Error::at("`softmax` expects List[Float]", args[0].pos()));

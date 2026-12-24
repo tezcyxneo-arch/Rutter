@@ -15,8 +15,11 @@ fn waveform(samples: List[Float], sample_rate: Int) -> Waveform:
     return Waveform { samples: samples, sample_rate: sample_rate }
 
 fn resample_naive(w: &Waveform, new_sample_rate: Int) -> Waveform:
-    # Stub: keep samples but change metadata (real resampling not implemented).
-    return Waveform { samples: w.samples, sample_rate: new_sample_rate }
+    # Stub: keep a copy of the samples with new metadata (real resampling is not implemented).
+    let mut samples: List[Float] = []
+    for s in w.samples:
+        push(samples, s)
+    return Waveform { samples: samples, sample_rate: new_sample_rate }
 
 fn amplitude_to_db(samples: &List[Float]) -> List[Float]:
     # Simplified dB scale: 20*log10(abs(x)+eps)

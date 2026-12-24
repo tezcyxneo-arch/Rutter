@@ -50,14 +50,6 @@ fn transpose(m: &Matrix) -> Matrix:
         c = c + 1
     return Matrix { data: out, rows: m.cols, cols: m.rows }
 
-fn dot(a: &List[Float], b: &List[Float]) -> Float:
-    let mut total = 0.0
-    let mut i = 0
-    while i < len(a):
-        total = total + a[i] * b[i]
-        i = i + 1
-    return total
-
 fn vector_norm(xs: &List[Float]) -> Float:
     let mut sumsq = 0.0
     for x in xs:
@@ -121,7 +113,7 @@ fn main():
     print("transpose:", t.data)
     let v1 = [1.0, 2.0, 3.0]
     let v2 = [4.0, 5.0, 6.0]
-    print("dot:", dot(&v1, &v2))
+    print("dot:", dot(v1, v2))
     print("norm:", vector_norm(&v1))
     print("normalize:", normalize(&v1))
     let id = eye(3)

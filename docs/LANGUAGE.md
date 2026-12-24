@@ -56,6 +56,10 @@ fn main():
     print(xs)   # error: xs was moved
 ```
 
+Branches that always `return` do not contribute moved bindings to the merge
+point after an `if` or `match`. Branches that can fall through still merge
+their moves conservatively.
+
 ## Borrowing and lifetimes
 
 Rutter borrows are lexical and scope-checked at compile time. There are no user-written lifetime parameters.
@@ -96,6 +100,13 @@ fn main():
 - A missing return on a non-`Unit` path is a compile-time error.
 - Methods are declared as functions with a `self` parameter and called with field-call syntax (`obj.method(...)`).
 - `self` must be an explicit reference parameter (`self: &T` or `self: &mut T`).
+
+## Built-in AI and math helpers
+
+- `relu`, `sigmoid`, and `tanh` transform a `Float`.
+- `dot`, `argmax`, and `softmax` take `List[Float]` arguments by borrow and do
+  not move the caller's list.
+- Built-in names cannot be redefined by user functions.
 
 ## Control flow
 

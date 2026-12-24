@@ -32,13 +32,6 @@ fn log(x: Float) -> Float:
         i = i + 1
     return y
 
-fn sigmoid(x: Float) -> Float:
-    if x >= 0.0:
-        let z = exp(-x)
-        return 1.0 / (1.0 + z)
-    let z = exp(x)
-    return z / (1.0 + z)
-
 fn softplus(x: Float) -> Float:
     # log(1+exp(x))
     if x > 20.0:

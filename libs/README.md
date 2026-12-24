@@ -1,6 +1,9 @@
 # Ports
 
-Small Rutter ports of popular library ideas:
+Small Rutter ports of popular library ideas. Every `.rt` file under `libs/` is
+checked and executed by the `all_library_ports_check_and_run` integration test.
+
+## Core utilities
 
 - `leftpad.rt` — port of the npm `left-pad` string padding helpers (`left_pad`, `right_pad`, `repeat`).
 - `stats.rt` — port of simple-statistics-style integer helpers (`sum`, `mean_int`, `min_int`, `max_int`, `range_int`, `variance_scaled`).
@@ -8,16 +11,33 @@ Small Rutter ports of popular library ideas:
 - `mathlib.rt` — port of common Python/C math helpers (`gcd`, `lcm`, `pow_int`, `factorial`, `is_prime`, `clamp`, `sign`).
 - `algo.rt` — port of common algorithm utilities (`linear_search`, `binary_search`, `is_sorted`, `bubble_sort`, `unique_sorted`).
 - `deque.rt` — port of common queue/stack helpers over lists (`queue_push`, `queue_pop_front`, `stack_push`, `stack_pop`).
-- `ai.rt` — small AI/ML vector helpers (`dot`, `mean_f`, `l1_distance`, `linear_score`, `predict_label`, `relu`, `clamp01`).
-- `metrics.rt` — small AI evaluation metrics (`mse`, `mae`, `accuracy`, `argmax`).
+- `ai.rt` — small AI/ML vector helpers (`mean_f`, `l1_distance`, `linear_score`, `predict_label`, `clamp01`).
+- `metrics.rt` — small AI evaluation metrics (`mse`, `mae`, `accuracy`).
 
-Run:
+`dot`, `argmax`, `softmax`, `relu`, `sigmoid`, and `tanh` are compiler built-ins.
+The AI ports use those built-ins directly instead of redefining them. `dot`,
+`argmax`, and `softmax` borrow `List[Float]` arguments, so the caller keeps
+ownership of its lists.
+
+## AI framework ports
+
+- `jax/` — JAX-style `lax`, `numpy`, `nn`, `linalg`, `scipy`, `random`, `functional`, and `tree_util` helpers.
+- `rttorch/` — PyTorch-style tensors, autograd, neural-network ops, optimizers, data loading, serialization, audio, and utilities.
+- `burn/` — Burn-style tensors, modules, layers, losses, optimizers, and training loops.
+- `candle/` — Candle-style tensors, convolution, embeddings, datasets, and models.
+- `tensorflow/` — TensorFlow/Keras-style tensors, layers, losses, metrics, optimizers, and saved models.
+- `sklearn/` — scikit-learn-style linear models, preprocessing, metrics, and model selection.
+- `langchain/` — LangChain-style prompts, chains, memory, retrievers, and document helpers.
+- `transformers/` — Transformer configuration, attention, activations, generation, and tokenizer helpers.
+
+## Run
 
 ```powershell
-./target/release/rutter.exe run libs/leftpad.rt
-./target/release/rutter.exe run libs/stats.rt
-./target/release/rutter.exe run libs/listutil.rt
-./target/release/rutter.exe run libs/mathlib.rt
-./target/release/rutter.exe run libs/algo.rt
-./target/release/rutter.exe run libs/deque.rt
+./target/release/rutter.exe run libs/ai.rt
+./target/release/rutter.exe run libs/metrics.rt
+./target/release/rutter.exe run libs/jax/numpy.rt
+./target/release/rutter.exe run libs/rttorch/autograd.rt
+./target/release/rutter.exe check libs/jax/functional.rt
 ```
+
+Run `cargo test --locked` to check and execute every port module.

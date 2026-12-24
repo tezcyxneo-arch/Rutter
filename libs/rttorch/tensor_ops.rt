@@ -169,10 +169,16 @@ fn argmax_tensor(t: &Tensor1D) -> Int:
 
 fn reshape_1d_to_2d(t: &Tensor1D, rows: Int, cols: Int) -> Tensor2D:
     # torch.reshape/view like helper
-    return Tensor2D { data: t.data, rows: rows, cols: cols }
+    let mut values: List[Float] = []
+    for x in t.data:
+        push(values, x)
+    return Tensor2D { data: values, rows: rows, cols: cols }
 
 fn flatten_2d(t: &Tensor2D) -> Tensor1D:
-    return Tensor1D { data: t.data }
+    let mut values: List[Float] = []
+    for x in t.data:
+        push(values, x)
+    return Tensor1D { data: values }
 
 fn main():
     print("== rttorch.tensor_ops demo ==")
