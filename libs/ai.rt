@@ -1,13 +1,5 @@
 # Small AI/ML helper port (vector math, scoring, normalization helpers).
 
-fn dot(xs: &List[Float], ys: &List[Float]) -> Float:
-    let mut total = 0.0
-    let mut i = 0
-    while i < len(xs):
-        total = total + xs[i] * ys[i]
-        i = i + 1
-    return total
-
 fn sum_f(xs: &List[Float]) -> Float:
     let mut total = 0.0
     for x in xs:
@@ -45,16 +37,11 @@ fn clamp01(x: Float) -> Float:
         return 1.0
     return x
 
-fn relu(x: Float) -> Float:
-    if x < 0.0:
-        return 0.0
-    return x
-
 fn main():
     let xs = [1.0, 2.0, 3.0]
     let ys = [0.5, 1.0, 1.5]
     let w = [0.2, 0.1, -0.3]
-    print(dot(&xs, &ys))
+    print(dot(xs, ys))
     print(mean_f(&xs))
     print(l1_distance(&xs, &ys))
     print(predict_label(&xs, &w, 0.0))

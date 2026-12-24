@@ -1,5 +1,5 @@
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Output};
 
 fn rutter() -> Command {
@@ -509,6 +509,44 @@ fn error_push_immutable_list() {
 }
 
 #[test]
+fn returning_branch_moves_do_not_taint_if_continuation() {
+    let o = run_source(
+        "if_return_merge",
+        "fn build(x: Int) -> List[Float]:\n    let mut out: List[Float] = []\n    if x < 0:\n        return out\n    push(out, 1.0)\n    return out\n\nfn main():\n    print(build(1))\n",
+    );
+    assert!(o.status.success(), "{}", stderr(&o));
+    assert_eq!(stdout(&o).trim(), "[1.0]");
+}
+
+#[test]
+fn error_moving_branch_still_taints_if_continuation() {
+    assert_compile_error(
+        "if_move_merge",
+        "fn f(x: Int) -> Int:\n    let xs = [1]\n    if x > 0:\n        let ys = xs\n    return len(xs)\n\nfn main():\n    print(f(1))\n",
+        "was moved",
+    );
+}
+
+#[test]
+fn returning_match_arms_do_not_taint_match_continuation() {
+    let o = run_source(
+        "match_return_merge",
+        "enum Choice:\n    Early\n    Later\n\nfn build(c: Choice) -> List[Float]:\n    let mut out: List[Float] = []\n    match c:\n        Choice.Early:\n            return out\n        Choice.Later:\n            push(out, 2.0)\n    return out\n\nfn main():\n    print(build(Choice.Later))\n",
+    );
+    assert!(o.status.success(), "{}", stderr(&o));
+    assert_eq!(stdout(&o).trim(), "[2.0]");
+}
+
+#[test]
+fn error_moving_match_arm_still_taints_match_continuation() {
+    assert_compile_error(
+        "match_move_merge",
+        "enum Choice:\n    A\n    B\n\nfn f(c: Choice) -> Int:\n    let xs = [1]\n    match c:\n        Choice.A:\n            let ys = xs\n        Choice.B:\n            print(1)\n    return len(xs)\n\nfn main():\n    print(f(Choice.A))\n",
+        "was moved",
+    );
+}
+
+#[test]
 fn error_assign_immutable_variable() {
     assert_compile_error(
         "immut_assign",
@@ -922,6 +960,37 @@ fn numeric_builtins() {
 }
 
 #[test]
+fn ai_builtins_borrow_list_arguments() {
+    let o = run_source(
+        "ai_builtin_borrow",
+        "fn score(a: &List[Float], b: &List[Float]) -> Float:\n    return dot(a, b)\n\nfn main():\n    let xs = [1.0, 2.0]\n    let ys = [3.0, 4.0]\n    print(dot(xs, ys), score(&xs, &ys), argmax(xs), softmax(xs))\n    print(len(xs), len(ys))\n",
+    );
+    assert!(o.status.success(), "{}", stderr(&o));
+    assert_eq!(
+        stdout(&o),
+        "11.0 11.0 1 [0.2689414213699951, 0.7310585786300049]\n2 2\n"
+    );
+}
+
+#[test]
+fn error_ai_builtin_rejects_moved_list() {
+    assert_compile_error(
+        "ai_builtin_moved",
+        "fn main():\n    let xs = [1.0]\n    let ys = [2.0]\n    let taken = xs\n    print(dot(xs, ys))\n",
+        "was moved",
+    );
+}
+
+#[test]
+fn error_ai_builtin_rejects_integer_lists() {
+    assert_compile_error(
+        "ai_builtin_type",
+        "fn main():\n    print(dot([1, 2], [3, 4]))\n",
+        "expects (List[Float], List[Float])",
+    );
+}
+
+#[test]
 fn native_matches_vm() {
     let dir = std::env::temp_dir().join(format!("rutter_native_test_{}", std::process::id()));
     fs::create_dir_all(&dir).unwrap();
@@ -1158,6 +1227,49 @@ fn standard_modules() {
     let out = run_source("std_modules", "use math\nuse stats\n\nfn main():\n    let xs = [2, 4, 6]\n    print(pow_int(2, 5), clamp_int(12, 0, 10), sum_int(&xs), mean_int(&xs))\n");
     assert!(out.status.success(), "{}", stderr(&out));
     assert_eq!(stdout(&out).trim(), "32 10 12 4.0");
+}
+
+fn collect_rutter_sources(dir: &Path, out: &mut Vec<PathBuf>) {
+    let mut entries: Vec<PathBuf> = fs::read_dir(dir)
+        .unwrap_or_else(|e| panic!("could not read {}: {}", dir.display(), e))
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    entries.sort();
+    for path in entries {
+        if path.is_dir() {
+            collect_rutter_sources(&path, out);
+        } else if path.extension().and_then(|ext| ext.to_str()) == Some("rt") {
+            out.push(path);
+        }
+    }
+}
+
+#[test]
+fn all_library_ports_check_and_run() {
+    let libs = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("libs");
+    let mut files = Vec::new();
+    collect_rutter_sources(&libs, &mut files);
+    assert!(
+        files.len() >= 100,
+        "expected the full port library, found {}",
+        files.len()
+    );
+    for file in files {
+        let check = rutter().arg("check").arg(&file).output().unwrap();
+        assert!(
+            check.status.success(),
+            "check failed for {}:\n{}",
+            file.display(),
+            stderr(&check)
+        );
+        let run = rutter().arg("run").arg(&file).output().unwrap();
+        assert!(
+            run.status.success(),
+            "run failed for {}:\n{}",
+            file.display(),
+            stderr(&run)
+        );
+    }
 }
 
 #[test]
