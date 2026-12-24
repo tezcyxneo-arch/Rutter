@@ -1,6 +1,6 @@
 # Repository separation
 
-Rutter contains the compiler, VM, standard library, editor tools, and examples. `rut` is a separate package manager with its own Cargo manifest, lockfile, source, and tests.
+Rutter contains the compiler, VM, standard library, editor tools, and examples. `rut` is a separate package manager with its own Cargo manifest, lockfile, source, and tests. Its current stable release is 1.0.0.
 
 The compiler contains a versioned snapshot of `rut/src/lib.rs` at `src/rut_api.rs`. The two repositories can build independently. When changing the package API, synchronize the snapshot from the package manager checkout.
 
