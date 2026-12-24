@@ -1,7 +1,8 @@
-//! Rutter package manifests and local registry management.
+//! Rutter package manifests and local/remote registry management.
 use std::collections::{BTreeMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::process::Command;
 
 #[derive(Debug)]
 pub struct Manifest {
@@ -25,16 +26,122 @@ fn valid_version(s: &str) -> bool {
             .all(|p| !p.is_empty() && p.chars().all(|c| c.is_ascii_digit()))
 }
 
-fn registry_root() -> Result<PathBuf, String> {
-    let home = std::env::var_os("RUTTER_HOME")
+fn version_key(s: &str) -> Option<(u64, u64, u64)> {
+    let mut parts = s.split('.');
+    let major = parts.next()?.parse().ok()?;
+    let minor = parts.next()?.parse().ok()?;
+    let patch = parts.next()?.parse().ok()?;
+    if parts.next().is_some() {
+        return None;
+    }
+    Some((major, minor, patch))
+}
+
+fn rutter_home() -> Result<PathBuf, String> {
+    std::env::var_os("RUTTER_HOME")
         .map(PathBuf::from)
         .or_else(|| {
             std::env::var_os("USERPROFILE")
                 .or_else(|| std::env::var_os("HOME"))
                 .map(|p| PathBuf::from(p).join(".rutter"))
         })
-        .ok_or("RUTTER_HOME or a user home directory is required")?;
-    Ok(home.join("registry"))
+        .ok_or_else(|| "RUTTER_HOME or a user home directory is required".to_string())
+}
+
+fn registry_root() -> Result<PathBuf, String> {
+    Ok(rutter_home()?.join("registry"))
+}
+
+fn configured_registry() -> Result<String, String> {
+    if let Some(value) = std::env::var("RUTTER_REGISTRY").ok() {
+        let trimmed = value.trim().to_string();
+        if !trimmed.is_empty() {
+            return Ok(trimmed);
+        }
+    }
+    Ok(registry_root()?.to_string_lossy().to_string())
+}
+
+fn is_remote_registry(base: &str) -> bool {
+    base.starts_with("http://")
+        || base.starts_with("https://")
+        || base.starts_with("HTTP://")
+        || base.starts_with("HTTPS://")
+}
+
+fn fetch_text(url: &str) -> Result<String, String> {
+    if url.starts_with("https://") || url.starts_with("HTTPS://") {
+        let output = Command::new("curl")
+            .args(["-fsSL", "--max-time", "15", url])
+            .output()
+            .map_err(|e| format!("Registry request failed to start: {e}"))?;
+        if !output.status.success() {
+            let err = String::from_utf8_lossy(&output.stderr).trim().to_string();
+            return Err(if err.is_empty() {
+                format!("Registry request failed: {}", output.status)
+            } else {
+                format!("Registry request failed: {err}")
+            });
+        }
+        return String::from_utf8(output.stdout).map_err(|e| e.to_string());
+    }
+    if url.starts_with("http://") || url.starts_with("HTTP://") {
+        let output = Command::new("curl")
+            .args(["-fsSL", "--max-time", "15", url])
+            .output();
+        if let Ok(output) = output {
+            if output.status.success() {
+                return String::from_utf8(output.stdout).map_err(|e| e.to_string());
+            }
+        }
+        // Fallback: use PowerShell for plain HTTP on systems without curl.
+        let script = format!(
+            "(Invoke-WebRequest -UseBasicParsing -Uri '{}').Content",
+            url.replace('\'', "''")
+        );
+        let output = Command::new("powershell")
+            .args(["-NoProfile", "-Command", &script])
+            .output()
+            .map_err(|e| format!("Registry request failed: {e}"))?;
+        if !output.status.success() {
+            return Err("Registry request failed".into());
+        }
+        return String::from_utf8(output.stdout).map_err(|e| e.to_string());
+    }
+    Err("Only http:// and https:// registries are supported".into())
+}
+
+fn cache_root() -> Result<PathBuf, String> {
+    Ok(rutter_home()?.join("cache").join("registry"))
+}
+
+fn download_remote_package(base: &str, name: &str, version: &str) -> Result<PathBuf, String> {
+    let dest = cache_root()?.join(name).join(version);
+    if dest.join("src/lib.rt").is_file() && dest.join("Rutter.toml").is_file() {
+        return Ok(dest);
+    }
+    let base = base.trim_end_matches('/');
+    let manifest_text = fetch_text(&format!("{base}/{name}/{version}/Rutter.toml"))?;
+    let lib_text = fetch_text(&format!("{base}/{name}/{version}/src/lib.rt"))?;
+    fs::create_dir_all(dest.join("src")).map_err(|e| e.to_string())?;
+    fs::write(dest.join("Rutter.toml"), manifest_text).map_err(|e| e.to_string())?;
+    fs::write(dest.join("src/lib.rt"), lib_text).map_err(|e| e.to_string())?;
+    // Optional extra .rt files listed in index.txt (best-effort).
+    if let Ok(index) = fetch_text(&format!("{base}/{name}/{version}/src/index.txt")) {
+        for line in index.lines() {
+            let file = line.trim();
+            if file.is_empty() || file == "lib.rt" || !file.ends_with(".rt") {
+                continue;
+            }
+            if file.contains('/') || file.contains('\\') || file.contains("..") {
+                continue;
+            }
+            if let Ok(text) = fetch_text(&format!("{base}/{name}/{version}/src/{file}")) {
+                let _ = fs::write(dest.join("src").join(file), text);
+            }
+        }
+    }
+    Ok(dest)
 }
 
 pub fn dependency_root(root: &Path, name: &str, spec: &str) -> Result<PathBuf, String> {
@@ -42,10 +149,13 @@ pub fn dependency_root(root: &Path, name: &str, spec: &str) -> Result<PathBuf, S
         if !valid_name(name) || !valid_version(version) {
             return Err("Invalid registry package".into());
         }
-        Ok(registry_root()?.join(name).join(version))
-    } else {
-        Ok(root.join(spec))
+        let base = configured_registry()?;
+        if is_remote_registry(&base) {
+            return download_remote_package(&base, name, version);
+        }
+        return Ok(registry_root()?.join(name).join(version));
     }
+    Ok(root.join(spec))
 }
 
 fn quoted(s: &str) -> Result<String, String> {
@@ -157,18 +267,41 @@ pub fn init(root: &Path) -> Result<(), String> {
     fs::write(root.join("Rutter.toml"), serialize(&m)).map_err(|e| e.to_string())
 }
 
-fn latest_version(name: &str) -> Result<String, String> {
+/// Return all valid versions of a package in ascending numeric order.
+pub fn versions(name: &str) -> Result<Vec<String>, String> {
     if !valid_name(name) {
         return Err("Invalid package name".into());
+    }
+    let base = configured_registry()?;
+    if is_remote_registry(&base) {
+        let base = base.trim_end_matches('/');
+        let index = fetch_text(&format!("{base}/{name}/versions.txt"))
+            .or_else(|_| fetch_text(&format!("{base}/{name}/index.txt")))?;
+        let mut versions: Vec<((u64, u64, u64), String)> = index
+            .lines()
+            .filter_map(|line| {
+                let version = line.trim();
+                version_key(version).map(|key| (key, version.to_string()))
+            })
+            .collect();
+        versions.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+        versions.dedup_by(|a, b| a.1 == b.1);
+        if versions.is_empty() {
+            return Err(format!("No valid version found in registry: {}", name));
+        }
+        return Ok(versions.into_iter().map(|(_, version)| version).collect());
     }
     let directory = registry_root()?.join(name);
     let entries = fs::read_dir(&directory)
         .map_err(|_| format!("Package not found in the local registry: {}", name))?;
-    let mut versions = Vec::new();
+    let mut versions: Vec<((u64, u64, u64), String)> = Vec::new();
     for entry in entries {
         let entry = entry.map_err(|e| e.to_string())?;
         let version = entry.file_name().to_string_lossy().into_owned();
-        if !valid_version(&version) || !entry.path().join("src/lib.rt").is_file() {
+        let Some(key) = version_key(&version) else {
+            continue;
+        };
+        if !entry.path().join("src/lib.rt").is_file() {
             continue;
         }
         let Ok(m) = manifest(&entry.path()) else {
@@ -177,16 +310,23 @@ fn latest_version(name: &str) -> Result<String, String> {
         if m.name != name || m.version != version {
             continue;
         }
-        let numbers: Option<Vec<u64>> = version.split('.').map(|p| p.parse().ok()).collect();
-        if let Some(numbers) = numbers {
-            versions.push((numbers, version));
-        }
+        versions.push((key, version));
     }
-    versions
-        .into_iter()
-        .max()
-        .map(|(_, version)| version)
-        .ok_or_else(|| format!("No valid version found in the local registry: {}", name))
+    versions.sort_by(|a, b| a.0.cmp(&b.0).then_with(|| a.1.cmp(&b.1)));
+    versions.dedup_by(|a, b| a.1 == b.1);
+    if versions.is_empty() {
+        return Err(format!(
+            "No valid version found in the local registry: {}",
+            name
+        ));
+    }
+    Ok(versions.into_iter().map(|(_, version)| version).collect())
+}
+
+fn latest_version(name: &str) -> Result<String, String> {
+    versions(name)?
+        .pop()
+        .ok_or_else(|| format!("No valid version found in registry: {}", name))
 }
 
 /// Install a named package from the local registry, pinning its latest version.
@@ -248,6 +388,78 @@ pub fn add(root: &Path, dependency: &str) -> Result<(), String> {
     }
     m.dependencies.insert(dep.name, normalized);
     fs::write(root.join("Rutter.toml"), serialize(&m)).map_err(|e| e.to_string())
+}
+
+/// Update pinned registry dependencies to their latest published versions.
+///
+/// Returns `(name, previous_version, new_version)` for each changed dependency.
+/// Local path dependencies are left untouched. The manifest and lockfile are
+/// restored if writing the updated lockfile fails.
+pub fn update(root: &Path) -> Result<Vec<(String, String, String)>, String> {
+    let mut m = manifest(root)?;
+    let mut updates = Vec::new();
+    for (name, spec) in m.dependencies.iter_mut() {
+        let Some(current) = spec.strip_prefix("registry:") else {
+            continue;
+        };
+        let Some(current_key) = version_key(current) else {
+            continue;
+        };
+        let latest = latest_version(name)?;
+        let Some(latest_key) = version_key(&latest) else {
+            continue;
+        };
+        if latest_key <= current_key {
+            continue;
+        }
+        let new_spec = format!("registry:{}", latest);
+        let dep = dependency_root(root, name, &new_spec)?;
+        let dm = manifest(&dep)?;
+        if dm.name != *name || dm.version != latest || !dep.join("src/lib.rt").is_file() {
+            return Err(format!(
+                "Registry package does not match its manifest: {}",
+                name
+            ));
+        }
+        updates.push((name.clone(), current.to_string(), latest.clone()));
+        *spec = new_spec;
+    }
+    if updates.is_empty() {
+        lock(root)?;
+        return Ok(updates);
+    }
+    let manifest_path = root.join("Rutter.toml");
+    let lock_path = root.join("Rutter.lock");
+    let old_manifest = fs::read(&manifest_path).map_err(|e| e.to_string())?;
+    let old_lock = fs::read(&lock_path).ok();
+    fs::write(&manifest_path, serialize(&m)).map_err(|e| e.to_string())?;
+    if let Err(err) = lock(root) {
+        let _ = fs::write(&manifest_path, old_manifest);
+        match old_lock {
+            Some(bytes) => {
+                let _ = fs::write(&lock_path, bytes);
+            }
+            None => {
+                let _ = fs::remove_file(&lock_path);
+            }
+        }
+        return Err(err);
+    }
+    Ok(updates)
+}
+
+/// Remove a direct dependency from the project manifest.
+pub fn remove(root: &Path, dependency: &str) -> Result<(), String> {
+    let mut m = manifest(root)?;
+    if m.dependencies.remove(dependency).is_none() {
+        return Err(format!("Dependency not found: {}", dependency));
+    }
+    fs::write(root.join("Rutter.toml"), serialize(&m)).map_err(|e| e.to_string())
+}
+
+/// Return the project's direct dependencies as `(name, spec)` in name order.
+pub fn dependencies(root: &Path) -> Result<Vec<(String, String)>, String> {
+    Ok(manifest(root)?.dependencies.into_iter().collect())
 }
 
 fn copy_sources(src: &Path, dest: &Path) -> Result<(), String> {

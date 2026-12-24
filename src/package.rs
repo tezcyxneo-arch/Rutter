@@ -1,6 +1,7 @@
 //! Source module loading and Rutter package metadata.
 pub use crate::rut_api::{
-    add, dependency_root, init, install, lock, manifest, publish, valid_name,
+    add, dependencies, dependency_root, init, install, lock, manifest, publish, remove, update,
+    valid_name, versions,
 };
 use std::collections::HashSet;
 use std::fs;
