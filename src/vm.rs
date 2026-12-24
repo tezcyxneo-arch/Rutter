@@ -1585,6 +1585,10 @@ impl<'a> Vm<'a> {
                                 | Builtin::Abs
                                 | Builtin::Sqrt
                                 | Builtin::JsonField
+                                | Builtin::ListSlice
+                                | Builtin::ListContains
+                                | Builtin::ListIndexOf
+                                | Builtin::StrJoin
                         )
                     {
                         return Err(
@@ -2024,6 +2028,237 @@ impl<'a> Vm<'a> {
                         }
                     }
                     _ => Err("Internal error: expected a list for pop".to_string()),
+                }
+            }
+            Builtin::ListInsert => {
+                if args.len() != 3 {
+                    return Err("list_insert expects 3 arguments".into());
+                }
+                let value = args.pop().unwrap();
+                let index = args.pop().unwrap();
+                let list = args.pop().unwrap();
+                let (Value::List(l), Value::Int(index)) = (list, index) else {
+                    return Err("list_insert expects (List, Int, value)".into());
+                };
+                let mut items = l
+                    .try_borrow_mut()
+                    .map_err(|_| "Internal error: conflicting list borrow".to_string())?;
+                let len = items.len() as i64;
+                if index < 0 || index > len {
+                    return Err(format!(
+                        "List index out of bounds: insert index {}, length {}",
+                        index, len
+                    ));
+                }
+                items.insert(index as usize, value);
+                Ok(Value::Unit)
+            }
+            Builtin::ListRemove => {
+                if args.len() != 2 {
+                    return Err("list_remove expects 2 arguments".into());
+                }
+                let index = args.pop().unwrap();
+                let list = args.pop().unwrap();
+                let (Value::List(l), Value::Int(index)) = (list, index) else {
+                    return Err("list_remove expects (List, Int)".into());
+                };
+                let mut items = l
+                    .try_borrow_mut()
+                    .map_err(|_| "Internal error: conflicting list borrow".to_string())?;
+                let len = items.len() as i64;
+                if index < 0 || index >= len {
+                    return Err(format!(
+                        "List index out of bounds: index {}, length {}",
+                        index, len
+                    ));
+                }
+                Ok(items.remove(index as usize))
+            }
+            Builtin::ListReverse => {
+                let list = args
+                    .pop()
+                    .ok_or_else(|| "Internal error: missing list_reverse argument".to_string())?;
+                match list {
+                    Value::List(l) => {
+                        l.try_borrow_mut()
+                            .map_err(|_| "Internal error: conflicting list borrow".to_string())?
+                            .reverse();
+                        Ok(Value::Unit)
+                    }
+                    _ => Err("list_reverse expects a list".into()),
+                }
+            }
+            Builtin::ListClear => {
+                let list = args
+                    .pop()
+                    .ok_or_else(|| "Internal error: missing list_clear argument".to_string())?;
+                match list {
+                    Value::List(l) => {
+                        l.try_borrow_mut()
+                            .map_err(|_| "Internal error: conflicting list borrow".to_string())?
+                            .clear();
+                        Ok(Value::Unit)
+                    }
+                    _ => Err("list_clear expects a list".into()),
+                }
+            }
+            Builtin::ListExtend => {
+                if args.len() != 2 {
+                    return Err("list_extend expects 2 arguments".into());
+                }
+                let other = args.pop().unwrap();
+                let list = args.pop().unwrap();
+                let (Value::List(dst), Value::List(src)) = (list, other) else {
+                    return Err("list_extend expects two lists".into());
+                };
+                // Snapshot first so `list_extend(xs, xs)` works without aliasing a
+                // mutable and shared RefCell borrow at the same time.
+                let snapshot = {
+                    let src_items = src
+                        .try_borrow()
+                        .map_err(|_| "Internal error: conflicting list borrow".to_string())?;
+                    src_items.clone()
+                };
+                dst.try_borrow_mut()
+                    .map_err(|_| "Internal error: conflicting list borrow".to_string())?
+                    .extend(snapshot);
+                Ok(Value::Unit)
+            }
+            Builtin::ListSlice => {
+                if args.len() != 3 {
+                    return Err("list_slice expects 3 arguments".into());
+                }
+                let end = args.pop().unwrap();
+                let start = args.pop().unwrap();
+                let list = args.pop().unwrap();
+                match (list, start, end) {
+                    (Value::List(l), Value::Int(start), Value::Int(end)) => {
+                        let items = l
+                            .try_borrow()
+                            .map_err(|_| "Internal error: conflicting list borrow".to_string())?;
+                        let len = items.len() as i64;
+                        let mut a = start;
+                        let mut b = end;
+                        if a < 0 {
+                            a = len + a;
+                        }
+                        if b < 0 {
+                            b = len + b;
+                        }
+                        if a < 0 {
+                            a = 0;
+                        }
+                        if b < 0 {
+                            b = 0;
+                        }
+                        if a > len {
+                            a = len;
+                        }
+                        if b > len {
+                            b = len;
+                        }
+                        if b < a {
+                            b = a;
+                        }
+                        let out = items[(a as usize)..(b as usize)].to_vec();
+                        Ok(Value::List(Rc::new(RefCell::new(out))))
+                    }
+                    _ => Err("list_slice expects (List, Int, Int)".into()),
+                }
+            }
+            Builtin::ListContains => {
+                if args.len() != 2 {
+                    return Err("list_contains expects 2 arguments".into());
+                }
+                let needle = args.pop().unwrap();
+                let list = args.pop().unwrap();
+                match list {
+                    Value::List(l) => {
+                        let items = l
+                            .try_borrow()
+                            .map_err(|_| "Internal error: conflicting list borrow".to_string())?;
+                        Ok(Value::Bool(items.iter().any(|v| v == &needle)))
+                    }
+                    _ => Err("list_contains expects a list and a value".into()),
+                }
+            }
+            Builtin::ListIndexOf => {
+                if args.len() != 2 {
+                    return Err("list_index_of expects 2 arguments".into());
+                }
+                let needle = args.pop().unwrap();
+                let list = args.pop().unwrap();
+                match list {
+                    Value::List(l) => {
+                        let items = l
+                            .try_borrow()
+                            .map_err(|_| "Internal error: conflicting list borrow".to_string())?;
+                        let mut found: i64 = -1;
+                        for (i, v) in items.iter().enumerate() {
+                            if v == &needle {
+                                found = i as i64;
+                                break;
+                            }
+                        }
+                        Ok(Value::Int(found))
+                    }
+                    _ => Err("list_index_of expects a list and a value".into()),
+                }
+            }
+            Builtin::ListSwap => {
+                if args.len() != 3 {
+                    return Err("list_swap expects 3 arguments".into());
+                }
+                let j = args.pop().unwrap();
+                let i = args.pop().unwrap();
+                let list = args.pop().unwrap();
+                let (Value::List(l), Value::Int(i), Value::Int(j)) = (list, i, j) else {
+                    return Err("list_swap expects (List, Int, Int)".into());
+                };
+                let mut items = l
+                    .try_borrow_mut()
+                    .map_err(|_| "Internal error: conflicting list borrow".to_string())?;
+                let len = items.len() as i64;
+                if i < 0 || i >= len {
+                    return Err(format!(
+                        "List index out of bounds: index {}, length {}",
+                        i, len
+                    ));
+                }
+                if j < 0 || j >= len {
+                    return Err(format!(
+                        "List index out of bounds: index {}, length {}",
+                        j, len
+                    ));
+                }
+                items.swap(i as usize, j as usize);
+                Ok(Value::Unit)
+            }
+            Builtin::StrJoin => {
+                if args.len() != 2 {
+                    return Err("str_join expects 2 arguments".into());
+                }
+                let sep = args.pop().unwrap();
+                let list = args.pop().unwrap();
+                match (list, sep) {
+                    (Value::List(l), Value::Str(sep)) => {
+                        let items = l
+                            .try_borrow()
+                            .map_err(|_| "Internal error: conflicting list borrow".to_string())?;
+                        let mut parts: Vec<&str> = Vec::with_capacity(items.len());
+                        for item in items.iter() {
+                            match item {
+                                Value::Str(s) => parts.push(s.as_str()),
+                                _ => {
+                                    return Err(
+                                        "str_join expects List[Str] and a Str separator".into()
+                                    )
+                                }
+                            }
+                        }
+                        Ok(Value::Str(Rc::new(parts.join(sep.as_str()))))
+                    }
+                    _ => Err("str_join expects List[Str] and a Str separator".into()),
                 }
             }
             Builtin::Str => {

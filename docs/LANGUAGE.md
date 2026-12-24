@@ -101,12 +101,33 @@ fn main():
 - Methods are declared as functions with a `self` parameter and called with field-call syntax (`obj.method(...)`).
 - `self` must be an explicit reference parameter (`self: &T` or `self: &mut T`).
 
-## Built-in AI and math helpers
+## Built-in list, string, and math helpers
 
+- `not expr` and `!expr` negate a `Bool` at the same precedence. `!=` remains
+  the inequality operator.
+- `push(xs, value)` appends to a mutable list. `pop(xs)` removes and returns
+  the last element; popping an empty list is a runtime error.
+- `list_insert(xs, index, value)` inserts before `index` (`0` through `len`);
+  `list_remove(xs, index)` removes and returns the element at `index`.
+- `list_reverse(xs)`, `list_swap(xs, i, j)`, `list_clear(xs)`, and
+  `list_extend(xs, ys)` mutate the list in place. `list_extend(xs, xs)`
+  duplicates the list safely.
+- `list_slice(xs, start, end)` returns a new list. Negative indices count from
+  the end, indices are clamped to `[0, len]`, and `end < start` yields `[]`.
+- `list_contains(xs, value)` returns a `Bool` and `list_index_of(xs, value)`
+  returns the first matching index or `-1`.
+- `str_join(parts, sep)` joins a `List[Str]` with separator `sep`; an empty
+  list produces `""`.
+- List mutation requires a mutable variable, mutable struct field, or `&mut`
+  reference. Index bounds are strict at runtime: `list_insert` accepts
+  `0..=len`; removal and swapping accept `0..len` with non-negative indices.
+- `list_slice`, `list_contains`, `list_index_of`, and `str_join` borrow their
+  list and value/separator arguments and do not move them.
 - `relu`, `sigmoid`, and `tanh` transform a `Float`.
 - `dot`, `argmax`, and `softmax` take `List[Float]` arguments by borrow and do
   not move the caller's list.
-- Built-in names cannot be redefined by user functions.
+- Built-in names cannot be redefined by user functions. The JavaScript and C
+  backends reject built-ins outside their supported subsets.
 
 ## Control flow
 

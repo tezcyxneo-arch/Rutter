@@ -96,6 +96,16 @@ pub fn is_builtin(name: &str) -> bool {
             | "str"
             | "push"
             | "pop"
+            | "list_insert"
+            | "list_remove"
+            | "list_reverse"
+            | "list_clear"
+            | "list_extend"
+            | "list_slice"
+            | "list_contains"
+            | "list_index_of"
+            | "list_swap"
+            | "str_join"
             | "to_int"
             | "to_float"
             | "abs"
@@ -1593,7 +1603,7 @@ impl<'a> FnChecker<'a> {
                     let t = self.check_expr(inner, Some(&Type::Bool))?;
                     if t != Type::Bool {
                         return Err(Error::at(
-                            format!("`not` requires Bool, got `{}`", t),
+                            format!("`not` / `!` requires Bool, got `{}`", t),
                             *pos,
                         ));
                     }
@@ -2628,6 +2638,147 @@ impl<'a> FnChecker<'a> {
             "pop" => {
                 require_argc(name, args, 1, pos)?;
                 self.mutable_list_arg(&args[0], "pop")
+            }
+            "list_insert" => {
+                require_argc(name, args, 3, pos)?;
+                let elem = self.mutable_list_arg(&args[0], "list_insert")?;
+                let idx = self.check_expr(&args[1], Some(&Type::Int))?;
+                if idx != Type::Int {
+                    return Err(Error::at(
+                        format!("`list_insert` expects an Int index, got `{}`", idx),
+                        args[1].pos(),
+                    ));
+                }
+                let vt = self.check_expr(&args[2], Some(&elem))?;
+                if vt != elem {
+                    return Err(Error::at(
+                        format!(
+                            "`list_insert` expects a value of type `{}`, got `{}`",
+                            elem, vt
+                        ),
+                        args[2].pos(),
+                    ));
+                }
+                Ok(Type::Unit)
+            }
+            "list_remove" => {
+                require_argc(name, args, 2, pos)?;
+                let elem = self.mutable_list_arg(&args[0], "list_remove")?;
+                let idx = self.check_expr(&args[1], Some(&Type::Int))?;
+                if idx != Type::Int {
+                    return Err(Error::at(
+                        format!("`list_remove` expects an Int index, got `{}`", idx),
+                        args[1].pos(),
+                    ));
+                }
+                Ok(elem)
+            }
+            "list_reverse" | "list_clear" => {
+                require_argc(name, args, 1, pos)?;
+                self.mutable_list_arg(&args[0], name)?;
+                Ok(Type::Unit)
+            }
+            "list_extend" => {
+                require_argc(name, args, 2, pos)?;
+                let elem = self.mutable_list_arg(&args[0], "list_extend")?;
+                let expected = Type::List(Box::new(elem.clone()));
+                let other = self.check_borrow_expr(&args[1], Some(&expected))?;
+                let base = self.info.deref(&other).clone();
+                if base != expected {
+                    return Err(Error::at(
+                        format!(
+                            "`list_extend` expects List[{}] as second argument, got `{}`",
+                            elem, other
+                        ),
+                        args[1].pos(),
+                    ));
+                }
+                Ok(Type::Unit)
+            }
+            "list_swap" => {
+                require_argc(name, args, 3, pos)?;
+                self.mutable_list_arg(&args[0], "list_swap")?;
+                for arg in &args[1..] {
+                    let t = self.check_expr(arg, Some(&Type::Int))?;
+                    if t != Type::Int {
+                        return Err(Error::at(
+                            format!("`list_swap` expects Int indices, got `{}`", t),
+                            arg.pos(),
+                        ));
+                    }
+                }
+                Ok(Type::Unit)
+            }
+            "list_slice" => {
+                require_argc(name, args, 3, pos)?;
+                let xs = self.check_borrow_expr(&args[0], None)?;
+                let base = self.info.deref(&xs).clone();
+                let Type::List(elem) = base else {
+                    return Err(Error::at(
+                        format!(
+                            "`list_slice` expects a List as first argument, got `{}`",
+                            xs
+                        ),
+                        args[0].pos(),
+                    ));
+                };
+                let a = self.check_expr(&args[1], Some(&Type::Int))?;
+                let b = self.check_expr(&args[2], Some(&Type::Int))?;
+                if a != Type::Int || b != Type::Int {
+                    return Err(Error::at("`list_slice` expects (List, Int, Int)", pos));
+                }
+                Ok(Type::List(elem))
+            }
+            "list_contains" | "list_index_of" => {
+                require_argc(name, args, 2, pos)?;
+                let xs = self.check_borrow_expr(&args[0], None)?;
+                let base = self.info.deref(&xs).clone();
+                let Type::List(elem) = base else {
+                    return Err(Error::at(
+                        format!("`{}` expects a List as first argument, got `{}`", name, xs),
+                        args[0].pos(),
+                    ));
+                };
+                let value = self.check_borrow_expr(&args[1], Some(&elem))?;
+                let vbase = self.info.deref(&value).clone();
+                if &vbase != elem.as_ref() {
+                    return Err(Error::at(
+                        format!(
+                            "`{}` expects an element of type `{}`, got `{}`",
+                            name, elem, value
+                        ),
+                        args[1].pos(),
+                    ));
+                }
+                Ok(if name == "list_contains" {
+                    Type::Bool
+                } else {
+                    Type::Int
+                })
+            }
+            "str_join" => {
+                require_argc(name, args, 2, pos)?;
+                let expected = Type::List(Box::new(Type::Str));
+                let xs = self.check_borrow_expr(&args[0], Some(&expected))?;
+                let base = self.info.deref(&xs).clone();
+                if base != expected {
+                    return Err(Error::at(
+                        format!(
+                            "`str_join` expects List[Str] as first argument, got `{}`",
+                            xs
+                        ),
+                        args[0].pos(),
+                    ));
+                }
+                let sep = self.check_borrow_expr(&args[1], Some(&Type::Str))?;
+                let sepbase = self.info.deref(&sep).clone();
+                if sepbase != Type::Str {
+                    return Err(Error::at(
+                        format!("`str_join` expects a Str separator, got `{}`", sep),
+                        args[1].pos(),
+                    ));
+                }
+                Ok(Type::Str)
             }
             "to_int" => {
                 require_argc(name, args, 1, pos)?;
