@@ -73,8 +73,8 @@ The C backend supports integer, Boolean and string values, functions, conditiona
 After installing `rut` and `rutter` on your PATH:
 
 ```powershell
-rut init my-app
-Set-Location my-app
+rut init my_app
+Set-Location my_app
 rut run
 rut install package-name
 ```

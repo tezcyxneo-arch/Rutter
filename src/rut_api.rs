@@ -138,7 +138,7 @@ pub fn init(root: &Path) -> Result<(), String> {
         .file_name()
         .and_then(|s| s.to_str())
         .filter(|s| valid_name(s))
-        .ok_or("Directory name must start with a letter or underscore")?;
+        .ok_or("Directory name must contain only letters, digits, and underscores, and start with a letter or underscore")?;
     if root.join("Rutter.toml").exists() || root.join("src/main.rt").exists() {
         return Err("Project files already exist".into());
     }
