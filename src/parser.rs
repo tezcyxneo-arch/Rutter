@@ -795,7 +795,7 @@ impl Parser {
         })
     }
 
-    // ---- expressions (precedence: or < and < not < comparison < addition < multiplication < unary < postfix) ----
+    // ---- expressions (precedence: or < and < not/! < comparison < addition < multiplication < unary < postfix) ----
 
     fn parse_expr(&mut self) -> Result<Expr, Error> {
         self.parse_or()
@@ -832,7 +832,7 @@ impl Parser {
     }
 
     fn parse_not(&mut self) -> Result<Expr, Error> {
-        if self.at(&Tok::Not) {
+        if self.at(&Tok::Not) || self.at(&Tok::Bang) {
             let p = self.bump().pos;
             let inner = self.parse_not()?;
             Ok(Expr::Unary {
