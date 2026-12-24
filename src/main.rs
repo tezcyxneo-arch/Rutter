@@ -39,8 +39,12 @@ USAGE
   rutter build-js <file.rt> [output]         Generate JavaScript
   rutter build-lib <file.rt> [output]       Build a C ABI library
   rutter pkg init|init-lib <directory>      Create a project
-  rutter pkg add <path|name@version> [dir]    Add a dependency
-  rutter pkg publish [dir]                 Publish to the local registry
+  rutter pkg add|install <name@version|path> [dir]  Add a dependency
+  rutter pkg remove|uninstall <name> [dir]  Remove a dependency
+  rutter pkg update [dir]                  Update registry dependencies
+  rutter pkg list [dir]                    List direct dependencies
+  rutter pkg info <name>                   Show available package versions
+  rutter pkg publish [dir]                 Publish to the registry
   rutter pkg run|check|build|test|lock [dir]  Manage a project
   rutter version                           Show the version
   rutter help                              Show this help
@@ -56,7 +60,17 @@ fn main() -> ExitCode {
     }
     if matches!(
         args[0].as_str(),
-        "init" | "init-lib" | "add" | "install" | "publish" | "lock"
+        "init"
+            | "init-lib"
+            | "add"
+            | "install"
+            | "remove"
+            | "uninstall"
+            | "update"
+            | "list"
+            | "info"
+            | "publish"
+            | "lock"
     ) {
         let command = args.clone();
         return package_command(&command);
@@ -179,6 +193,28 @@ fn fail_source(err: &error::Error, source: &package::Source, path: &str) -> Exit
     fail(err, &source.text, path)
 }
 
+fn print_dependencies(dependencies: &[(String, String)]) {
+    if dependencies.is_empty() {
+        println!("No dependencies.");
+        return;
+    }
+    for (name, spec) in dependencies {
+        if let Some(version) = spec.strip_prefix("registry:") {
+            println!("{} {} (registry)", name, version);
+        } else {
+            println!("{} {} (path)", name, spec);
+        }
+    }
+}
+
+fn print_versions(name: &str, versions: &[String]) {
+    println!("package: {}", name);
+    if let Some(latest) = versions.last() {
+        println!("latest: {}", latest);
+    }
+    println!("versions: {}", versions.join(", "));
+}
+
 fn package_command(args: &[String]) -> ExitCode {
     use std::path::Path;
     let result = (|| -> Result<ExitCode, String> {
@@ -215,6 +251,32 @@ fn package_command(args: &[String]) -> ExitCode {
                     package::add(root, dep)?;
                 }
                 package::lock(root)?;
+            }
+            "remove" | "uninstall" => {
+                let dep = args.get(1).ok_or("A dependency name is required")?;
+                let root = Path::new(args.get(2).map(String::as_str).unwrap_or("."));
+                package::remove(root, dep)?;
+                package::lock(root)?;
+            }
+            "update" => {
+                let root = Path::new(args.get(1).map(String::as_str).unwrap_or("."));
+                let updates = package::update(root)?;
+                if updates.is_empty() {
+                    println!("All dependencies are up to date.");
+                } else {
+                    for (name, from, to) in updates {
+                        println!("Updated {}: {} -> {}", name, from, to);
+                    }
+                }
+            }
+            "list" => {
+                let root = Path::new(args.get(1).map(String::as_str).unwrap_or("."));
+                print_dependencies(&package::dependencies(root)?);
+            }
+            "info" => {
+                let package = args.get(1).ok_or("A package name is required")?;
+                let versions = package::versions(package)?;
+                print_versions(package, &versions);
             }
             "run" | "check" | "build" | "lock" | "test" => {
                 let release = command == "build" && args.iter().skip(1).any(|a| a == "--release");
