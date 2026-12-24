@@ -30,17 +30,6 @@ fn accuracy(actual: &List[Int], predicted: &List[Int]) -> Float:
         i = i + 1
     return to_float(correct) / to_float(len(actual))
 
-fn argmax(xs: &List[Float]) -> Int:
-    let mut best_i = 0
-    let mut best_v = xs[0]
-    let mut i = 1
-    while i < len(xs):
-        if xs[i] > best_v:
-            best_v = xs[i]
-            best_i = i
-        i = i + 1
-    return best_i
-
 fn main():
     let actual = [1.0, 2.0, 3.0]
     let pred = [1.0, 2.5, 2.5]
@@ -50,4 +39,4 @@ fn main():
     let yhat = [1, 1, 1, 0]
     print(accuracy(&y, &yhat))
     let scores = [0.1, 0.7, 0.2]
-    print(argmax(&scores))
+    print(argmax(scores))

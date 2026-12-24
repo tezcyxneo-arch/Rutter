@@ -14,18 +14,38 @@ struct GradTensor1D:
     grad: List[Float]
     requires_grad: Bool
 
-struct TapeEntry:
-    # records a simple unary/binary op for backward replay (simplified)
-    op: Str
-    out_index: Int
-    a_index: Int
-    b_index: Int
-    scalar: Float
-
 struct GradTape:
+    # Tape records are stored in parallel scalar lists because Rutter lists
+    # currently hold scalar values only.
     values: List[Float]
     grads: List[Float]
-    entries: List[TapeEntry]
+    entry_ops: List[Str]
+    entry_out: List[Int]
+    entry_a: List[Int]
+    entry_b: List[Int]
+    entry_scalar: List[Float]
+
+fn grad_tape_new() -> GradTape:
+    let mut values: List[Float] = []
+    let mut grads: List[Float] = []
+    let mut ops: List[Str] = []
+    let mut outs: List[Int] = []
+    let mut a: List[Int] = []
+    let mut b: List[Int] = []
+    let mut scalars: List[Float] = []
+    return GradTape { values: values, grads: grads, entry_ops: ops, entry_out: outs, entry_a: a, entry_b: b, entry_scalar: scalars }
+
+fn grad_tape_record(tape: &mut GradTape, op: Str, out_index: Int, a_index: Int, b_index: Int, scalar: Float):
+    push(tape.values, scalar)
+    push(tape.grads, 0.0)
+    push(tape.entry_ops, op)
+    push(tape.entry_out, out_index)
+    push(tape.entry_a, a_index)
+    push(tape.entry_b, b_index)
+    push(tape.entry_scalar, scalar)
+
+fn grad_tape_len(tape: &GradTape) -> Int:
+    return len(tape.entry_ops)
 
 fn scalar_var(value: Float, requires_grad: Bool) -> ScalarVar:
     # Mirrors Tensor with requires_grad=True for scalar case.
@@ -55,19 +75,24 @@ fn grad_tensor1d_zeros_like(t: &GradTensor1D) -> GradTensor1D:
     return GradTensor1D { data: d, grad: g, requires_grad: t.requires_grad }
 
 fn grad_tensor1d_zero_grad(t: &GradTensor1D) -> GradTensor1D:
+    let mut values: List[Float] = []
     let mut g: List[Float] = []
     for x in t.data:
+        push(values, x)
         push(g, 0.0)
-    return GradTensor1D { data: t.data, grad: g, requires_grad: t.requires_grad }
+    return GradTensor1D { data: values, grad: g, requires_grad: t.requires_grad }
 
 fn grad_tensor1d_backward_from_output_grad(t: &GradTensor1D, output_grad: &List[Float]) -> GradTensor1D:
     # Simplified backward: stores provided gradient (like autograd.backward with grad tensor).
+    let mut values: List[Float] = []
+    for x in t.data:
+        push(values, x)
     let mut g: List[Float] = []
     let mut i = 0
     while i < len(output_grad):
         push(g, output_grad[i])
         i = i + 1
-    return GradTensor1D { data: t.data, grad: g, requires_grad: t.requires_grad }
+    return GradTensor1D { data: values, grad: g, requires_grad: t.requires_grad }
 
 fn grad_tensor1d_add(a: &GradTensor1D, b: &GradTensor1D) -> GradTensor1D:
     # Forward op; gradient rule: d/dx (x+y)=1.
@@ -153,3 +178,8 @@ fn main():
     print("sum:", s.value)
     print("sum backward:", grad_tensor1d_sum_backward(&c))
     print("grad enabled:", set_grad_enabled(true))
+
+    let mut tape = grad_tape_new()
+    grad_tape_record(&mut tape, "mul", 0, 1, 2, 6.0)
+    grad_tape_record(&mut tape, "sum", 1, 0, -1, 6.0)
+    print("tape entries:", grad_tape_len(&tape), "ops:", tape.entry_ops)

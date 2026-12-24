@@ -244,7 +244,10 @@ fn flatten_create(start_dim: Int, end_dim: Int) -> Flatten:
 
 fn flatten_forward(m: &Flatten, input: &List[Float]) -> List[Float]:
     # For 1D flat representation this is identity; kept for API parity.
-    return input
+    let mut out: List[Float] = []
+    for x in input:
+        push(out, x)
+    return out
 
 fn main():
     print("== rttorch.nn_ops demo ==")

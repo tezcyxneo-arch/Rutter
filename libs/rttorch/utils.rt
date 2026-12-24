@@ -9,7 +9,10 @@ fn clip_grad_norm_(grads: &List[Float], max_norm: Float) -> List[Float]:
         total_sq = total_sq + g * g
     let norm = sqrt(total_sq)
     if norm <= max_norm:
-        return grads
+        let mut out: List[Float] = []
+        for g in grads:
+            push(out, g)
+        return out
     let scale = max_norm / (norm + 0.000000001)
     let mut out: List[Float] = []
     for g in grads:
@@ -59,7 +62,7 @@ fn top1_index(logits: &List[Float]) -> Int:
 
 fn normalize_min_max(xs: &List[Float]) -> List[Float]:
     if len(xs) == 0:
-        return xs
+        return []
     let mut minv = xs[0]
     let mut maxv = xs[0]
     for x in xs:

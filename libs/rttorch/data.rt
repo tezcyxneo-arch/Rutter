@@ -36,13 +36,28 @@ fn dataset_getitem(ds: &TensorDataset, index: Int) -> List[Float]:
     push(out, ds.targets[index])
     return out
 
+fn copy_dataset(ds: &TensorDataset) -> TensorDataset:
+    let mut data: List[Float] = []
+    let mut targets: List[Float] = []
+    for x in ds.data:
+        push(data, x)
+    for y in ds.targets:
+        push(targets, y)
+    return TensorDataset { data: data, targets: targets, length: ds.length }
+
 fn dataloader_create(ds: &TensorDataset, batch_size: Int, shuffle: Bool) -> DataLoader:
     # Mirrors torch.utils.data.DataLoader basics.
-    let copy = TensorDataset { data: ds.data, targets: ds.targets, length: ds.length }
+    let copy = copy_dataset(ds)
     return DataLoader { dataset: copy, batch_size: batch_size, shuffle: shuffle, cursor: 0 }
 
 fn dataloader_reset(dl: &DataLoader) -> DataLoader:
-    let ds = TensorDataset { data: dl.dataset.data, targets: dl.dataset.targets, length: dl.dataset.length }
+    let mut data: List[Float] = []
+    let mut targets: List[Float] = []
+    for x in dl.dataset.data:
+        push(data, x)
+    for y in dl.dataset.targets:
+        push(targets, y)
+    let ds = TensorDataset { data: data, targets: targets, length: dl.dataset.length }
     return DataLoader { dataset: ds, batch_size: dl.batch_size, shuffle: dl.shuffle, cursor: 0 }
 
 fn dataloader_has_next(dl: &DataLoader) -> Bool:
@@ -65,7 +80,13 @@ fn dataloader_advance(dl: &DataLoader) -> DataLoader:
     let mut next_cursor = dl.cursor + dl.batch_size
     if next_cursor > dl.dataset.length:
         next_cursor = dl.dataset.length
-    let ds = TensorDataset { data: dl.dataset.data, targets: dl.dataset.targets, length: dl.dataset.length }
+    let mut data: List[Float] = []
+    let mut targets: List[Float] = []
+    for x in dl.dataset.data:
+        push(data, x)
+    for y in dl.dataset.targets:
+        push(targets, y)
+    let ds = TensorDataset { data: data, targets: targets, length: dl.dataset.length }
     return DataLoader { dataset: ds, batch_size: dl.batch_size, shuffle: dl.shuffle, cursor: next_cursor }
 
 fn random_split_lengths(n: Int, first: Int) -> List[Int]:
