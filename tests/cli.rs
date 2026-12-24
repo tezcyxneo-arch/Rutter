@@ -1490,6 +1490,68 @@ fn publish_and_use_package() {
 }
 
 #[test]
+fn package_update_list_info_remove() {
+    let root = std::env::temp_dir().join(format!("rutter_pkg_lifecycle_{}", std::process::id()));
+    let lib = root.join("library");
+    let app = root.join("app");
+    let lib_s = lib.to_str().unwrap();
+    let app_s = app.to_str().unwrap();
+    let invoke = |args: &[&str]| {
+        rutter()
+            .env("RUTTER_HOME", root.join("home"))
+            .arg("pkg")
+            .args(args)
+            .output()
+            .unwrap()
+    };
+    let ok = |args: &[&str]| {
+        let out = invoke(args);
+        assert!(out.status.success(), "{}", stderr(&out));
+        out
+    };
+    ok(&["init-lib", lib_s]);
+    ok(&["init", app_s]);
+    ok(&["publish", lib_s]);
+    ok(&["install", "library", app_s]);
+    let lib_manifest = lib.join("Rutter.toml");
+    let original = fs::read_to_string(&lib_manifest).unwrap();
+    fs::write(&lib_manifest, original.replace("0.1.0", "0.2.0")).unwrap();
+    ok(&["publish", lib_s]);
+
+    let updated = ok(&["update", app_s]);
+    assert!(stdout(&updated).contains("Updated library: 0.1.0 -> 0.2.0"));
+    let manifest = fs::read_to_string(app.join("Rutter.toml")).unwrap();
+    assert!(manifest.contains("registry:0.2.0"));
+    assert!(fs::read_to_string(app.join("Rutter.lock"))
+        .unwrap()
+        .contains("version = \"0.2.0\""));
+    let up_to_date = ok(&["update", app_s]);
+    assert!(stdout(&up_to_date).contains("All dependencies are up to date."));
+
+    let list = ok(&["list", app_s]);
+    assert!(stdout(&list).contains("library 0.2.0 (registry)"));
+    let info = ok(&["info", "library"]);
+    let info = stdout(&info);
+    assert!(info.contains("package: library"));
+    assert!(info.contains("latest: 0.2.0"));
+    assert!(info.contains("versions: 0.1.0, 0.2.0"));
+
+    ok(&["remove", "library", app_s]);
+    assert!(!fs::read_to_string(app.join("Rutter.toml"))
+        .unwrap()
+        .contains("library"));
+    assert!(!fs::read_to_string(app.join("Rutter.lock"))
+        .unwrap()
+        .contains("library"));
+    let empty = ok(&["list", app_s]);
+    assert!(stdout(&empty).contains("No dependencies."));
+    let missing = invoke(&["remove", "library", app_s]);
+    assert!(!missing.status.success());
+    assert!(stderr(&missing).contains("Dependency not found: library"));
+    fs::remove_dir_all(root).unwrap();
+}
+
+#[test]
 fn reject_module_cycle() {
     let root = std::env::temp_dir().join(format!("rutter_module_test_{}", std::process::id()));
     fs::create_dir_all(&root).unwrap();

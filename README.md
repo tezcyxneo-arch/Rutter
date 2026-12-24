@@ -77,7 +77,12 @@ rut init my_app
 Set-Location my_app
 rut run
 rut install package-name
+rut list
+rut update
+rut remove package-name
 ```
+
+`rut update` upgrades pinned registry dependencies to their latest available versions and refreshes the lockfile; local path dependencies are left unchanged. `rut list` shows direct dependencies and `rut info package-name` shows published versions.
 
 The registry is local by default, under `.rutter/registry` in the user's home directory. Set `RUTTER_REGISTRY` to an HTTP(S) URL to install packages from a public/static registry (`<base>/<name>/versions.txt` and `<base>/<name>/<version>/...`). Use `RUTTER_HOME` to select the local cache location. Automatic conversion of arbitrary Python or Rust packages is not available yet. See [repository separation](docs/REPO_SEPARATION.md).
 
