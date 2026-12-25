@@ -1,7 +1,7 @@
 # Rutter
 
 <p align="center">
-  <strong>A statically typed language with ownership checks, a bytecode VM, and native compilation.</strong>
+  <strong>A statically typed systems programming language with ownership checks, a bytecode VM, and native Rust compilation.</strong>
 </p>
 
 <p align="center">
@@ -12,7 +12,7 @@
   <a href="#development">Development</a>
 </p>
 
-Rutter is a programming language with indentation-based syntax, explicit types, ownership and borrowing checks, and executable contracts. The compiler supports a bytecode VM, a Rust-based native build path, and a C11 backend for a scalar subset of the language.
+Rutter is a statically typed systems programming language with ownership checks, a bytecode VM, and native Rust compilation. It features indentation-based syntax, explicit types, ownership & borrowing checks, executable contracts, and compiles to both bytecode and native Rust. The compiler supports a Rust-based native build path and a C11 backend for a scalar subset. Verify contracts over bounded ranges with `rutter verify`.
 
 ## Quick start
 
