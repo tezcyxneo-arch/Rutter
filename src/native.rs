@@ -566,12 +566,26 @@ fn expr(ctx: &Context, e: &Expr) -> Result<String, String> {
                 "write_text" => format!("{{ std::fs::write({}, {}).expect(\"Failed to write file\"); }}", args[0], args[1]),
                 "unix_ms" => "i64::try_from(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).expect(\"Clock error\").as_millis()).expect(\"Time out of range\")".into(),
                 "print" | "println" => {
-                    let parts = args
-                        .iter()
-                        .map(|a| format!("({}).show()", a))
-                        .collect::<Vec<_>>()
-                        .join(",");
-                    format!("{{ println!(\"{{}}\", vec![{}].join(\" \")); }}", parts)
+                    // Rust-style formatting when first arg is a string literal containing '{'
+                    if !args.is_empty() && args[0].starts_with('"') && args[0].contains('{') {
+                        let rest = args[1..]
+                            .iter()
+                            .map(|a| format!("({}).show()", a))
+                            .collect::<Vec<_>>()
+                            .join(", ");
+                        if rest.is_empty() {
+                            format!("{{ println!({}); }}", args[0])
+                        } else {
+                            format!("{{ println!({}, {}); }}", args[0], rest)
+                        }
+                    } else {
+                        let parts = args
+                            .iter()
+                            .map(|a| format!("({}).show()", a))
+                            .collect::<Vec<_>>()
+                            .join(",");
+                        format!("{{ println!(\"{{}}\", vec![{}].join(\" \")); }}", parts)
+                    }
                 }
                 "str" => format!("({}).show()", args[0]),
                 "len" => format!("({}).length()", args[0]),

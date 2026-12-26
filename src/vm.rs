@@ -2119,6 +2119,71 @@ impl<'a> Vm<'a> {
                 .map(|v| display_top(&v))
                 .unwrap_or_else(|| "panic".into())),
             Builtin::Print => {
+                fn fmt_rutter(template: &str, rest: &[Value]) -> Option<String> {
+                    if !template.contains('{') {
+                        return None;
+                    }
+                    let mut out = String::new();
+                    let mut chars = template.chars().peekable();
+                    let mut arg_i = 0usize;
+                    while let Some(c) = chars.next() {
+                        if c == '{' {
+                            if chars.peek() == Some(&'{') {
+                                chars.next();
+                                out.push('{');
+                                continue;
+                            }
+                            // read until }
+                            let mut spec = String::new();
+                            let mut closed = false;
+                            while let Some(&nc) = chars.peek() {
+                                chars.next();
+                                if nc == '}' {
+                                    closed = true;
+                                    break;
+                                }
+                                spec.push(nc);
+                            }
+                            if !closed {
+                                return None;
+                            }
+                            let val = rest.get(arg_i);
+                            arg_i += 1;
+                            if let Some(v) = val {
+                                if spec == ":?" || spec == "#?" {
+                                    out.push_str(&fmt_nested(v));
+                                } else {
+                                    out.push_str(&display_top(v));
+                                }
+                            } else {
+                                out.push_str("{}");
+                            }
+                        } else if c == '}' {
+                            if chars.peek() == Some(&'}') {
+                                chars.next();
+                                out.push('}');
+                                continue;
+                            }
+                            out.push('}');
+                        } else {
+                            out.push(c);
+                        }
+                    }
+                    // append extra args space-separated if any remain
+                    while arg_i < rest.len() {
+                        out.push(' ');
+                        out.push_str(&display_top(&rest[arg_i]));
+                        arg_i += 1;
+                    }
+                    Some(out)
+                }
+                if let Some(Value::Str(tpl)) = args.first() {
+                    let tpl = (**tpl).clone();
+                    if let Some(formatted) = fmt_rutter(&tpl, &args[1..]) {
+                        println!("{}", formatted);
+                        return Ok(Value::Unit);
+                    }
+                }
                 let parts: Vec<String> = args.iter().map(display_top).collect();
                 println!("{}", parts.join(" "));
                 Ok(Value::Unit)

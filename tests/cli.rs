@@ -2029,3 +2029,24 @@ fn main() {
     assert_eq!(String::from_utf8_lossy(&out.stdout), "42\n0\n");
     let _ = fs::remove_dir_all(dir);
 }
+
+#[test]
+fn println_format_placeholder_vm() {
+    let dir = std::env::temp_dir().join(format!("rutter_fmt_test_{}", std::process::id()));
+    let _ = fs::create_dir_all(&dir);
+    let file = dir.join("t.rt");
+    let source = "fn main() {\n    println(\"{}\", 1);\n}\n";
+    fs::write(&file, source).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_rutter"))
+        .arg("run")
+        .arg(&file)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "stderr: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "1\n");
+    let _ = fs::remove_dir_all(dir);
+}
