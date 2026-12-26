@@ -419,6 +419,44 @@ fn validate_type_syntax(info: &ProgramInfo, ty: &Type) -> Result<(), String> {
 pub fn check_program(prog: &Program) -> Result<ProgramInfo, Error> {
     let mut info = ProgramInfo::default();
 
+    // 0) Traits / impls basic semantic checks
+    {
+        let mut trait_names: HashMap<String, &crate::ast::TraitDecl> = HashMap::new();
+        for tr in &prog.traits {
+            if trait_names.insert(tr.name.clone(), tr).is_some() {
+                return Err(Error::at(
+                    format!("Trait `{}` is defined more than once", tr.name),
+                    tr.pos,
+                ));
+            }
+        }
+        for im in &prog.impls {
+            if let Some(tn) = &im.trait_name {
+                let Some(tr) = trait_names.get(tn) else {
+                    return Err(Error::at(
+                        format!("Unknown trait `{}` in impl for `{}`", tn, im.target),
+                        im.pos,
+                    ));
+                };
+                for tm in &tr.methods {
+                    let found = im.methods.iter().find(|m| m.name == tm.name);
+                    let Some(m) = found else {
+                        return Err(Error::at(
+                            format!(
+                                "impl {} for {} is missing method `{}`",
+                                tn, im.target, tm.name
+                            ),
+                            im.pos,
+                        ));
+                    };
+                    if m.params.len() != tm.params.len() {
+                        return Err(Error::at(format!("Method `{}` in impl {} for {} has wrong arity (expected {}, got {})", tm.name, tn, im.target, tm.params.len(), m.params.len()), m.pos));
+                    }
+                }
+            }
+        }
+    }
+
     // 1) Collect struct and enum names
     for s in &prog.structs {
         if RESERVED_TYPE_NAMES.contains(&s.name.as_str()) {

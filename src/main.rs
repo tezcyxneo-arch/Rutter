@@ -52,6 +52,104 @@ USAGE
     )
 }
 
+fn load_mods(
+    program: &mut ast::Program,
+    base_path: &std::path::Path,
+    seen: &mut std::collections::HashSet<String>,
+) -> Result<(), String> {
+    let base_dir = base_path
+        .parent()
+        .unwrap_or_else(|| std::path::Path::new("."));
+    let mut i = 0;
+    while i < program.mods.len() {
+        let (name, pos) = program.mods[i].clone();
+        i += 1;
+        let key = name.clone();
+        if !seen.insert(key.clone()) {
+            continue;
+        }
+        let file = base_dir.join(format!("{}.rt", name));
+        let alt = base_dir.join(&name).join("mod.rt");
+        let path = if file.exists() { file } else { alt };
+        let text = std::fs::read_to_string(&path).map_err(|e| {
+            format!(
+                "{}:{}: failed to load module `{}`: {}",
+                pos.line, pos.col, name, e
+            )
+        })?;
+        let tokens = lexer::lex(&text).map_err(|e| match e.pos {
+            Some(p) => format!("{}:{}: {}", p.line, p.col, e.message),
+            None => e.message.clone(),
+        })?;
+        let mut sub = parser::parse(tokens).map_err(|e| match e.pos {
+            Some(p) => format!("{}:{}: {}", p.line, p.col, e.message),
+            None => e.message.clone(),
+        })?;
+        // recursively load nested modules relative to the module file
+        let sub_base = path.clone();
+        // merge nested mods into queue (resolve relative to sub_base)
+        // load nested modules now
+        let mut nested_seen = seen.clone();
+        // handle nested by temporarily swapping
+        let mut nested_program = ast::Program {
+            fns: vec![],
+            structs: vec![],
+            enums: vec![],
+            traits: vec![],
+            impls: vec![],
+            mods: sub.mods.clone(),
+            tests: vec![],
+        };
+        // load nested modules relative to sub file
+        // simple: just resolve sub.mods by reading relative to sub_base
+        let mut j = 0;
+        while j < nested_program.mods.len() {
+            let (n2, p2) = nested_program.mods[j].clone();
+            j += 1;
+            if !seen.insert(n2.clone()) {
+                continue;
+            }
+            let f2 = sub_base
+                .parent()
+                .unwrap_or_else(|| std::path::Path::new("."))
+                .join(format!("{}.rt", n2));
+            let a2 = sub_base
+                .parent()
+                .unwrap_or_else(|| std::path::Path::new("."))
+                .join(&n2)
+                .join("mod.rt");
+            let pth2 = if f2.exists() { f2 } else { a2 };
+            let t2 = std::fs::read_to_string(&pth2).map_err(|e| {
+                format!(
+                    "{}:{}: failed to load module `{}`: {}",
+                    p2.line, p2.col, n2, e
+                )
+            })?;
+            let tok2 = lexer::lex(&t2).map_err(|e| match e.pos {
+                Some(p) => format!("{}:{}: {}", p.line, p.col, e.message),
+                None => e.message.clone(),
+            })?;
+            let sub2 = parser::parse(tok2).map_err(|e| match e.pos {
+                Some(p) => format!("{}:{}: {}", p.line, p.col, e.message),
+                None => e.message.clone(),
+            })?;
+            program.fns.extend(sub2.fns);
+            program.structs.extend(sub2.structs);
+            program.enums.extend(sub2.enums);
+            program.traits.extend(sub2.traits);
+            program.impls.extend(sub2.impls);
+            // ignore deeper nesting for now
+        }
+        // qualify-free merge: prefix top-level names with module name? no, keep simple merge
+        program.fns.extend(sub.fns);
+        program.structs.extend(sub.structs);
+        program.enums.extend(sub.enums);
+        program.traits.extend(sub.traits);
+        program.impls.extend(sub.impls);
+    }
+    Ok(())
+}
+
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.is_empty() {
@@ -410,6 +508,14 @@ fn run_pipeline(
         Ok(p) => p,
         Err(e) => return fail_source(&e, &loaded, path),
     };
+    {
+        let base = std::path::Path::new(path);
+        let mut mod_seen: std::collections::HashSet<String> = std::collections::HashSet::new();
+        if let Err(e) = load_mods(&mut program, base, &mut mod_seen) {
+            eprintln!("{}", e);
+            return ExitCode::FAILURE;
+        }
+    }
     if let Some(request) = &mut verification {
         if let Err(e) = verify::prepare(&mut program, request) {
             return fail_source(&e, &loaded, path);

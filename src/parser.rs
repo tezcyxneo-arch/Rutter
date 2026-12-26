@@ -133,6 +133,9 @@ impl Parser {
         let mut fns = Vec::new();
         let mut structs = Vec::new();
         let mut enums = Vec::new();
+        let mut traits: Vec<TraitDecl> = Vec::new();
+        let mut impls: Vec<ImplDecl> = Vec::new();
+        let mut mods: Vec<(String, Pos)> = Vec::new();
         let mut tests = Vec::new();
         loop {
             while self.eat(&Tok::Newline) {}
@@ -170,9 +173,20 @@ impl Parser {
                     ));
                 }
             } else if self.at(&Tok::Impl) {
-                fns.extend(self.parse_impl()?);
+                let im = self.parse_impl()?;
+                fns.extend(im.methods.clone());
+                impls.push(im);
             } else if self.at(&Tok::Trait) {
-                self.parse_trait()?;
+                traits.push(self.parse_trait()?);
+            } else if matches!(self.peek_tok(), Tok::Ident(name) if name == "mod") {
+                let pos = self.peek_pos();
+                self.bump();
+                let (name, _) = self.expect_ident("module name")?;
+                if self.eat(&Tok::Semicolon) {
+                } else {
+                    self.expect_newline()?;
+                }
+                mods.push((name, pos));
             } else if matches!(self.peek_tok(), Tok::Ident(name) if name == "test") {
                 let pos = self.peek_pos();
                 self.bump();
@@ -210,21 +224,30 @@ impl Parser {
             fns,
             structs,
             enums,
+            traits,
+            impls,
+            mods,
             tests,
         })
     }
 
-    fn parse_trait(&mut self) -> Result<(), Error> {
-        let _kw = self.expect(&Tok::Trait, "`trait`")?;
-        let (_name, _) = self.expect_ident("trait name")?;
+    fn parse_trait(&mut self) -> Result<TraitDecl, Error> {
+        let kw = self.expect(&Tok::Trait, "`trait`")?;
+        let (name, _) = self.expect_ident("trait name")?;
+        let mut methods = Vec::new();
         if self.eat(&Tok::LBrace) {
             self.eat_terminators();
             while !self.at(&Tok::RBrace) && !self.at(&Tok::Eof) {
                 if self.eat(&Tok::Newline) || self.eat(&Tok::Semicolon) {
                     continue;
                 }
-                // method signature: fn name(...) -> T
-                let _f = self.parse_fn(None)?; // parsed but ignored (no body enforcement yet)
+                let f = self.parse_fn(None)?;
+                methods.push(TraitMethod {
+                    name: f.name,
+                    params: f.params,
+                    ret: f.ret.unwrap_or(Type::Unit),
+                    pos: f.pos,
+                });
                 self.eat_terminators();
             }
             self.expect(&Tok::RBrace, "`}`")?;
@@ -237,23 +260,36 @@ impl Parser {
                     if self.eat(&Tok::Newline) {
                         continue;
                     }
-                    let _f = self.parse_fn(None)?;
+                    let f = self.parse_fn(None)?;
+                    methods.push(TraitMethod {
+                        name: f.name,
+                        params: f.params,
+                        ret: f.ret.unwrap_or(Type::Unit),
+                        pos: f.pos,
+                    });
                 }
                 self.expect(&Tok::Dedent, "blok sonu")?;
             }
         }
-        Ok(())
+        Ok(TraitDecl {
+            name,
+            methods,
+            pos: kw.pos,
+        })
     }
 
-    fn parse_impl(&mut self) -> Result<Vec<FnDecl>, Error> {
-        let _kw = self.expect(&Tok::Impl, "`impl`")?;
+    fn parse_impl(&mut self) -> Result<ImplDecl, Error> {
+        let kw = self.expect(&Tok::Impl, "`impl`")?;
         let (name, _) = self.expect_ident("impl target type")?;
-        // optional trait syntax: impl Trait for Type  (ignored, parse Type)
-        let mut _target = name;
-        if matches!(self.peek_tok(), Tok::Ident(s) if s == "for") {
+        let mut trait_name = None;
+        let mut target = name;
+        if matches!(self.peek_tok(), Tok::For)
+            || matches!(self.peek_tok(), Tok::Ident(s) if s == "for")
+        {
+            trait_name = Some(target.clone());
             self.bump();
             let (t, _) = self.expect_ident("impl target type")?;
-            _target = t;
+            target = t;
         }
         let mut methods = Vec::new();
         if self.eat(&Tok::LBrace) {
@@ -283,7 +319,12 @@ impl Parser {
             }
             self.expect(&Tok::Dedent, "blok sonu")?;
         }
-        Ok(methods)
+        Ok(ImplDecl {
+            trait_name,
+            target,
+            methods,
+            pos: kw.pos,
+        })
     }
 
     fn parse_struct(&mut self) -> Result<StructDecl, Error> {

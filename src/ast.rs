@@ -73,7 +73,33 @@ pub struct Program {
     pub fns: Vec<FnDecl>,
     pub structs: Vec<StructDecl>,
     pub enums: Vec<EnumDecl>,
+    pub traits: Vec<TraitDecl>,
+    pub impls: Vec<ImplDecl>,
+    pub mods: Vec<(String, Pos)>,
     pub tests: Vec<(String, String, Pos)>,
+}
+
+#[derive(Debug, Clone)]
+pub struct TraitDecl {
+    pub name: String,
+    pub methods: Vec<TraitMethod>,
+    pub pos: Pos,
+}
+
+#[derive(Debug, Clone)]
+pub struct TraitMethod {
+    pub name: String,
+    pub params: Vec<Param>,
+    pub ret: Type,
+    pub pos: Pos,
+}
+
+#[derive(Debug, Clone)]
+pub struct ImplDecl {
+    pub trait_name: Option<String>,
+    pub target: String,
+    pub methods: Vec<FnDecl>,
+    pub pos: Pos,
 }
 
 #[derive(Debug, Clone)]
@@ -214,6 +240,7 @@ pub enum Expr {
         expr: Box<Expr>,
         pos: Pos,
     },
+
     /// `target.field`, `target.method(args)`, `Enum.Variant(args)`, or `Enum.Variant`
     Dot {
         target: Box<Expr>,
