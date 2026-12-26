@@ -67,3 +67,9 @@ Bu dosya, uzun görev sırasında bağlam dolarsa kaldığımız yeri kaybetmeme
 - Str move semantiği henüz derleyicide uygulanmadı (yukarıdaki blokaj).
 - `check_loop_body` fixed-point iterasyonu max 8 pass (pratikte yeterli; teorik uç durumlar için izlenmeli).
 - Stash: `stash@{0}` mevcut (önceki kirli çalışma); dokunulmadı.
+
+## 2026-12-26 ilerleme (master)
+- Commitler: 30d477d (Stage1 Try/?), 7164534 fmt/STATUS, d31a491 List[Struct]+nested list, 548851d struct-payload+recursive enum+Box/box_new/unbox, 4552f3 generic struct/enum + nested field assign + bitwise &, 53f8f9b pub/impl/trait parse temel, 19b9c97 tuple types/literals/field access, ad6c25 basic HashMap[K,V] builtins.
+- Doğrulama: cargo test --locked (96 passed) ve cargo fmt --check temiz.
+- Kalan (bu turda tamamlanmadı): closure/lambda (fn value/capture), trait bound/dispatch/impl Trait for Type semantiği, pub görünürlük enforcement + modül namespace/yükleme, C backend parity, prove.rs genişletme.
+- Bilinen küçük konu: aynı ifadede iki unbox(...) binary op içinde checker false-positive move üretebiliyor (workaround: ayrı let).
