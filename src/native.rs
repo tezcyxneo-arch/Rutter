@@ -439,7 +439,8 @@ fn expr(ctx: &Context, e: &Expr) -> Result<String, String> {
                 }
                 _ => {}
             }
-            let args: Vec<String> = if matches!(name.as_str(), "print" | "len" | "str") {
+            let args: Vec<String> = if matches!(name.as_str(), "print" | "println" | "len" | "str")
+            {
                 args.iter()
                     .map(|e| read_expr(ctx, e))
                     .collect::<Result<_, _>>()?
@@ -455,7 +456,7 @@ fn expr(ctx: &Context, e: &Expr) -> Result<String, String> {
                 "http_get" => format!("http_get(&({})).expect(\"HTTP error\")", args[0]),
                 "write_text" => format!("{{ std::fs::write({}, {}).expect(\"Failed to write file\"); }}", args[0], args[1]),
                 "unix_ms" => "i64::try_from(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).expect(\"Clock error\").as_millis()).expect(\"Time out of range\")".into(),
-                "print" => {
+                "print" | "println" => {
                     let parts = args
                         .iter()
                         .map(|a| format!("({}).show()", a))

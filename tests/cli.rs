@@ -1830,3 +1830,51 @@ fn str_clone_allows_reuse() {
     assert!(o.status.success(), "{}", stderr(&o));
     assert_eq!(stdout(&o), "hi\nhi\n");
 }
+
+#[test]
+fn rust_style_syntax_runs() {
+    let o = run_source(
+        "rust_style",
+        r#"
+struct Point {
+    x: Int,
+    y: Int,
+}
+
+enum Color {
+    Red,
+    Rgb(Int, Int, Int),
+}
+
+fn add(a: Int, b: Int) -> Int {
+    return a + b;
+}
+
+fn main() {
+    let p = Point { x: 1, y: 2 };
+    let mut i = 0;
+    while i < 3 {
+        i = i + 1;
+    }
+    if p.x == 1 && p.y == 2 {
+        println!(add(p.x, p.y));
+    } else {
+        println!(0);
+    }
+    let c = Color::Rgb(255, 0, 0);
+    match c {
+        Color::Red => { println!("red"); }
+        Color::Rgb(r, g, b) => { println!(r); println!(g); println!(b); }
+    }
+    for n in 0..2 {
+        println!(n);
+    }
+    // line comment
+    let v: Vec<Int> = [1, 2, 3];
+    println!(len(v));
+}
+"#,
+    );
+    assert!(o.status.success(), "{}", stderr(&o));
+    assert_eq!(stdout(&o), "3\n255\n0\n0\n0\n1\n3\n");
+}

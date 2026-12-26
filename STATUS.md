@@ -32,13 +32,14 @@ Bu dosya, uzun görev sırasında bağlam dolarsa kaldığımız yeri kaybetmeme
 - `cargo fmt --check` ✅
 - `cargo test --locked` ✅ (88 passed, 0 failed) — son tam koşum AŞAMA 0 sonunda.
 
-**AŞAMA 0 Str-move (tamamlandı)**
+**Str-move (tamamlandı)**
 - `Str` artık move tipi (`src/check.rs`: `is_move` Str içerir; struct copy hesabında Str copy sayılmaz).
-- Gerçek `clone(...)` builtini eklendi (sadece sahte değil; VM/native/check/compile destekli): scalar/Str ve diğer değerler için kopya döndürür; borrow-check ile çağrılır.
-- String `+` ve karşılaştırmalarında (`== != < <= > >=`) Str operandları borrow-check ediliyor (yanlışlıkla move’u önlemek için; davranış belgelenecek).
-- 36+ libs dosyası Str-move semantiğine uyumlu hale getirildi (clone/yeniden düzenleme). Tüm `libs/*.rt` `rutter check` geçiyor.
+- Gerçek `clone(...)` builtini eklendi (VM/native/check/compile destekli).
+- String `+` ve karşılaştırmalarda (`== != < <= > >=`) Str operandları borrow-check ediliyor (yanlışlıkla move’u önlemek için; AŞAMA 1/8 ile yeniden değerlendirilecek).
+- 36+ libs dosyası Str-move semantiğine uyumlu hale getirildi. `libs/*.rt` check geçiyor.
 - Testler eklendi: `error_str_move_is_rejected`, `str_clone_allows_reuse`.
 - Doğrulama: `cargo fmt --check` ✅, `cargo test --locked` ✅ (14+2+90 = 106 passed, 0 failed).
+- Commit: `b73e785` Stage 0: make Str move and add clone builtin
 
 ## Aşama 1 — Rust tarzı sözdizimi (BAŞLAMADI)
 - Hedef: `{}` bloklar, `;`, `//` yorum, `&& || !`, `else if`, match’te `=>`, `Enum::Variant`, `println!/print!`, `Vec<T>`, `String`, `<T>`. `requires/ensures` kalacak.

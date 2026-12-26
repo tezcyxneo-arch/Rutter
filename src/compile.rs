@@ -767,7 +767,7 @@ impl<'a> FnCompiler<'a> {
                     "unix_ms" => Some(Builtin::UnixMs),
                     "json_field" => Some(Builtin::JsonField),
                     "http_get" => Some(Builtin::HttpGet),
-                    "print" => Some(Builtin::Print),
+                    "print" | "println" => Some(Builtin::Print),
                     "len" => Some(Builtin::Len),
                     "push" => Some(Builtin::Push),
                     "pop" => Some(Builtin::Pop),

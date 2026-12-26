@@ -12,10 +12,6 @@ pub fn parse(tokens: Vec<Token>) -> Result<Program, Error> {
     p.parse_program()
 }
 
-fn is_list_elem_ok(t: &Type) -> bool {
-    matches!(t, Type::Int | Type::Float | Type::Bool | Type::Str)
-}
-
 fn ffi_type(t: &Type, allow_unit: bool) -> Option<(Type, &'static str)> {
     match t {
         Type::Int => Some((Type::Int, "i64")),
@@ -499,32 +495,32 @@ impl Parser {
                     "Int" => Ok(Type::Int),
                     "Float" => Ok(Type::Float),
                     "Bool" => Ok(Type::Bool),
-                    "Str" => Ok(Type::Str),
+                    "Str" | "String" => Ok(Type::Str),
                     "Unit" => Ok(Type::Unit),
-                    "Option" | "Result" if self.at(&Tok::LBracket) => {
-                        self.bump();
+                    "Option" | "Result" if self.at(&Tok::LBracket) || self.at(&Tok::Lt) => {
+                        let close = if self.eat(&Tok::LBracket) {
+                            Tok::RBracket
+                        } else {
+                            Tok::Gt
+                        };
                         let first = self.parse_type()?;
                         let mut args = vec![first.to_string()];
                         if name == "Result" {
                             self.expect(&Tok::Comma, "`,`")?;
                             args.push(self.parse_type()?.to_string());
                         }
-                        self.expect(&Tok::RBracket, "`]`")?;
+                        self.expect(&close, "`]`/`>`")?;
                         Ok(Type::Named(format!("{}[{}]", name, args.join(", "))))
                     }
-                    "List" => {
-                        self.expect(&Tok::LBracket, "`[` (for List[T])")?;
+                    "List" | "Vec" => {
+                        let close = if self.eat(&Tok::LBracket) {
+                            Tok::RBracket
+                        } else {
+                            self.expect(&Tok::Lt, "`<`")?;
+                            Tok::Gt
+                        };
                         let inner = self.parse_type()?;
-                        self.expect(&Tok::RBracket, "`]`")?;
-                        if !is_list_elem_ok(&inner) && !matches!(inner, Type::Named(_)) {
-                            return Err(Error::at(
-                                format!(
-                                    "List elements must be Int, Float, Bool, or Str; `{}` is unsupported",
-                                    inner
-                                ),
-                                tok.pos,
-                            ));
-                        }
+                        self.expect(&close, "`]`/`>`")?;
                         Ok(Type::List(Box::new(inner)))
                     }
                     other => {
@@ -533,6 +529,19 @@ impl Parser {
                                 format!("`{}` cannot be used as a type name", other),
                                 tok.pos,
                             ));
+                        }
+                        // Generic named type: Name<T>
+                        if self.at(&Tok::Lt) {
+                            self.bump();
+                            let mut args = Vec::new();
+                            loop {
+                                args.push(self.parse_type()?.to_string());
+                                if !self.eat(&Tok::Comma) {
+                                    break;
+                                }
+                            }
+                            self.expect(&Tok::Gt, "`>`")?;
+                            return Ok(Type::Named(format!("{}[{}]", other, args.join(", "))));
                         }
                         Ok(Type::Named(other.to_string()))
                     }
@@ -999,7 +1008,7 @@ impl Parser {
 
     fn parse_or(&mut self) -> Result<Expr, Error> {
         let mut left = self.parse_and()?;
-        while self.at(&Tok::Or) {
+        while self.at(&Tok::Or) || self.at(&Tok::PipePipe) {
             let op_pos = self.bump().pos;
             let right = self.parse_and()?;
             left = Expr::Binary {
@@ -1014,7 +1023,7 @@ impl Parser {
 
     fn parse_and(&mut self) -> Result<Expr, Error> {
         let mut left = self.parse_not()?;
-        while self.at(&Tok::And) {
+        while self.at(&Tok::And) || self.at(&Tok::AmpAmp) {
             let op_pos = self.bump().pos;
             let right = self.parse_not()?;
             left = Expr::Binary {
@@ -1166,7 +1175,21 @@ impl Parser {
                 };
                 let args = self.parse_call_args()?;
                 expr = Expr::Call { name, args, pos };
-            } else if self.at(&Tok::Dot) {
+            } else if self.at(&Tok::Bang)
+                && matches!(
+                    self.tokens.get(self.pos + 1).map(|t| &t.tok),
+                    Some(Tok::LParen)
+                )
+                && matches!(expr, Expr::Var(..))
+            {
+                let pos = expr.pos();
+                let Expr::Var(name, _) = expr else {
+                    unreachable!()
+                };
+                self.bump(); // '!'
+                let args = self.parse_call_args()?;
+                expr = Expr::Call { name, args, pos };
+            } else if self.at(&Tok::Dot) || self.at(&Tok::ColonColon) {
                 let pos = self.bump().pos;
                 let (fname, _) = self.expect_ident("alan veya metot adi")?;
                 let args = if self.at(&Tok::LParen) {
@@ -1284,7 +1307,10 @@ impl Parser {
             }
             Tok::Ident(name) => {
                 self.bump();
-                if self.at(&Tok::LBrace) {
+                // Struct construction only when name looks like a type (uppercase) to avoid
+                // ambiguity with `if x { ... }` / `match x { ... }` / `while x { ... }`.
+                let is_type_name = name.chars().next().is_some_and(|c| c.is_ascii_uppercase());
+                if is_type_name && self.at(&Tok::LBrace) {
                     // Struct construction: Point { x: 1, y: 2 }
                     self.bump();
                     let mut fields = Vec::new();

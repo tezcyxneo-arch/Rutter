@@ -92,6 +92,7 @@ pub fn is_builtin(name: &str) -> bool {
     matches!(
         name,
         "print"
+            | "println"
             | "len"
             | "str"
             | "push"
@@ -2654,7 +2655,7 @@ fn require_argc(name: &str, args: &[Expr], n: usize, pos: Pos) -> Result<(), Err
 impl<'a> FnChecker<'a> {
     fn check_builtin(&mut self, name: &str, args: &[Expr], pos: Pos) -> Result<Type, Error> {
         match name {
-            "print" => {
+            "print" | "println" => {
                 for arg in args {
                     let t = self.check_borrow_expr(arg, None)?;
                     if !self.info.is_data(self.info.deref(&t)) {
