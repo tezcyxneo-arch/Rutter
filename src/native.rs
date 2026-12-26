@@ -106,7 +106,18 @@ fn ty(t: &Type) -> Result<String, String> {
         Type::Bool => Ok("bool".into()),
         Type::Str => Ok("String".into()),
         Type::Unit => Ok("()".into()),
-        Type::Named(n) => Ok(format!("t_{}", n)),
+        Type::Named(n) => {
+            if crate::check::ProgramInfo::is_map_name(n) {
+                let (k, v) = crate::check::ProgramInfo::map_args(n)
+                    .ok_or_else(|| format!("Invalid HashMap type: {}", n))?;
+                return Ok(format!(
+                    "std::collections::HashMap<{}, {}>",
+                    ty(&k)?,
+                    ty(&v)?
+                ));
+            }
+            Ok(format!("t_{}", n))
+        }
         Type::List(inner) => Ok(format!("Vec<{}>", ty(inner)?)),
         Type::Boxed(inner) => Ok(format!("Box<{}>", ty(inner)?)),
         Type::Tuple(items) => {
@@ -456,6 +467,59 @@ fn expr(ctx: &Context, e: &Expr) -> Result<String, String> {
                     }
                     let v = expr(ctx, &args[0])?;
                     return Ok(format!("*{}", v));
+                }
+                "map_new" => {
+                    if !args.is_empty() {
+                        return Err("map_new expects 0 arguments".into());
+                    }
+                    return Ok("std::collections::HashMap::new()".into());
+                }
+                "map_put" => {
+                    if args.len() != 3 {
+                        return Err("map_put expects 3 arguments".into());
+                    }
+                    let place = mutable_list_place(&args[0])?;
+                    let k = expr(ctx, &args[1])?;
+                    let v = expr(ctx, &args[2])?;
+                    return Ok(format!("{{ {}.insert({}, {}); }}", place, k, v));
+                }
+                "map_get" => {
+                    if args.len() != 2 {
+                        return Err("map_get expects 2 arguments".into());
+                    }
+                    let m = borrow_expr(ctx, &args[0])?;
+                    let k = expr(ctx, &args[1])?;
+                    return Ok(format!("({}.get(&{}).expect(\"map_get: key not found\").clone())", m, k));
+                }
+                "map_has" => {
+                    if args.len() != 2 {
+                        return Err("map_has expects 2 arguments".into());
+                    }
+                    let m = borrow_expr(ctx, &args[0])?;
+                    let k = expr(ctx, &args[1])?;
+                    return Ok(format!("{}.contains_key(&{})", m, k));
+                }
+                "map_remove" => {
+                    if args.len() != 2 {
+                        return Err("map_remove expects 2 arguments".into());
+                    }
+                    let place = mutable_list_place(&args[0])?;
+                    let k = expr(ctx, &args[1])?;
+                    return Ok(format!("{{ {}.remove(&{}); }}", place, k));
+                }
+                "map_len" => {
+                    if args.len() != 1 {
+                        return Err("map_len expects 1 argument".into());
+                    }
+                    let m = read_expr(ctx, &args[0])?;
+                    return Ok(format!("({}.len() as i64)", m));
+                }
+                "map_keys" => {
+                    if args.len() != 1 {
+                        return Err("map_keys expects 1 argument".into());
+                    }
+                    let m = read_expr(ctx, &args[0])?;
+                    return Ok(format!("{}.keys().cloned().collect::<Vec<_>>()", m));
                 }
                 "str_join" => {
                     if args.len() != 2 {

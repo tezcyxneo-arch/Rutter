@@ -29,13 +29,23 @@ pub enum Value {
     Variant(Rc<VariantValue>),
     Boxed(Rc<RefCell<Value>>),
     Tuple(Rc<Vec<Value>>),
+    Map(Rc<RefCell<Vec<(Value, Value)>>>),
     Unit,
 }
 
 // Structs containing only copyable values have value semantics.
+fn vm_key_eq(a: &Value, b: &Value) -> bool {
+    match (a, b) {
+        (Value::Int(x), Value::Int(y)) => x == y,
+        (Value::Bool(x), Value::Bool(y)) => x == y,
+        (Value::Str(x), Value::Str(y)) => x == y,
+        _ => false,
+    }
+}
+
 fn copy_value(value: &Value) -> Option<Value> {
     match value {
-        Value::List(_) | Value::Boxed(_) => None,
+        Value::List(_) | Value::Boxed(_) | Value::Map(_) => None,
         Value::Tuple(items) => {
             let copied: Option<Vec<_>> = items.iter().map(copy_value).collect();
             Some(Value::Tuple(Rc::new(copied?)))
@@ -517,6 +527,18 @@ fn fmt_nested(v: &Value) -> String {
         Value::Tuple(items) => {
             let parts: Vec<String> = items.iter().map(fmt_nested).collect();
             format!("({})", parts.join(", "))
+        }
+        Value::Map(m) => {
+            let inner = m
+                .try_borrow()
+                .map(|v| {
+                    v.iter()
+                        .map(|(k, val)| format!("{}: {}", fmt_nested(k), fmt_nested(val)))
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                })
+                .unwrap_or_else(|_| "<map>".into());
+            format!("{{{}}}", inner)
         }
         Value::Boxed(b) => {
             let inner = b
@@ -2332,6 +2354,120 @@ impl<'a> Vm<'a> {
                         Ok(std::mem::replace(&mut *v, Value::Unit))
                     }
                     _ => Err("unbox expects Box".into()),
+                }
+            }
+            Builtin::MapNew => {
+                if !args.is_empty() {
+                    return Err("map_new expects 0 arguments".into());
+                }
+                Ok(Value::Map(Rc::new(RefCell::new(Vec::new()))))
+            }
+            Builtin::MapPut => {
+                if args.len() != 3 {
+                    return Err("map_put expects 3 arguments".into());
+                }
+                let val = args.pop().unwrap();
+                let key = args.pop().unwrap();
+                let map = args.pop().unwrap();
+                match map {
+                    Value::Map(m) => {
+                        let mut m = m
+                            .try_borrow_mut()
+                            .map_err(|_| "Internal error: conflicting map borrow".to_string())?;
+                        if let Some((_, slot)) = m.iter_mut().find(|(k, _)| vm_key_eq(k, &key)) {
+                            *slot = val;
+                        } else {
+                            m.push((key, val));
+                        }
+                        Ok(Value::Unit)
+                    }
+                    _ => Err("map_put expects HashMap".into()),
+                }
+            }
+            Builtin::MapGet => {
+                if args.len() != 2 {
+                    return Err("map_get expects 2 arguments".into());
+                }
+                let key = args.pop().unwrap();
+                let map = args.pop().unwrap();
+                match map {
+                    Value::Map(m) => {
+                        let m = m
+                            .try_borrow()
+                            .map_err(|_| "Internal error: conflicting map borrow".to_string())?;
+                        for (k, v) in m.iter() {
+                            if vm_key_eq(k, &key) {
+                                return Ok(v.clone());
+                            }
+                        }
+                        Err("map_get: key not found".into())
+                    }
+                    _ => Err("map_get expects HashMap".into()),
+                }
+            }
+            Builtin::MapHas => {
+                if args.len() != 2 {
+                    return Err("map_has expects 2 arguments".into());
+                }
+                let key = args.pop().unwrap();
+                let map = args.pop().unwrap();
+                match map {
+                    Value::Map(m) => {
+                        let m = m
+                            .try_borrow()
+                            .map_err(|_| "Internal error: conflicting map borrow".to_string())?;
+                        Ok(Value::Bool(m.iter().any(|(k, _)| vm_key_eq(k, &key))))
+                    }
+                    _ => Err("map_has expects HashMap".into()),
+                }
+            }
+            Builtin::MapRemove => {
+                if args.len() != 2 {
+                    return Err("map_remove expects 2 arguments".into());
+                }
+                let key = args.pop().unwrap();
+                let map = args.pop().unwrap();
+                match map {
+                    Value::Map(m) => {
+                        let mut m = m
+                            .try_borrow_mut()
+                            .map_err(|_| "Internal error: conflicting map borrow".to_string())?;
+                        if let Some(i) = m.iter().position(|(k, _)| vm_key_eq(k, &key)) {
+                            m.remove(i);
+                        }
+                        Ok(Value::Unit)
+                    }
+                    _ => Err("map_remove expects HashMap".into()),
+                }
+            }
+            Builtin::MapLen => {
+                if args.len() != 1 {
+                    return Err("map_len expects 1 argument".into());
+                }
+                match args.pop().unwrap() {
+                    Value::Map(m) => {
+                        let m = m
+                            .try_borrow()
+                            .map_err(|_| "Internal error: conflicting map borrow".to_string())?;
+                        Ok(Value::Int(m.len() as i64))
+                    }
+                    _ => Err("map_len expects HashMap".into()),
+                }
+            }
+            Builtin::MapKeys => {
+                if args.len() != 1 {
+                    return Err("map_keys expects 1 argument".into());
+                }
+                match args.pop().unwrap() {
+                    Value::Map(m) => {
+                        let m = m
+                            .try_borrow()
+                            .map_err(|_| "Internal error: conflicting map borrow".to_string())?;
+                        Ok(Value::List(Rc::new(RefCell::new(
+                            m.iter().map(|(k, _)| k.clone()).collect(),
+                        ))))
+                    }
+                    _ => Err("map_keys expects HashMap".into()),
                 }
             }
             Builtin::StrJoin => {

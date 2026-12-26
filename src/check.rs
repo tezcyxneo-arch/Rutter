@@ -55,17 +55,50 @@ impl ProgramInfo {
             Type::Int | Type::Float | Type::Bool | Type::Str => true,
             Type::List(e) | Type::Boxed(e) => self.is_data(e),
             Type::Tuple(items) => items.iter().all(|it| self.is_data(it)),
-            Type::Named(n) => self.structs.contains_key(n) || self.enums.contains_key(n),
+            Type::Named(n) => {
+                if Self::is_map_name(n) {
+                    return Self::map_args(n)
+                        .map(|(k, v)| self.is_data(&k) && self.is_data(&v))
+                        .unwrap_or(false);
+                }
+                self.structs.contains_key(n) || self.enums.contains_key(n)
+            }
             _ => false,
         }
     }
 
-    /// Owned/move types: Str, List, Box, tuple containing move field, and structs containing a move field.
+    pub fn is_map_name(n: &str) -> bool {
+        n == "HashMap" || n.starts_with("HashMap[") || n.starts_with("HashMap__")
+    }
+    pub fn map_args(n: &str) -> Option<(Type, Type)> {
+        let inner = if n.starts_with("HashMap[") && n.ends_with(']') {
+            &n[8..n.len() - 1]
+        } else if let Some(r) = n.strip_prefix("HashMap__") {
+            r
+        } else {
+            return None;
+        };
+        let parts = crate::generics::split_types(inner);
+        if parts.len() != 2 {
+            return None;
+        }
+        Some((
+            crate::generics::decode(parts[0].trim()),
+            crate::generics::decode(parts[1].trim()),
+        ))
+    }
+
+    /// Owned/move types: Str, List, Box, Map, tuple containing move field, and structs containing a move field.
     pub fn is_move(&self, t: &Type) -> bool {
         match t {
             Type::Str | Type::List(_) | Type::Boxed(_) => true,
             Type::Tuple(items) => items.iter().any(|it| self.is_move(it)),
-            Type::Named(n) => self.structs.get(n).map(|s| !s.copy).unwrap_or(false),
+            Type::Named(n) => {
+                if Self::is_map_name(n) {
+                    return true;
+                }
+                self.structs.get(n).map(|s| !s.copy).unwrap_or(false)
+            }
             _ => false,
         }
     }
@@ -108,6 +141,13 @@ pub fn is_builtin(name: &str) -> bool {
             | "clone"
             | "box_new"
             | "unbox"
+            | "map_new"
+            | "map_put"
+            | "map_get"
+            | "map_has"
+            | "map_remove"
+            | "map_len"
+            | "map_keys"
             | "to_int"
             | "to_float"
             | "abs"
@@ -348,6 +388,17 @@ fn validate_type_syntax(info: &ProgramInfo, ty: &Type) -> Result<(), String> {
             Ok(())
         }
         Type::Named(n) => {
+            if ProgramInfo::is_map_name(n) {
+                let Some((k, v)) = ProgramInfo::map_args(n) else {
+                    return Err(format!("Invalid HashMap type: `{}`", n));
+                };
+                validate_type_syntax(info, &k)?;
+                validate_type_syntax(info, &v)?;
+                if !info.is_data(&k) || !info.is_data(&v) {
+                    return Err(format!("HashMap key/value must be data types: `{}`", n));
+                }
+                return Ok(());
+            }
             if info.structs.contains_key(n) || info.enums.contains_key(n) {
                 Ok(())
             } else {
@@ -1802,7 +1853,16 @@ impl<'a> FnChecker<'a> {
                 }
             },
             Expr::Binary { op, left, right, pos } => self.check_binary(*op, left, right, *pos),
-            Expr::Call { name, args, pos } => self.check_call(name, args, *pos),
+            Expr::Call { name, args, pos } => {
+                if name == "map_new" && args.is_empty() {
+                    if let Some(Type::Named(n)) = expected {
+                        if ProgramInfo::is_map_name(n) {
+                            return Ok(Type::Named(n.clone()));
+                        }
+                    }
+                }
+                self.check_call(name, args, *pos)
+            }
             Expr::Index { target, index, pos } => self.check_index(target, index, *pos),
             Expr::Dot { target, name, args, pos } => {
                 self.check_dot_expr_mode(target, name, args.as_deref(), *pos, borrow)
@@ -3066,6 +3126,118 @@ impl<'a> FnChecker<'a> {
                     )),
                 }
             }
+            "map_new" => {
+                require_argc(name, args, 0, pos)?;
+                Err(Error::at(
+                    "`map_new()` needs a type annotation, e.g. `let m: HashMap[Str, Int] = map_new()`".to_string(),
+                    pos,
+                ))
+            }
+            "map_put" => {
+                require_argc(name, args, 3, pos)?;
+                let (kty, vty) = self.check_map_target_mut(&args[0], "map_put")?;
+                let kt = self.check_expr(&args[1], Some(&kty))?;
+                if kt != kty {
+                    return Err(Error::at(
+                        format!("`map_put` key expects `{}`, got `{}`", kty, kt),
+                        args[1].pos(),
+                    ));
+                }
+                let vt = self.check_expr(&args[2], Some(&vty))?;
+                if vt != vty {
+                    return Err(Error::at(
+                        format!("`map_put` value expects `{}`, got `{}`", vty, vt),
+                        args[2].pos(),
+                    ));
+                }
+                Ok(Type::Unit)
+            }
+            "map_get" => {
+                require_argc(name, args, 2, pos)?;
+                let mt = self.check_borrow_expr(&args[0], None)?;
+                let base = self.info.deref(&mt).clone();
+                let Some((kty, vty)) = (match &base {
+                    Type::Named(n) => ProgramInfo::map_args(n),
+                    _ => None,
+                }) else {
+                    return Err(Error::at(
+                        format!("`map_get` expects HashMap[K,V], got `{}`", mt),
+                        args[0].pos(),
+                    ));
+                };
+                let kt = self.check_expr(&args[1], Some(&kty))?;
+                if kt != kty {
+                    return Err(Error::at(
+                        format!("`map_get` key expects `{}`, got `{}`", kty, kt),
+                        args[1].pos(),
+                    ));
+                }
+                Ok(vty)
+            }
+            "map_has" => {
+                require_argc(name, args, 2, pos)?;
+                let mt = self.check_borrow_expr(&args[0], None)?;
+                let base = self.info.deref(&mt).clone();
+                let Some((kty, _)) = (match &base {
+                    Type::Named(n) => ProgramInfo::map_args(n),
+                    _ => None,
+                }) else {
+                    return Err(Error::at(
+                        format!("`map_has` expects HashMap[K,V], got `{}`", mt),
+                        args[0].pos(),
+                    ));
+                };
+                let kt = self.check_expr(&args[1], Some(&kty))?;
+                if kt != kty {
+                    return Err(Error::at(
+                        format!("`map_has` key expects `{}`, got `{}`", kty, kt),
+                        args[1].pos(),
+                    ));
+                }
+                Ok(Type::Bool)
+            }
+            "map_remove" => {
+                require_argc(name, args, 2, pos)?;
+                let (kty, _) = self.check_map_target_mut(&args[0], "map_remove")?;
+                let kt = self.check_expr(&args[1], Some(&kty))?;
+                if kt != kty {
+                    return Err(Error::at(
+                        format!("`map_remove` key expects `{}`, got `{}`", kty, kt),
+                        args[1].pos(),
+                    ));
+                }
+                Ok(Type::Unit)
+            }
+            "map_len" => {
+                require_argc(name, args, 1, pos)?;
+                let mt = self.check_borrow_expr(&args[0], None)?;
+                let base = self.info.deref(&mt).clone();
+                let Some(_) = (match &base {
+                    Type::Named(n) => ProgramInfo::map_args(n),
+                    _ => None,
+                }) else {
+                    return Err(Error::at(
+                        format!("`map_len` expects HashMap[K,V], got `{}`", mt),
+                        args[0].pos(),
+                    ));
+                };
+                Ok(Type::Int)
+            }
+            "map_keys" => {
+                require_argc(name, args, 1, pos)?;
+                let mt = self.check_borrow_expr(&args[0], None)?;
+                let base = self.info.deref(&mt).clone();
+                let Some((kty, _)) = (match &base {
+                    Type::Named(n) => ProgramInfo::map_args(n),
+                    _ => None,
+                }) else {
+                    return Err(Error::at(
+                        format!("`map_keys` expects HashMap[K,V], got `{}`", mt),
+                        args[0].pos(),
+                    ));
+                };
+                Ok(Type::List(Box::new(kty)))
+            }
             "str_join" => {
                 require_argc(name, args, 2, pos)?;
                 let expected = Type::List(Box::new(Type::Str));
@@ -3453,5 +3625,69 @@ impl<'a> FnChecker<'a> {
             ));
         }
         Ok(elem)
+    }
+
+    fn check_map_target_mut(&mut self, arg: &Expr, bname: &str) -> Result<(Type, Type), Error> {
+        let Some((root, path)) = place_root(arg) else {
+            return Err(Error::at(
+                format!("The first argument to `{}` must be a map variable", bname),
+                arg.pos(),
+            ));
+        };
+        let epos = arg.pos();
+        let Some(v) = self.lookup(&root) else {
+            return Err(Error::at(format!("Undefined variable: `{}`", root), epos));
+        };
+        let id = v.id;
+        let vty = v.ty.clone();
+        let mutable = v.mutable;
+        if v.moved {
+            return Err(Error::at(
+                format!("`{}` was moved and cannot be used for `{}`", root, bname),
+                epos,
+            ));
+        }
+        self.check_no_loop_borrow(id, &root, epos, &format!("modifying with `{}`", bname))?;
+        self.check_not_borrowed(id, &root, epos, &format!("modifying with `{}`", bname))?;
+        let (cur, owned_mut, shared_ref) = match &vty {
+            Type::Ref(inner) => ((**inner).clone(), false, true),
+            Type::RefMut(inner) => ((**inner).clone(), true, false),
+            other => (other.clone(), mutable, false),
+        };
+        if !path.is_empty() {
+            return Err(Error::at(
+                format!("`{}` field map mutation is not supported yet", bname),
+                epos,
+            ));
+        }
+        let base = self.info.deref(&cur).clone();
+        let Some((k, vty2)) = (match &base {
+            Type::Named(n) => ProgramInfo::map_args(n),
+            _ => None,
+        }) else {
+            return Err(Error::at(
+                format!("`{}` expects HashMap[K,V], got `{}`", bname, base),
+                epos,
+            ));
+        };
+        if shared_ref {
+            return Err(Error::at(
+                format!(
+                    "`{}` is a shared borrow (&); cannot modify it with `{}`",
+                    root, bname
+                ),
+                epos,
+            ));
+        }
+        if !owned_mut {
+            return Err(Error::at(
+                format!(
+                    "`{}` is immutable: use `let mut {} = ...` for `{}`",
+                    root, root, bname
+                ),
+                epos,
+            ));
+        }
+        Ok((k, vty2))
     }
 }

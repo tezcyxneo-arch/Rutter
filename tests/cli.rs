@@ -1978,3 +1978,27 @@ fn tuple_literals_and_field_access() {
     assert!(o.status.success(), "stderr: {}", stderr(&o));
     assert_eq!(stdout(&o), "10\nok\n5\n");
 }
+
+#[test]
+fn hashmap_basic() {
+    let o = run_source(
+        "hashmap_basic",
+        r#"
+fn main() {
+    let mut m: HashMap[Str, Int] = map_new();
+    map_put(m, "a", 10);
+    map_put(m, "b", 20);
+    println(map_len(m));
+    println(map_has(m, "a"));
+    println(map_get(m, "b"));
+    map_remove(m, "a");
+    println(map_has(m, "a"));
+    println(map_len(m));
+    map_put(m, "b", 99);
+    println(map_get(m, "b"));
+}
+"#,
+    );
+    assert!(o.status.success(), "stderr: {}", stderr(&o));
+    assert_eq!(stdout(&o), "2\ntrue\n20\nfalse\n1\n99\n");
+}

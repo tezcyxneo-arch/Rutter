@@ -1407,8 +1407,17 @@ impl Parser {
                         let bval: i64 = b.parse().unwrap_or(0);
                         let cur_pos = self.peek().pos;
                         // Replace current Float token with Dot, insert Int after it.
-                        self.tokens[self.pos] = Token { tok: Tok::Dot, pos: cur_pos };
-                        self.tokens.insert(self.pos + 1, Token { tok: Tok::Int(bval), pos: cur_pos });
+                        self.tokens[self.pos] = Token {
+                            tok: Tok::Dot,
+                            pos: cur_pos,
+                        };
+                        self.tokens.insert(
+                            self.pos + 1,
+                            Token {
+                                tok: Tok::Int(bval),
+                                pos: cur_pos,
+                            },
+                        );
                         a.to_string()
                     } else {
                         let (fname, _) = self.expect_ident("alan veya metot adi")?;
