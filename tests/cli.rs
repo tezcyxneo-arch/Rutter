@@ -345,6 +345,37 @@ fn example_lists() {
 }
 
 #[test]
+fn list_of_structs_and_nested_lists() {
+    let o = run_source(
+        "list_struct_nested",
+        r#"struct P:
+    x: Int
+    y: Int
+
+fn sum_ps(ps: &List[P]) -> Int:
+    let mut i = 0
+    let mut s = 0
+    while i < len(ps):
+        s = s + ps[i].x + ps[i].y
+        i = i + 1
+    return s
+
+fn main():
+    let mut ps: List[P] = []
+    push(ps, P { x: 1, y: 2 })
+    push(ps, P { x: 3, y: 4 })
+    print(sum_ps(&ps))
+    print(len(ps))
+    let xs: List[List[Int]] = [[1, 2], [3]]
+    print(xs[0][1])
+    print(len(xs))
+"#,
+    );
+    assert!(o.status.success(), "stderr: {}", stderr(&o));
+    assert_eq!(stdout(&o), "10\n2\n2\n2\n");
+}
+
+#[test]
 fn example_ownership() {
     let o = run_example("ownership.rt");
     assert!(o.status.success(), "stderr: {}", stderr(&o));

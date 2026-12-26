@@ -57,7 +57,7 @@ impl ProgramInfo {
     pub fn is_data(&self, t: &Type) -> bool {
         match t {
             Type::Int | Type::Float | Type::Bool | Type::Str => true,
-            Type::List(e) => is_scalar(e),
+            Type::List(e) => self.is_data(e),
             Type::Named(n) => self.structs.contains_key(n) || self.enums.contains_key(n),
             _ => false,
         }
@@ -268,11 +268,12 @@ fn validate_type_syntax(info: &ProgramInfo, ty: &Type) -> Result<(), String> {
     match ty {
         Type::Int | Type::Float | Type::Bool | Type::Str => Ok(()),
         Type::List(e) => {
-            if is_scalar(e) {
+            validate_type_syntax(info, e)?;
+            if info.is_data(e) {
                 Ok(())
             } else {
                 Err(format!(
-                    "List elements must be Int, Float, Bool, or Str; `{}` is unsupported",
+                    "List element type `{}` is not supported (expected a data type)",
                     e
                 ))
             }
@@ -1730,7 +1731,7 @@ impl<'a> FnChecker<'a> {
         if items.is_empty() {
             if let Some(t) = expected {
                 if let Type::List(e) = t {
-                    if is_scalar(e) {
+                    if self.info.is_data(e) {
                         return Ok(Type::List(e.clone()));
                     }
                 }
@@ -1741,12 +1742,9 @@ impl<'a> FnChecker<'a> {
             ));
         }
         let first = self.check_expr(&items[0], None)?;
-        if !is_scalar(&first) {
+        if !self.info.is_data(&first) {
             return Err(Error::at(
-                format!(
-                    "List elements must be Int, Float, Bool, or Str; got `{}`",
-                    first
-                ),
+                format!("List elements must be a data type; got `{}`", first),
                 items[0].pos(),
             ));
         }
