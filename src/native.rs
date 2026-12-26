@@ -5,6 +5,7 @@ use std::fs;
 
 struct Context {
     enums: HashSet<String>,
+    enum_names: Vec<String>,
 }
 use std::path::{Path, PathBuf};
 use std::process::Command;
@@ -230,6 +231,10 @@ fn expr(ctx: &Context, e: &Expr) -> Result<String, String> {
             "({})[usize::try_from({}).expect(\"negatif indeks\")].clone()",
             read_expr(ctx, target)?,
             expr(ctx, index)?
+        ),
+        Expr::Try { expr: inner, .. } => format!(
+            "{{ let __rt_tv = {}; match __rt_tv.__rt_unwrap() {{ Ok(__rt_v) => __rt_v, Err(__rt_e) => return __rt_e }} }}",
+            expr(ctx, inner)?
         ),
         Expr::Unary {
             op, expr: inner, ..
@@ -747,7 +752,16 @@ fn stmts(ctx: &Context, body: &[Stmt], out: &mut String) -> Result<(), String> {
                                 bindings,
                                 ..
                             } => {
-                                let base = format!("t_{}::v_{}", enum_name, variant);
+                                let resolved_enum = if ctx.enums.contains(enum_name) {
+                                    enum_name.clone()
+                                } else if enum_name == "Option" {
+                                    ctx.enum_names.iter().find(|n| n.contains("Option")).cloned().unwrap_or_else(|| enum_name.clone())
+                                } else if enum_name == "Result" {
+                                    ctx.enum_names.iter().find(|n| n.contains("Result")).cloned().unwrap_or_else(|| enum_name.clone())
+                                } else {
+                                    enum_name.clone()
+                                };
+                                let base = format!("t_{}::v_{}", resolved_enum, variant);
                                 if bindings.is_empty() {
                                     base
                                 } else {
@@ -794,6 +808,7 @@ fn stmts(ctx: &Context, body: &[Stmt], out: &mut String) -> Result<(), String> {
 fn generate(program: &Program) -> Result<String, String> {
     let ctx = &Context {
         enums: program.enums.iter().map(|e| e.name.clone()).collect(),
+        enum_names: program.enums.iter().map(|e| e.name.clone()).collect(),
     };
     let mut out = RUNTIME.to_string();
     out.push_str(include_str!("json_runtime.rs"));
@@ -868,6 +883,27 @@ fn generate(program: &Program) -> Result<String, String> {
             }
         }
         out.push_str("} } }\n");
+        // ? operator support for Option/Result-like enums
+        let vnames: Vec<&str> = en.variants.iter().map(|v| v.name.as_str()).collect();
+        let is_option = vnames.contains(&"Some") && vnames.contains(&"None");
+        let is_result = vnames.contains(&"Ok") && vnames.contains(&"Err");
+        if is_option {
+            let some = en.variants.iter().find(|v| v.name=="Some").unwrap();
+            let ok_ty = if some.fields.is_empty() { "()".to_string() } else { ty(&some.fields[0])? };
+            out.push_str(&format!(
+                "impl t_{} {{ fn __rt_unwrap(self) -> Result<{}, t_{}> {{ match self {{ Self::v_Some(v) => Ok(v), Self::v_None => Err(Self::v_None) }} }} }}\n",
+                en.name, ok_ty, en.name
+            ));
+        } else if is_result {
+            let okv = en.variants.iter().find(|v| v.name=="Ok").unwrap();
+            let errv = en.variants.iter().find(|v| v.name=="Err").unwrap();
+            let ok_ty = if okv.fields.is_empty() { "()".to_string() } else { ty(&okv.fields[0])? };
+            let _err_ty = if errv.fields.is_empty() { "()".to_string() } else { ty(&errv.fields[0])? };
+            out.push_str(&format!(
+                "impl t_{} {{ fn __rt_unwrap(self) -> Result<{}, t_{}> {{ match self {{ Self::v_Ok(v) => Ok(v), e @ Self::v_Err(_) => Err(e) }} }} }}\n",
+                en.name, ok_ty, en.name
+            ));
+        }
     }
     for f in &program.fns {
         let params = f

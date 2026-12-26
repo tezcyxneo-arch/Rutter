@@ -174,6 +174,14 @@ fn infer_expr_type(
                 _ => None,
             }
         }
+        Expr::Try { expr, .. } => match infer_expr_type(expr, env, instances) {
+            Some(Type::Named(n)) if n.starts_with("Option[") && n.ends_with(']') => Some(Type::Named(n["Option[".len()..n.len()-1].to_string())),
+            Some(Type::Named(n)) if n.starts_with("Result[") && n.ends_with(']') => {
+                let inner = &n["Result[".len()..n.len()-1];
+                inner.find(',').map(|i| Type::Named(inner[..i].trim().to_string()))
+            }
+            _ => None,
+        },
         Expr::Index { target, .. } => match infer_expr_type(target, env, instances) {
             Some(Type::List(inner)) => Some(*inner),
             _ => None,
@@ -427,7 +435,7 @@ fn expression(
             }
             instances.call(name, *pos, sub, args, env)?;
         }
-        Expr::Unary { expr, .. } | Expr::Ref { target: expr, .. } => {
+        Expr::Unary { expr, .. } | Expr::Ref { target: expr, .. } | Expr::Try { expr, .. } => {
             expression(expr, sub, instances, env)?
         }
         Expr::Binary { left, right, .. } => {

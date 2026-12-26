@@ -192,6 +192,11 @@ pub enum Expr {
         index: Box<Expr>,
         pos: Pos,
     },
+    /// expr? propagate None/Err
+    Try {
+        expr: Box<Expr>,
+        pos: Pos,
+    },
     /// `target.field`, `target.method(args)`, `Enum.Variant(args)`, or `Enum.Variant`
     Dot {
         target: Box<Expr>,
@@ -225,7 +230,8 @@ impl Expr {
             | Expr::Call { pos: p, .. }
             | Expr::Dot { pos: p, .. }
             | Expr::StructLit { pos: p, .. }
-            | Expr::Index { pos: p, .. } => *p,
+            | Expr::Index { pos: p, .. }
+            | Expr::Try { pos: p, .. } => *p,
             Expr::Unary { pos, .. } | Expr::Binary { pos, .. } | Expr::Ref { pos, .. } => *pos,
         }
     }

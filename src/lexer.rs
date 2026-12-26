@@ -60,6 +60,7 @@ pub enum Tok {
     Colon,
     ColonColon,
     Semicolon,
+    Question,
     Dot,
     Amp,
     AmpAmp,
@@ -130,6 +131,7 @@ impl Tok {
             Tok::Colon => "`:`".into(),
             Tok::ColonColon => "`::`".into(),
             Tok::Semicolon => "`;`".into(),
+            Tok::Question => "`?`".into(),
             Tok::Dot => "`.`".into(),
             Tok::Amp => "`&`".into(),
             Tok::AmpAmp => "`&&`".into(),
@@ -428,6 +430,7 @@ fn lex_line(
             ',' => Some(Tok::Comma),
             ':' => Some(Tok::Colon),
             ';' => Some(Tok::Semicolon),
+            '?' => Some(Tok::Question),
             '.' => Some(Tok::Dot),
             '&' => Some(Tok::Amp),
             '(' => {

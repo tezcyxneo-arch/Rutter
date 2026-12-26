@@ -149,6 +149,8 @@ pub enum Op {
     Call(usize, usize),
     CallBuiltin(Builtin, usize),
     Return,
+    /// If top is Option.None/Result.Err, return it; else unwrap payload.
+    TryPropagate,
 }
 
 pub struct Chunk {
@@ -867,6 +869,10 @@ impl<'a> FnCompiler<'a> {
                 self.compile_expr(target)?;
                 self.compile_expr(index)?;
                 self.emit(Op::Index);
+            }
+            Expr::Try { expr, .. } => {
+                self.compile_expr(expr)?;
+                self.emit(Op::TryPropagate);
             }
         }
         Ok(())

@@ -1439,10 +1439,16 @@ impl<'a> Vm<'a> {
                 }
                 Op::IsVariant(name, variant) => {
                     let value = self.pop()?;
-                    self.push(Value::Bool(matches!(
-                        &value,
-                        Value::Variant(v) if &v.enum_name == name && &v.variant == variant
-                    )));
+                    let b = match &value {
+                        Value::Variant(v) => {
+                            let name_ok = &v.enum_name == name
+                                || (name == "Option" && (v.variant == "Some" || v.variant == "None"))
+                                || (name == "Result" && (v.variant == "Ok" || v.variant == "Err"));
+                            name_ok && &v.variant == variant
+                        }
+                        _ => false,
+                    };
+                    self.push(Value::Bool(b));
                 }
                 Op::VariantField(i) => {
                     let value = self.pop()?;
@@ -1612,6 +1618,28 @@ impl<'a> Vm<'a> {
                             base = caller.base;
                         }
                         None => return Ok(()),
+                    }
+                }
+                Op::TryPropagate => {
+                    let v = self.pop()?;
+                    match &v {
+                        Value::Variant(rv) if rv.variant == "Some" || rv.variant == "Ok" => {
+                            let inner = rv.fields.first().cloned().ok_or_else(|| "? unwrap on empty variant".to_string())?;
+                            self.push(inner);
+                        }
+                        Value::Variant(rv) if rv.variant == "None" || rv.variant == "Err" => {
+                            self.stack.truncate(base);
+                            self.push(v);
+                            match self.frames.pop() {
+                                Some(caller) => {
+                                    func = caller.func;
+                                    ip = caller.ip;
+                                    base = caller.base;
+                                }
+                                None => return Ok(()),
+                            }
+                        }
+                        _ => return Err("? expects Option or Result".into()),
                     }
                 }
             }

@@ -1458,7 +1458,14 @@ impl<'a> FnChecker<'a> {
                             *ppos,
                         ));
                     };
-                    if enum_name != ename {
+                    let enum_name_ok = enum_name == ename
+                        || (enum_name == "Option"
+                            && def.variants.iter().any(|v| v.0 == "Some")
+                            && def.variants.iter().any(|v| v.0 == "None"))
+                        || (enum_name == "Result"
+                            && def.variants.iter().any(|v| v.0 == "Ok")
+                            && def.variants.iter().any(|v| v.0 == "Err"));
+                    if !enum_name_ok {
                         return Err(Error::at(
                             format!(
                                 "`{}.{}` pattern `{}` does not match the enum value",
@@ -1665,6 +1672,48 @@ impl<'a> FnChecker<'a> {
                 self.check_dot_expr_mode(target, name, args.as_deref(), *pos, borrow)
             }
             Expr::StructLit { name, fields, pos } => self.check_struct_lit(name, fields, *pos),
+            Expr::Try { expr: inner, pos } => {
+                let inner_ty = self.check_expr_mode(inner, None, borrow)?;
+                let Type::Named(inner_name) = &inner_ty else {
+                    return Err(Error::at("`?` can only be used on Option[T] or Result[T, E]".to_string(), *pos));
+                };
+                let ed = self.info.enums.get(inner_name).cloned();
+                if let Some(ed) = ed {
+                    let has_some = ed.variants.iter().any(|v| v.0 == "Some");
+                    let has_none = ed.variants.iter().any(|v| v.0 == "None");
+                    let has_ok = ed.variants.iter().any(|v| v.0 == "Ok");
+                    let has_err = ed.variants.iter().any(|v| v.0 == "Err");
+                    if has_some && has_none {
+                        let ok_ty = ed.variants.iter().find(|v| v.0=="Some").and_then(|v| v.1.first().cloned()).unwrap_or(Type::Unit);
+                        // return type must also be Option-like with same payload
+                        let Type::Named(ret_name) = &self.ret_ty else {
+                            return Err(Error::at("`?` on Option can only be used in a function returning Option[T]".to_string(), *pos));
+                        };
+                        let red = self.info.enums.get(ret_name).cloned().ok_or_else(|| Error::at("`?` on Option can only be used in a function returning Option[T]".to_string(), *pos))?;
+                        let ret_some = red.variants.iter().find(|v| v.0=="Some").and_then(|v| v.1.first().cloned()).unwrap_or(Type::Unit);
+                        let ret_none = red.variants.iter().any(|v| v.0=="None");
+                        if !ret_none || ret_some != ok_ty {
+                            return Err(Error::at(format!("`?` Option payload type `{}` does not match function return Option payload `{}`", ok_ty, ret_some), *pos));
+                        }
+                        return Ok(ok_ty);
+                    }
+                    if has_ok && has_err {
+                        let ok_ty = ed.variants.iter().find(|v| v.0=="Ok").and_then(|v| v.1.first().cloned()).unwrap_or(Type::Unit);
+                        let err_ty = ed.variants.iter().find(|v| v.0=="Err").and_then(|v| v.1.first().cloned()).unwrap_or(Type::Unit);
+                        let Type::Named(ret_name) = &self.ret_ty else {
+                            return Err(Error::at("`?` on Result can only be used in a function returning Result[T, E]".to_string(), *pos));
+                        };
+                        let red = self.info.enums.get(ret_name).cloned().ok_or_else(|| Error::at("`?` on Result can only be used in a function returning Result[T, E]".to_string(), *pos))?;
+                        let ret_ok = red.variants.iter().find(|v| v.0=="Ok").and_then(|v| v.1.first().cloned()).unwrap_or(Type::Unit);
+                        let ret_err = red.variants.iter().find(|v| v.0=="Err").and_then(|v| v.1.first().cloned()).unwrap_or(Type::Unit);
+                        if ret_ok != ok_ty || ret_err != err_ty {
+                            return Err(Error::at(format!("`?` Result error/payload type does not match function return type"), *pos));
+                        }
+                        return Ok(ok_ty);
+                    }
+                }
+                Err(Error::at("`?` can only be used on Option[T] or Result[T, E]".to_string(), *pos))
+            }
             Expr::Ref { pos, .. } => Err(Error::at(
                 "`&` / `&mut` can only be used as an argument to a function with a reference parameter (e.g. `f(&x)`)",
                 *pos,
