@@ -50,6 +50,7 @@ pub enum Tok {
     StarEq,
     SlashEq,
     Arrow,
+    FatArrow,
     DotDot,
     LParen,
     RParen,
@@ -57,8 +58,12 @@ pub enum Tok {
     RBracket,
     Comma,
     Colon,
+    ColonColon,
+    Semicolon,
     Dot,
     Amp,
+    AmpAmp,
+    PipePipe,
     LBrace,
     RBrace,
 
@@ -115,6 +120,7 @@ impl Tok {
             Tok::StarEq => "`*=`".into(),
             Tok::SlashEq => "`/=`".into(),
             Tok::Arrow => "`->`".into(),
+            Tok::FatArrow => "`=>`".into(),
             Tok::DotDot => "`..`".into(),
             Tok::LParen => "`(`".into(),
             Tok::RParen => "`)`".into(),
@@ -122,8 +128,12 @@ impl Tok {
             Tok::RBracket => "`]`".into(),
             Tok::Comma => "`,`".into(),
             Tok::Colon => "`:`".into(),
+            Tok::ColonColon => "`::`".into(),
+            Tok::Semicolon => "`;`".into(),
             Tok::Dot => "`.`".into(),
             Tok::Amp => "`&`".into(),
+            Tok::AmpAmp => "`&&`".into(),
+            Tok::PipePipe => "`||`".into(),
             Tok::LBrace => "`{`".into(),
             Tok::RBrace => "`}`".into(),
             Tok::Newline => "end of line".into(),
@@ -273,6 +283,9 @@ fn lex_line(
         if c == '#' {
             break;
         }
+        if c == '/' && i + 1 < n && chars[i + 1] == '/' {
+            break;
+        }
         let pos = Pos::new(line_no, i + 1);
 
         // Identifier / keyword
@@ -380,6 +393,7 @@ fn lex_line(
         let next = if i + 1 < n { Some(chars[i + 1]) } else { None };
         let two: Option<Tok> = match (c, next) {
             ('=', Some('=')) => Some(Tok::EqEq),
+            ('=', Some('>')) => Some(Tok::FatArrow),
             ('!', Some('=')) => Some(Tok::NotEq),
             ('<', Some('=')) => Some(Tok::Le),
             ('>', Some('=')) => Some(Tok::Ge),
@@ -389,6 +403,9 @@ fn lex_line(
             ('*', Some('=')) => Some(Tok::StarEq),
             ('/', Some('=')) => Some(Tok::SlashEq),
             ('.', Some('.')) => Some(Tok::DotDot),
+            (':', Some(':')) => Some(Tok::ColonColon),
+            ('&', Some('&')) => Some(Tok::AmpAmp),
+            ('|', Some('|')) => Some(Tok::PipePipe),
             _ => None,
         };
         if let Some(t) = two {
@@ -410,6 +427,7 @@ fn lex_line(
             '>' => Some(Tok::Gt),
             ',' => Some(Tok::Comma),
             ':' => Some(Tok::Colon),
+            ';' => Some(Tok::Semicolon),
             '.' => Some(Tok::Dot),
             '&' => Some(Tok::Amp),
             '(' => {

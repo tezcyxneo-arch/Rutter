@@ -107,8 +107,27 @@ impl Parser {
     }
 
     fn expect_newline(&mut self) -> Result<(), Error> {
-        self.expect(&Tok::Newline, "end of line")?;
-        Ok(())
+        if self.at(&Tok::Newline)
+            || self.at(&Tok::Eof)
+            || self.at(&Tok::Dedent)
+            || self.at(&Tok::RBrace)
+        {
+            self.eat(&Tok::Newline);
+            Ok(())
+        } else if self.at(&Tok::Semicolon) {
+            while self.eat(&Tok::Semicolon) || self.eat(&Tok::Newline) {}
+            Ok(())
+        } else {
+            let tok = self.peek();
+            Err(Error::at(
+                format!("Expected end of line, but found {}", tok.tok.describe()),
+                tok.pos,
+            ))
+        }
+    }
+
+    fn eat_terminators(&mut self) {
+        while self.eat(&Tok::Newline) || self.eat(&Tok::Semicolon) {}
     }
 
     // ---- program and functions ----
@@ -183,6 +202,43 @@ impl Parser {
     fn parse_struct(&mut self) -> Result<StructDecl, Error> {
         let kw = self.expect(&Tok::Struct, "`struct`")?;
         let (name, _) = self.expect_ident("yapi adi")?;
+        if self.eat(&Tok::LBrace) {
+            self.eat_terminators();
+            let mut fields = Vec::new();
+            while !self.at(&Tok::RBrace) && !self.at(&Tok::Eof) {
+                if self.eat(&Tok::Newline) || self.eat(&Tok::Semicolon) || self.eat(&Tok::Comma) {
+                    continue;
+                }
+                if self.at(&Tok::Fn) {
+                    return Err(Error::at(
+                        "Methods are defined at the top level as `fn name(self: &Struct)`",
+                        self.peek_pos(),
+                    ));
+                }
+                let (fname, fpos) = self.expect_ident("alan adi")?;
+                self.expect(&Tok::Colon, "`:` (for field type)")?;
+                let ty = self.parse_type()?;
+                if self.eat(&Tok::Comma) {}
+                self.eat_terminators();
+                fields.push(FieldDecl {
+                    name: fname,
+                    ty,
+                    pos: fpos,
+                });
+            }
+            self.expect(&Tok::RBrace, "`}`")?;
+            if fields.is_empty() {
+                return Err(Error::at(
+                    format!("Struct `{}` must have at least one field", name),
+                    kw.pos,
+                ));
+            }
+            return Ok(StructDecl {
+                name,
+                fields,
+                pos: kw.pos,
+            });
+        }
         self.expect(&Tok::Colon, "`:`")?;
         self.expect_newline()?;
         if !self.at(&Tok::Indent) {
@@ -230,6 +286,51 @@ impl Parser {
     fn parse_enum(&mut self) -> Result<EnumDecl, Error> {
         let kw = self.expect(&Tok::Enum, "`enum`")?;
         let (name, _) = self.expect_ident("enum adi")?;
+        if self.eat(&Tok::LBrace) {
+            self.eat_terminators();
+            let mut variants = Vec::new();
+            while !self.at(&Tok::RBrace) && !self.at(&Tok::Eof) {
+                if self.eat(&Tok::Newline) || self.eat(&Tok::Semicolon) || self.eat(&Tok::Comma) {
+                    continue;
+                }
+                let (vname, vpos) = self.expect_ident("variant name")?;
+                let mut fields = Vec::new();
+                if self.eat(&Tok::LParen) {
+                    if !self.at(&Tok::RParen) {
+                        loop {
+                            fields.push(self.parse_type()?);
+                            if self.eat(&Tok::Comma) {
+                                if self.at(&Tok::RParen) {
+                                    break;
+                                }
+                                continue;
+                            }
+                            break;
+                        }
+                    }
+                    self.expect(&Tok::RParen, "`)`")?;
+                }
+                if self.eat(&Tok::Comma) {}
+                self.eat_terminators();
+                variants.push(VariantDecl {
+                    name: vname,
+                    fields,
+                    pos: vpos,
+                });
+            }
+            self.expect(&Tok::RBrace, "`}`")?;
+            if variants.is_empty() {
+                return Err(Error::at(
+                    format!("Enum `{}` must have at least one variant", name),
+                    kw.pos,
+                ));
+            }
+            return Ok(EnumDecl {
+                name,
+                variants,
+                pos: kw.pos,
+            });
+        }
         self.expect(&Tok::Colon, "`:`")?;
         self.expect_newline()?;
         if !self.at(&Tok::Indent) {
@@ -286,7 +387,7 @@ impl Parser {
         let kw = self.expect(&Tok::Fn, "`fn`")?;
         let (name, _) = self.expect_ident("function name")?;
         let mut type_params = Vec::new();
-        if self.eat(&Tok::LBracket) {
+        if self.eat(&Tok::LBracket) || self.eat(&Tok::Lt) {
             loop {
                 let (param, pos) = self.expect_ident("type parameter")?;
                 if type_params.contains(&param) {
@@ -297,7 +398,9 @@ impl Parser {
                     break;
                 }
             }
-            self.expect(&Tok::RBracket, "`] `")?;
+            if !self.eat(&Tok::RBracket) {
+                self.expect(&Tok::Gt, "`>`")?;
+            }
         }
         self.expect(&Tok::LParen, "`(`")?;
 
@@ -361,7 +464,9 @@ impl Parser {
                 Some(ret),
             )
         } else {
-            self.expect(&Tok::Colon, "`:`")?;
+            if self.at(&Tok::Colon) {
+                self.bump();
+            }
             (self.parse_block()?, None, ret)
         };
         Ok(FnDecl {
@@ -441,10 +546,26 @@ impl Parser {
     }
 
     fn parse_block(&mut self) -> Result<Vec<Stmt>, Error> {
+        // Brace-style block: { stmt; stmt; }
+        if self.eat(&Tok::LBrace) {
+            self.eat_terminators();
+            let mut stmts = Vec::new();
+            while !self.at(&Tok::RBrace) && !self.at(&Tok::Eof) {
+                if self.eat(&Tok::Newline) || self.eat(&Tok::Semicolon) {
+                    continue;
+                }
+                stmts.push(self.parse_stmt()?);
+                self.eat_terminators();
+            }
+            self.expect(&Tok::RBrace, "`}`")?;
+            return Ok(stmts);
+        }
+
+        // Indentation-style block (legacy)
         self.expect_newline()?;
         if !self.at(&Tok::Indent) {
             return Err(Error::at(
-                "Expected an indented block after `:`",
+                "Expected an indented block after `:` or `{`",
                 self.peek_pos(),
             ));
         }
@@ -528,21 +649,45 @@ impl Parser {
     fn parse_if(&mut self) -> Result<Stmt, Error> {
         let kw = self.expect(&Tok::If, "`if`")?;
         let cond = self.parse_expr()?;
-        self.expect(&Tok::Colon, "`:`")?;
+        if self.at(&Tok::Colon) {
+            self.bump();
+        }
         let then_body = self.parse_block()?;
 
         let mut elifs = Vec::new();
-        while self.at(&Tok::Elif) {
-            self.bump();
-            let c = self.parse_expr()?;
-            self.expect(&Tok::Colon, "`:`")?;
-            let b = self.parse_block()?;
-            elifs.push((c, b));
+        loop {
+            if self.at(&Tok::Elif) {
+                self.bump();
+                let c = self.parse_expr()?;
+                if self.at(&Tok::Colon) {
+                    self.bump();
+                }
+                let b = self.parse_block()?;
+                elifs.push((c, b));
+                continue;
+            }
+            // Rust-style: else if
+            if self.at(&Tok::Else)
+                && matches!(self.tokens.get(self.pos + 1).map(|t| &t.tok), Some(Tok::If))
+            {
+                self.bump(); // else
+                self.bump(); // if
+                let c = self.parse_expr()?;
+                if self.at(&Tok::Colon) {
+                    self.bump();
+                }
+                let b = self.parse_block()?;
+                elifs.push((c, b));
+                continue;
+            }
+            break;
         }
 
         let else_body = if self.at(&Tok::Else) {
             self.bump();
-            self.expect(&Tok::Colon, "`:`")?;
+            if self.at(&Tok::Colon) {
+                self.bump();
+            }
             Some(self.parse_block()?)
         } else {
             None
@@ -560,7 +705,9 @@ impl Parser {
     fn parse_while(&mut self) -> Result<Stmt, Error> {
         let kw = self.expect(&Tok::While, "`while`")?;
         let cond = self.parse_expr()?;
-        self.expect(&Tok::Colon, "`:`")?;
+        if self.at(&Tok::Colon) {
+            self.bump();
+        }
         let body = self.parse_block()?;
         Ok(Stmt::While {
             cond,
@@ -576,7 +723,9 @@ impl Parser {
         let first = self.parse_expr()?;
         if self.eat(&Tok::DotDot) {
             let end = self.parse_expr()?;
-            self.expect(&Tok::Colon, "`:`")?;
+            if self.at(&Tok::Colon) {
+                self.bump();
+            }
             let body = self.parse_block()?;
             Ok(Stmt::For {
                 var,
@@ -586,7 +735,9 @@ impl Parser {
                 pos: kw.pos,
             })
         } else {
-            self.expect(&Tok::Colon, "`:` or `..` (for a range, e.g. 0..10)")?;
+            if self.at(&Tok::Colon) {
+                self.bump();
+            }
             let body = self.parse_block()?;
             Ok(Stmt::ForIn {
                 var,
@@ -600,6 +751,43 @@ impl Parser {
     fn parse_match(&mut self) -> Result<Stmt, Error> {
         let kw = self.expect(&Tok::Match, "`match`")?;
         let scrutinee = self.parse_expr()?;
+        // Rust-style: match expr { arms }
+        if self.eat(&Tok::LBrace) {
+            self.eat_terminators();
+            let mut arms = Vec::new();
+            while !self.at(&Tok::RBrace) && !self.at(&Tok::Eof) {
+                if self.eat(&Tok::Newline) || self.eat(&Tok::Semicolon) || self.eat(&Tok::Comma) {
+                    continue;
+                }
+                let pattern = self.parse_pattern()?;
+                if self.eat(&Tok::FatArrow) {
+                    // arm body: block or single statement/expression-as-statement
+                } else {
+                    self.expect(&Tok::Colon, "`=>` or `:`")?;
+                }
+                let body = if self.at(&Tok::LBrace) {
+                    self.parse_block()?
+                } else {
+                    // single statement then optional comma
+                    let stmt = self.parse_stmt()?;
+                    vec![stmt]
+                };
+                arms.push(MatchArm { pattern, body });
+                if self.eat(&Tok::Comma) {}
+                self.eat_terminators();
+            }
+            self.expect(&Tok::RBrace, "`}`")?;
+            if arms.is_empty() {
+                return Err(Error::at("`match` en az bir desen dali icermeli", kw.pos));
+            }
+            return Ok(Stmt::Match {
+                scrutinee,
+                arms,
+                pos: kw.pos,
+            });
+        }
+
+        // Legacy indent style
         self.expect(&Tok::Colon, "`:`")?;
         self.expect_newline()?;
         if !self.at(&Tok::Indent) {
@@ -615,7 +803,9 @@ impl Parser {
                 continue;
             }
             let pattern = self.parse_pattern()?;
-            self.expect(&Tok::Colon, "`:`")?;
+            if !self.eat(&Tok::FatArrow) {
+                self.expect(&Tok::Colon, "`:`")?;
+            }
             let body = self.parse_block()?;
             arms.push(MatchArm { pattern, body });
         }
@@ -697,18 +887,24 @@ impl Parser {
         if first == "_" {
             return Ok(Pattern::Wildcard);
         }
-        if (first == "Option" || first == "Result") && self.eat(&Tok::LBracket) {
+        if (first == "Option" || first == "Result")
+            && (self.eat(&Tok::LBracket) || self.eat(&Tok::Lt))
+        {
             let mut types = vec![self.parse_type()?.to_string()];
             if first == "Result" {
                 self.expect(&Tok::Comma, "`,`")?;
                 types.push(self.parse_type()?.to_string());
             }
-            self.expect(&Tok::RBracket, "`]`")?;
+            if !self.eat(&Tok::RBracket) {
+                self.expect(&Tok::Gt, "`>`")?;
+            }
             first = format!("{}[{}]", first, types.join(", "));
-        } else if !self.at(&Tok::Dot) {
+        } else if !(self.at(&Tok::Dot) || self.at(&Tok::ColonColon)) {
             return Ok(Pattern::Binding(first, tok.pos));
         }
-        self.expect(&Tok::Dot, "`.` (write `Enum.Variant` for a pattern)")?;
+        if !self.eat(&Tok::Dot) {
+            self.expect(&Tok::ColonColon, "`::`")?;
+        }
         let (variant, _) = self.expect_ident("variant name")?;
         let mut bindings = Vec::new();
         if self.eat(&Tok::LParen) {
