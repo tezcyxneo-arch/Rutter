@@ -69,6 +69,7 @@ pub struct Program {
 #[derive(Debug, Clone)]
 pub struct StructDecl {
     pub name: String,
+    pub type_params: Vec<String>,
     pub fields: Vec<FieldDecl>,
     pub pos: Pos,
 }
@@ -83,6 +84,7 @@ pub struct FieldDecl {
 #[derive(Debug, Clone)]
 pub struct EnumDecl {
     pub name: String,
+    pub type_params: Vec<String>,
     pub variants: Vec<VariantDecl>,
     pub pos: Pos,
 }
@@ -138,6 +140,7 @@ pub enum BinOp {
     Ge,
     And,
     Or,
+    BitAnd,
 }
 
 impl BinOp {
@@ -156,6 +159,7 @@ impl BinOp {
             BinOp::Ge => ">=",
             BinOp::And => "and",
             BinOp::Or => "or",
+            BinOp::BitAnd => "&",
         }
     }
 }
@@ -262,10 +266,10 @@ pub enum LValue {
         name: String,
         index: Expr,
     },
-    /// `p.x = ...` (single-level field assignment only)
+    /// `p.x = ...` or nested `b.a.x = ...`
     Field {
         name: String,
-        field: String,
+        fields: Vec<String>,
     },
 }
 

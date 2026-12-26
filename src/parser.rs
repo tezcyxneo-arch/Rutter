@@ -1,4 +1,4 @@
-use crate::ast::*;
+﻿use crate::ast::*;
 use crate::error::{Error, Pos};
 use crate::lexer::{Tok, Token};
 
@@ -199,6 +199,25 @@ impl Parser {
     fn parse_struct(&mut self) -> Result<StructDecl, Error> {
         let kw = self.expect(&Tok::Struct, "`struct`")?;
         let (name, _) = self.expect_ident("yapi adi")?;
+        let mut type_params = Vec::new();
+        if self.eat(&Tok::LBracket) || self.eat(&Tok::Lt) {
+            loop {
+                let (param, pos) = self.expect_ident("type parameter")?;
+                if type_params.contains(&param) {
+                    return Err(Error::at("yinelenen type parameter", pos));
+                }
+                type_params.push(param);
+                if self.eat(&Tok::Comma) {
+                    continue;
+                }
+                break;
+            }
+            if self.at(&Tok::RBracket) || self.at(&Tok::Gt) {
+                self.bump();
+            } else {
+                return Err(Error::at("expected `]` or `>`", self.peek_pos()));
+            }
+        }
         if self.eat(&Tok::LBrace) {
             self.eat_terminators();
             let mut fields = Vec::new();
@@ -232,6 +251,7 @@ impl Parser {
             }
             return Ok(StructDecl {
                 name,
+                type_params: type_params.clone(),
                 fields,
                 pos: kw.pos,
             });
@@ -275,6 +295,7 @@ impl Parser {
         }
         Ok(StructDecl {
             name,
+            type_params,
             fields,
             pos: kw.pos,
         })
@@ -283,6 +304,25 @@ impl Parser {
     fn parse_enum(&mut self) -> Result<EnumDecl, Error> {
         let kw = self.expect(&Tok::Enum, "`enum`")?;
         let (name, _) = self.expect_ident("enum adi")?;
+        let mut type_params = Vec::new();
+        if self.eat(&Tok::LBracket) || self.eat(&Tok::Lt) {
+            loop {
+                let (param, pos) = self.expect_ident("type parameter")?;
+                if type_params.contains(&param) {
+                    return Err(Error::at("yinelenen type parameter", pos));
+                }
+                type_params.push(param);
+                if self.eat(&Tok::Comma) {
+                    continue;
+                }
+                break;
+            }
+            if self.at(&Tok::RBracket) || self.at(&Tok::Gt) {
+                self.bump();
+            } else {
+                return Err(Error::at("expected `]` or `>`", self.peek_pos()));
+            }
+        }
         if self.eat(&Tok::LBrace) {
             self.eat_terminators();
             let mut variants = Vec::new();
@@ -324,6 +364,7 @@ impl Parser {
             }
             return Ok(EnumDecl {
                 name,
+                type_params: type_params.clone(),
                 variants,
                 pos: kw.pos,
             });
@@ -375,6 +416,7 @@ impl Parser {
         }
         Ok(EnumDecl {
             name,
+            type_params,
             variants,
             pos: kw.pos,
         })
@@ -542,9 +584,14 @@ impl Parser {
                                 tok.pos,
                             ));
                         }
-                        // Generic named type: Name<T>
-                        if self.at(&Tok::Lt) {
-                            self.bump();
+                        // Generic named type: Name[T] or Name<T>
+                        if self.at(&Tok::LBracket) || self.at(&Tok::Lt) {
+                            let close = if self.eat(&Tok::LBracket) {
+                                Tok::RBracket
+                            } else {
+                                self.bump();
+                                Tok::Gt
+                            };
                             let mut args = Vec::new();
                             loop {
                                 args.push(self.parse_type()?.to_string());
@@ -552,7 +599,7 @@ impl Parser {
                                     break;
                                 }
                             }
-                            self.expect(&Tok::Gt, "`>`")?;
+                            self.expect(&close, "`]`/`>`")?;
                             return Ok(Type::Named(format!("{}[{}]", other, args.join(", "))));
                         }
                         Ok(Type::Named(other.to_string()))
@@ -908,17 +955,15 @@ impl Parser {
         if first == "_" {
             return Ok(Pattern::Wildcard);
         }
-        if (first == "Option" || first == "Result")
-            && (self.eat(&Tok::LBracket) || self.eat(&Tok::Lt))
-        {
-            let mut types = vec![self.parse_type()?.to_string()];
-            if first == "Result" {
-                self.expect(&Tok::Comma, "`,`")?;
+        if self.at(&Tok::LBracket) || self.at(&Tok::Lt) {
+            // Generic enum pattern: Name[T,...].Variant
+            let close = if self.eat(&Tok::LBracket) { Tok::RBracket } else { Tok::Gt };
+            let mut types = Vec::new();
+            loop {
                 types.push(self.parse_type()?.to_string());
+                if !self.eat(&Tok::Comma) { break; }
             }
-            if !self.eat(&Tok::RBracket) {
-                self.expect(&Tok::Gt, "`>`")?;
-            }
+            self.expect(&close, "`]`/`>`")?;
             first = format!("{}[{}]", first, types.join(", "));
         } else if !(self.at(&Tok::Dot) || self.at(&Tok::ColonColon)) {
             return Ok(Pattern::Binding(first, tok.pos));
@@ -982,13 +1027,25 @@ impl Parser {
                     ))
                 }
             },
-            Expr::Dot { target, name: field, args: None, .. } => match *target {
-                Expr::Var(name, _) => LValue::Field { name, field },
-                _ => {
+            Expr::Dot { target, name: field, args: None, .. } => {
+                // flatten nested field: a.b.c -> root a, fields [b,c]
+                fn flatten(mut expr: Expr, last: String) -> Option<(String, Vec<String>)> {
+                    let mut path = vec![last];
+                    loop {
+                        match expr {
+                            Expr::Var(name, _) => { path.reverse(); return Some((name, path)); }
+                            Expr::Dot { target, name, args: None, .. } => { path.push(name); expr = *target; }
+                            _ => return None,
+                        }
+                    }
+                }
+                if let Some((name, fields)) = flatten(*target, field) {
+                    LValue::Field { name, fields }
+                } else {
                     return Err(Error::at(
-                        "Field assignment only supports `variable.field = ...`",
+                        "Field assignment only supports `variable.field = ...` (nested fields allowed)",
                         op_pos,
-                    ))
+                    ));
                 }
             },
             other => {
@@ -1063,7 +1120,7 @@ impl Parser {
     }
 
     fn parse_cmp(&mut self) -> Result<Expr, Error> {
-        let mut left = self.parse_add()?;
+        let mut left = self.parse_bitand()?;
         loop {
             let op = match self.peek_tok() {
                 Tok::EqEq => BinOp::Eq,
@@ -1075,9 +1132,24 @@ impl Parser {
                 _ => break,
             };
             let op_pos = self.bump().pos;
-            let right = self.parse_add()?;
+            let right = self.parse_bitand()?;
             left = Expr::Binary {
                 op,
+                left: Box::new(left),
+                right: Box::new(right),
+                pos: op_pos,
+            };
+        }
+        Ok(left)
+    }
+
+    fn parse_bitand(&mut self) -> Result<Expr, Error> {
+        let mut left = self.parse_add()?;
+        while self.at(&Tok::Amp) {
+            let op_pos = self.bump().pos;
+            let right = self.parse_add()?;
+            left = Expr::Binary {
+                op: BinOp::BitAnd,
                 left: Box::new(left),
                 right: Box::new(right),
                 pos: op_pos,
@@ -1242,7 +1314,7 @@ impl Parser {
                 if matches!(expr, Expr::Var(..))
                     && end
                         .is_some_and(|i| self.tokens.get(i + 1).is_some_and(|t| t.tok == Tok::Dot))
-                    && matches!(&expr, Expr::Var(name, _) if name == "Option" || name == "Result")
+                    && matches!(&expr, Expr::Var(name, _) if name.chars().next().is_some_and(|c| c.is_uppercase()))
                 {
                     let Expr::Var(name, pos) = expr else {
                         unreachable!()
@@ -1388,3 +1460,4 @@ impl Parser {
         }
     }
 }
+

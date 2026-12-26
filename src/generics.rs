@@ -7,9 +7,7 @@ type Sub = HashMap<String, Type>;
 
 fn substitute(t: &Type, sub: &Sub) -> Type {
     match t {
-        Type::Named(n)
-            if (n.starts_with("Option[") || n.starts_with("Result[")) && n.ends_with(']') =>
-        {
+        Type::Named(n) if n.contains('[') && n.ends_with(']') => {
             let (base, rest) = n.split_once('[').unwrap();
             let args = split_types(&rest[..rest.len() - 1])
                 .iter()
@@ -19,6 +17,7 @@ fn substitute(t: &Type, sub: &Sub) -> Type {
         }
         Type::Named(n) => sub.get(n).cloned().unwrap_or_else(|| t.clone()),
         Type::List(inner) => Type::List(Box::new(substitute(inner, sub))),
+        Type::Boxed(inner) => Type::Boxed(Box::new(substitute(inner, sub))),
         Type::Ref(inner) => Type::Ref(Box::new(substitute(inner, sub))),
         Type::RefMut(inner) => Type::RefMut(Box::new(substitute(inner, sub))),
         _ => t.clone(),
@@ -45,6 +44,7 @@ pub(crate) fn split_types(s: &str) -> Vec<String> {
 }
 
 pub(crate) fn decode(s: &str) -> Type {
+    let s = s.trim();
     match s {
         "Int" => Type::Int,
         "Float" => Type::Float,
@@ -54,6 +54,11 @@ pub(crate) fn decode(s: &str) -> Type {
         _ if s.starts_with("List[") && s.ends_with(']') => {
             Type::List(Box::new(decode(&s[5..s.len() - 1])))
         }
+        _ if s.starts_with("Box[") && s.ends_with(']') => {
+            Type::Boxed(Box::new(decode(&s[4..s.len() - 1])))
+        }
+        _ if s.starts_with("&mut ") => Type::RefMut(Box::new(decode(&s[5..]))),
+        _ if s.starts_with("&") => Type::Ref(Box::new(decode(&s[1..]))),
         _ => Type::Named(s.into()),
     }
 }
@@ -150,6 +155,7 @@ fn infer_expr_type(
             | BinOp::Ge
             | BinOp::And
             | BinOp::Or => Some(Type::Bool),
+            BinOp::BitAnd => Some(Type::Int),
             BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Mod => {
                 infer_expr_type(left, env, instances)
                     .or_else(|| infer_expr_type(right, env, instances))
@@ -244,15 +250,57 @@ struct Instances {
     builtin_names: HashMap<String, String>,
     builtin_enums: Vec<EnumDecl>,
     returns: HashMap<String, Type>,
+    struct_templates: HashMap<String, StructDecl>,
+    enum_templates: HashMap<String, EnumDecl>,
+    type_names: HashMap<(String, Vec<String>), String>,
+    instantiated_structs: Vec<StructDecl>,
+    instantiated_enums: Vec<EnumDecl>,
 }
 
 impl Instances {
-    fn builtin_type(&mut self, ty: &mut Type, pos: crate::error::Pos) -> Result<(), Error> {
-        if !self.builtin_enabled {
-            return Ok(());
+    fn instantiate_user_type(&mut self, encoded: &str, pos: crate::error::Pos) -> Result<Option<String>, Error> {
+        let Some((base, rest)) = encoded.split_once('[') else { return Ok(None); };
+        if !rest.ends_with(']') { return Ok(None); }
+        let args_s = split_types(&rest[..rest.len()-1]);
+        let args: Vec<Type> = args_s.iter().map(|s| decode(s)).collect();
+        if let Some(st) = self.struct_templates.get(base).cloned() {
+            if args.len() != st.type_params.len() {
+                return Err(Error::at(format!("`{}` requires {} type arguments", base, st.type_params.len()), pos));
+            }
+            let key = (base.to_string(), args.iter().map(ToString::to_string).collect());
+            if let Some(n) = self.type_names.get(&key) { return Ok(Some(n.clone())); }
+            let name = format!("__rutter_struct_{}", self.type_names.len());
+            let bindings: Sub = st.type_params.iter().cloned().zip(args.into_iter()).collect();
+            let mut inst = st.clone();
+            inst.name = name.clone();
+            inst.type_params.clear();
+            for f in &mut inst.fields { f.ty = substitute(&f.ty, &bindings); self.builtin_type(&mut f.ty, f.pos)?; }
+            self.type_names.insert(key, name.clone());
+            self.instantiated_structs.push(inst);
+            return Ok(Some(name));
         }
+        if let Some(en) = self.enum_templates.get(base).cloned() {
+            if args.len() != en.type_params.len() {
+                return Err(Error::at(format!("`{}` requires {} type arguments", base, en.type_params.len()), pos));
+            }
+            let key = (base.to_string(), args.iter().map(ToString::to_string).collect());
+            if let Some(n) = self.type_names.get(&key) { return Ok(Some(n.clone())); }
+            let name = format!("__rutter_enum_{}", self.type_names.len());
+            let bindings: Sub = en.type_params.iter().cloned().zip(args.into_iter()).collect();
+            let mut inst = en.clone();
+            inst.name = name.clone();
+            inst.type_params.clear();
+            for v in &mut inst.variants { for ty in &mut v.fields { *ty = substitute(ty, &bindings); self.builtin_type(ty, v.pos)?; } }
+            self.type_names.insert(key, name.clone());
+            self.instantiated_enums.push(inst);
+            return Ok(Some(name));
+        }
+        Ok(None)
+    }
+
+    fn builtin_type(&mut self, ty: &mut Type, pos: crate::error::Pos) -> Result<(), Error> {
         match ty {
-            Type::List(inner) | Type::Ref(inner) | Type::RefMut(inner) => {
+            Type::List(inner) | Type::Ref(inner) | Type::RefMut(inner) | Type::Boxed(inner) => {
                 self.builtin_type(inner, pos)?
             }
             Type::Named(n)
@@ -310,10 +358,21 @@ impl Instances {
                 self.builtin_names.insert(encoded, name.clone());
                 self.builtin_enums.push(EnumDecl {
                     name: name.clone(),
+                    type_params: vec![],
                     variants,
                     pos,
                 });
                 *n = name;
+            }
+            Type::Named(n) if n.contains('[') && n.ends_with(']') => {
+                let encoded = n.clone();
+                if let Some(name) = self.type_names.get(&(encoded.split_once('[').unwrap().0.to_string(), split_types(&encoded[encoded.find('[').unwrap()+1..encoded.len()-1]).iter().map(|s| decode(s).to_string()).collect())) {
+                    *n = name.clone();
+                    return Ok(());
+                }
+                if let Some(name) = self.instantiate_user_type(&encoded, pos)? {
+                    *n = name;
+                }
             }
             _ => (),
         }
@@ -420,12 +479,12 @@ fn expression(
 ) -> Result<(), Error> {
     match e {
         Expr::Var(name, pos) => {
-            if name.starts_with("Option[") || name.starts_with("Result[") {
+            if name.contains('[') && name.ends_with(']') {
                 if let Type::Named(n) = substitute(&Type::Named(name.clone()), sub) {
                     *name = n;
                 }
             }
-            if instances.builtin_enabled {
+            if instances.builtin_enabled || name.contains('[') {
                 let mut ty = Type::Named(name.clone());
                 instances.builtin_type(&mut ty, *pos)?;
                 if let Type::Named(n) = ty {
@@ -492,7 +551,27 @@ fn statements(
                     *t = substitute(t, sub);
                     instances.builtin_type(t, *pos)?;
                 }
+                // Rewrite generic struct literal: `Pair { ... }` with annotated type Pair[Int,Str]
+                if let Some(Type::Named(concrete)) = ty.clone() {
+                    if let Expr::StructLit { name: sname, .. } = init {
+                        if sname != &concrete {
+                            // if concrete is an instantiation of base sname, rewrite
+                            let is_inst = instances.type_names.iter().any(|((base,_), mn)| base == sname && mn == &concrete);
+                            if is_inst { if let Expr::StructLit { name: sname2, .. } = init { *sname2 = concrete.clone(); } }
+                        }
+                    }
+                }
                 expression(init, sub, instances, env)?;
+                // also rewrite after type resolution if init was struct lit with template base and type inferred
+                if let Expr::StructLit { name: sname, .. } = init {
+                    if instances.struct_templates.contains_key(sname) {
+                        // try to find instantiation matching annotation
+                        if let Some(Type::Named(concrete)) = ty {
+                            let is_inst = instances.type_names.iter().any(|((base,_), mn)| base == sname && mn == concrete);
+                            if is_inst { *sname = concrete.clone(); }
+                        }
+                    }
+                }
                 if name != "_" {
                     let inferred_ty = ty.clone().or_else(|| infer_expr_type(init, env, instances));
                     if let Some(t) = inferred_ty {
@@ -615,6 +694,16 @@ pub fn expand(program: &mut Program) -> Result<(), Error> {
             return Err(Error::global(format!("Duplicate function: {}", name)));
         }
     }
+    let mut struct_templates = HashMap::new();
+    let mut enum_templates = HashMap::new();
+    let mut structs = Vec::new();
+    for s in std::mem::take(&mut program.structs) {
+        if s.type_params.is_empty() { structs.push(s); } else { struct_templates.insert(s.name.clone(), s); }
+    }
+    let mut enums = Vec::new();
+    for e in std::mem::take(&mut program.enums) {
+        if e.type_params.is_empty() { enums.push(e); } else { enum_templates.insert(e.name.clone(), e); }
+    }
     let mut returns: HashMap<String, Type> = HashMap::new();
     for f in &regular {
         returns.insert(f.name.clone(), f.ret.clone().unwrap_or(Type::Unit));
@@ -629,6 +718,11 @@ pub fn expand(program: &mut Program) -> Result<(), Error> {
         builtin_names: HashMap::new(),
         builtin_enums: Vec::new(),
         returns,
+        struct_templates,
+        enum_templates,
+        type_names: HashMap::new(),
+        instantiated_structs: Vec::new(),
+        instantiated_enums: Vec::new(),
     };
     for f in &mut regular {
         let mut env = fn_env(f);
@@ -652,18 +746,25 @@ pub fn expand(program: &mut Program) -> Result<(), Error> {
         let mut env = fn_env(f);
         statements(&mut f.body, &Sub::new(), &mut instances, &mut env)?;
     }
-    for st in &mut program.structs {
+    let mut all_structs = structs;
+    let mut all_enums = enums;
+    for st in &mut all_structs {
         for field in &mut st.fields {
             instances.builtin_type(&mut field.ty, field.pos)?;
         }
     }
-    for en in &mut program.enums {
+    for en in &mut all_enums {
         for variant in &mut en.variants {
             for ty in &mut variant.fields {
                 instances.builtin_type(ty, variant.pos)?;
             }
         }
     }
-    program.enums.extend(instances.builtin_enums);
+    // instantiated types may have been added during processing
+    all_structs.extend(instances.instantiated_structs.clone());
+    all_enums.extend(instances.instantiated_enums.clone());
+    all_enums.extend(instances.builtin_enums);
+    program.structs = all_structs;
+    program.enums = all_enums;
     Ok(())
 }

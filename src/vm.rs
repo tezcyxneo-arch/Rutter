@@ -308,7 +308,7 @@ fn compare_refs(op: BinOp, a: &Value, b: &Value) -> Result<bool, String> {
 fn is_arith(op: BinOp) -> bool {
     matches!(
         op,
-        BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Mod
+        BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Mod | BinOp::BitAnd
     )
 }
 
@@ -330,6 +330,7 @@ fn checked_int_bin_fast(op: BinOp, x: i64, y: i64) -> Result<i64, &'static str> 
             }
             x.checked_rem(y).ok_or("Integer overflow (%)")
         }
+        BinOp::BitAnd => Ok(x & y),
         _ => Err("Internal error: invalid integer arithmetic op"),
     }
 }
@@ -400,6 +401,10 @@ fn apply_binop(op: BinOp, a: Value, b: Value) -> Result<Value, String> {
                     .map(Value::Int)
                     .ok_or_else(|| "Integer overflow (%)".to_string())
             }
+            _ => Err("Internal error: expected Int".to_string()),
+        },
+        BinOp::BitAnd => match (a, b) {
+            (Value::Int(x), Value::Int(y)) => Ok(Value::Int(x & y)),
             _ => Err("Internal error: expected Int".to_string()),
         },
         BinOp::Eq => Ok(Value::Bool(a == b)),
@@ -961,7 +966,8 @@ impl<'a> Vm<'a> {
                 | Op::Lt
                 | Op::Le
                 | Op::Gt
-                | Op::Ge => {
+                | Op::Ge
+                | Op::BitAnd => {
                     let op = match op {
                         Op::Add => BinOp::Add,
                         Op::Sub => BinOp::Sub,
@@ -973,7 +979,8 @@ impl<'a> Vm<'a> {
                         Op::Lt => BinOp::Lt,
                         Op::Le => BinOp::Le,
                         Op::Gt => BinOp::Gt,
-                        _ => BinOp::Ge,
+                        Op::Ge => BinOp::Ge,
+                        _ => BinOp::BitAnd,
                     };
                     let b = self.pop()?;
                     let a = self.pop()?;

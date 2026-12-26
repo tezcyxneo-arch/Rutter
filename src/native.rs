@@ -574,17 +574,19 @@ fn stmts(ctx: &Context, body: &[Stmt], out: &mut String) -> Result<(), String> {
                 }
             }
             Stmt::Assign {
-                target: LValue::Field { name, field },
+                target: LValue::Field { name, fields },
                 op,
                 value,
                 ..
             } => {
                 let value = expr(ctx, value)?;
+                let path = {
+                    let mut p = format!("v_{}", name);
+                    for f in fields { p.push_str(&format!(".f_{}", f)); }
+                    p
+                };
                 if *op == AssignOp::Add {
-                    out.push_str(&format!(
-                        "v_{}.f_{} = v_{}.f_{}.clone().radd({});\n",
-                        name, field, name, field, value
-                    ));
+                    out.push_str(&format!("{path} = {path}.clone().radd({value});\n"));
                 } else {
                     let op = match op {
                         AssignOp::Set => "=",
@@ -593,7 +595,7 @@ fn stmts(ctx: &Context, body: &[Stmt], out: &mut String) -> Result<(), String> {
                         AssignOp::Div => "/=",
                         _ => unreachable!(),
                     };
-                    out.push_str(&format!("v_{}.f_{} {} {};\n", name, field, op, value));
+                    out.push_str(&format!("{path} {op} {value};\n"));
                 }
             }
             Stmt::Assign {

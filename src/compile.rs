@@ -129,6 +129,7 @@ pub enum Op {
     Le,
     Gt,
     Ge,
+    BitAnd,
     Jump(usize),
     JumpIfFalse(usize),
     JumpIfTrue(usize),
@@ -358,9 +359,13 @@ impl<'a> FnCompiler<'a> {
                     }
                     Ok(())
                 }
-                LValue::Field { name, field } => {
+                LValue::Field { name, fields } => {
                     let slot = self.require_slot(name, *pos)?;
                     self.emit(Op::Load(slot));
+                    for f in &fields[..fields.len() - 1] {
+                        self.emit(Op::GetField(f.clone()));
+                    }
+                    let field = fields.last().unwrap().clone();
                     if *op != AssignOp::Set {
                         self.emit(Op::Dup);
                         self.emit(Op::GetField(field.clone()));
@@ -369,7 +374,7 @@ impl<'a> FnCompiler<'a> {
                     if *op != AssignOp::Set {
                         self.emit(assign_binop(*op));
                     }
-                    self.emit(Op::SetField(field.clone()));
+                    self.emit(Op::SetField(field));
                     Ok(())
                 }
                 LValue::Index { name, index } => {
@@ -755,6 +760,7 @@ impl<'a> FnCompiler<'a> {
                         BinOp::Le => Op::Le,
                         BinOp::Gt => Op::Gt,
                         BinOp::Ge => Op::Ge,
+                        BinOp::BitAnd => Op::BitAnd,
                         BinOp::And | BinOp::Or => unreachable!(),
                     };
                     self.emit(op_code);

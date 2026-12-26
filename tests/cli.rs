@@ -1948,3 +1948,16 @@ fn main() {
     assert!(o.status.success(), "{}", stderr(&o));
     assert_eq!(stdout(&o), "3\n255\n0\n0\n0\n1\n3\n");
 }
+
+#[test]
+fn generics_nested_field_and_bitand() {
+    let dir = std::env::temp_dir().join(format!("rutter_gen_nested_bitand_{}", std::process::id()));
+    let _ = fs::remove_dir_all(&dir);
+    fs::create_dir_all(&dir).unwrap();
+    let source = dir.join("g.rt");
+    fs::write(&source, "struct Pair[T, U]:\n    a: T\n    b: U\n\nstruct Inner:\n    x: Int\nstruct Outer:\n    a: Inner\n\nfn main():\n    let p: Pair[Int, Str] = Pair { a: 7, b: \"ok\" }\n    let mut o = Outer { a: Inner { x: 1 } }\n    o.a.x = o.a.x + 1\n    println(p.a)\n    println(p.b)\n    println(o.a.x)\n    println(6 & 3)\n").unwrap();
+    let output = rutter().arg("run").arg(&source).output().unwrap();
+    assert!(output.status.success(), "{}", stderr(&output));
+    assert_eq!(stdout(&output), "7\nok\n2\n2\n");
+    let _ = fs::remove_dir_all(&dir);
+}

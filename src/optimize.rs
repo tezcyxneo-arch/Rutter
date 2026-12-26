@@ -426,6 +426,7 @@ fn fold_int(a: i64, op: BinOp, k: Const) -> Option<Op> {
         BinOp::Le => Op::ConstBool(a <= b),
         BinOp::Gt => Op::ConstBool(a > b),
         BinOp::Ge => Op::ConstBool(a >= b),
+        BinOp::BitAnd => Op::ConstInt(a & b),
         BinOp::And | BinOp::Or => return None,
     };
     Some(value)
@@ -451,7 +452,7 @@ fn fold_float(a: f64, op: BinOp, k: Const) -> Option<Op> {
         BinOp::Le => Op::ConstBool(a <= b),
         BinOp::Gt => Op::ConstBool(a > b),
         BinOp::Ge => Op::ConstBool(a >= b),
-        BinOp::Mod | BinOp::And | BinOp::Or => return None,
+        BinOp::Mod | BinOp::BitAnd | BinOp::And | BinOp::Or => return None,
     };
     Some(value)
 }
