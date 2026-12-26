@@ -175,10 +175,14 @@ fn infer_expr_type(
             }
         }
         Expr::Try { expr, .. } => match infer_expr_type(expr, env, instances) {
-            Some(Type::Named(n)) if n.starts_with("Option[") && n.ends_with(']') => Some(Type::Named(n["Option[".len()..n.len()-1].to_string())),
+            Some(Type::Named(n)) if n.starts_with("Option[") && n.ends_with(']') => {
+                Some(Type::Named(n["Option[".len()..n.len() - 1].to_string()))
+            }
             Some(Type::Named(n)) if n.starts_with("Result[") && n.ends_with(']') => {
-                let inner = &n["Result[".len()..n.len()-1];
-                inner.find(',').map(|i| Type::Named(inner[..i].trim().to_string()))
+                let inner = &n["Result[".len()..n.len() - 1];
+                inner
+                    .find(',')
+                    .map(|i| Type::Named(inner[..i].trim().to_string()))
             }
             _ => None,
         },

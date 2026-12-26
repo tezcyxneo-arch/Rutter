@@ -1206,7 +1206,10 @@ impl Parser {
                 };
             } else if self.at(&Tok::Question) {
                 let pos = self.bump().pos;
-                expr = Expr::Try { expr: Box::new(expr), pos };
+                expr = Expr::Try {
+                    expr: Box::new(expr),
+                    pos,
+                };
             } else if self.at(&Tok::LBracket) {
                 // A type argument list followed by a call is a generic call.
                 let mut depth = 0usize;

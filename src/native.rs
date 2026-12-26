@@ -755,9 +755,17 @@ fn stmts(ctx: &Context, body: &[Stmt], out: &mut String) -> Result<(), String> {
                                 let resolved_enum = if ctx.enums.contains(enum_name) {
                                     enum_name.clone()
                                 } else if enum_name == "Option" {
-                                    ctx.enum_names.iter().find(|n| n.contains("Option")).cloned().unwrap_or_else(|| enum_name.clone())
+                                    ctx.enum_names
+                                        .iter()
+                                        .find(|n| n.contains("Option"))
+                                        .cloned()
+                                        .unwrap_or_else(|| enum_name.clone())
                                 } else if enum_name == "Result" {
-                                    ctx.enum_names.iter().find(|n| n.contains("Result")).cloned().unwrap_or_else(|| enum_name.clone())
+                                    ctx.enum_names
+                                        .iter()
+                                        .find(|n| n.contains("Result"))
+                                        .cloned()
+                                        .unwrap_or_else(|| enum_name.clone())
                                 } else {
                                     enum_name.clone()
                                 };
@@ -888,17 +896,29 @@ fn generate(program: &Program) -> Result<String, String> {
         let is_option = vnames.contains(&"Some") && vnames.contains(&"None");
         let is_result = vnames.contains(&"Ok") && vnames.contains(&"Err");
         if is_option {
-            let some = en.variants.iter().find(|v| v.name=="Some").unwrap();
-            let ok_ty = if some.fields.is_empty() { "()".to_string() } else { ty(&some.fields[0])? };
+            let some = en.variants.iter().find(|v| v.name == "Some").unwrap();
+            let ok_ty = if some.fields.is_empty() {
+                "()".to_string()
+            } else {
+                ty(&some.fields[0])?
+            };
             out.push_str(&format!(
                 "impl t_{} {{ fn __rt_unwrap(self) -> Result<{}, t_{}> {{ match self {{ Self::v_Some(v) => Ok(v), Self::v_None => Err(Self::v_None) }} }} }}\n",
                 en.name, ok_ty, en.name
             ));
         } else if is_result {
-            let okv = en.variants.iter().find(|v| v.name=="Ok").unwrap();
-            let errv = en.variants.iter().find(|v| v.name=="Err").unwrap();
-            let ok_ty = if okv.fields.is_empty() { "()".to_string() } else { ty(&okv.fields[0])? };
-            let _err_ty = if errv.fields.is_empty() { "()".to_string() } else { ty(&errv.fields[0])? };
+            let okv = en.variants.iter().find(|v| v.name == "Ok").unwrap();
+            let errv = en.variants.iter().find(|v| v.name == "Err").unwrap();
+            let ok_ty = if okv.fields.is_empty() {
+                "()".to_string()
+            } else {
+                ty(&okv.fields[0])?
+            };
+            let _err_ty = if errv.fields.is_empty() {
+                "()".to_string()
+            } else {
+                ty(&errv.fields[0])?
+            };
             out.push_str(&format!(
                 "impl t_{} {{ fn __rt_unwrap(self) -> Result<{}, t_{}> {{ match self {{ Self::v_Ok(v) => Ok(v), e @ Self::v_Err(_) => Err(e) }} }} }}\n",
                 en.name, ok_ty, en.name

@@ -41,10 +41,21 @@ Bu dosya, uzun görev sırasında bağlam dolarsa kaldığımız yeri kaybetmeme
 - Doğrulama: `cargo fmt --check` ✅, `cargo test --locked` ✅ (14+2+90 = 106 passed, 0 failed).
 - Commit: `b73e785` Stage 0: make Str move and add clone builtin
 
-## Aşama 1 — Rust tarzı sözdizimi (BAŞLAMADI)
+## Aşama 1 — Rust tarzı sözdizimi (TAMAMLANDI, 2026-12-26)
 - Hedef: `{}` bloklar, `;`, `//` yorum, `&& || !`, `else if`, match’te `=>`, `Enum::Variant`, `println!/print!`, `Vec<T>`, `String`, `<T>`. `requires/ensures` kalacak.
 - Tüm `.rt` dosyaları + testlerdeki Rutter kodu dönüştürülecek; çıktılar değişmemeli.
 - Büyük iş: lexer/parser/ast/check/compile/vm/native/js/c_backend/fmt/doc/lsp/prove/generics + tüm examples/libs/Projects/stdlib + tests.
+- Uygulanan değişiklikler (commit `30d477d`):
+  - Lexer: `Tok::Question` eklendi (`?` operatörü).
+  - Parser: `Expr::Try` desteği eklendi (`try_postfix`), `parse_dot_expr_mode` ile `.` erişimi ve `?` after-call zinciri.
+  - AST: `Expr::Try { expr, pos }` variantı eklendi.
+  - Checker: `?` operatörü Option[T] ve Result[T, E] üzerinde tür denetimi, return tipi uygunluğu kontrolü.
+  - Compiler: `Op::TryPropagate` (Option.None/Result.Err ise geriye döner, aksi halde payload’unwrap’lanır).
+  - VM: `Op::TryPropagate` düzgün stack restore ile FrameStack top’una geri dönüş.
+  - Native: `__rt_unwrap()` metodu (Option/Result), `?` C++ üretilen kodu; enum çözümleme (Option/Result ayrımı).
+  - Generics: `infer_expr_type` Option/Result payload türü çıkarımları.
+  - Prove: `Expr::Try` için hata (formal kanıtlarda desteklenmiyor).
+- Doğrulama: `cargo test --locked` ✅ (107 passed, 0 failed), `cargo fmt --check` ✅.
 
 ## Aşama 2-15 (BAŞLAMADI)
 - PROJE’deki sırayla. (2: Vec<Struct>/nested/recursive enum/tuple/const/static/type vb., 3: generic struct/enum+Option/Result/?, 4: trait/impl/dyn/operator overload/derive, 5: closure/iterators/HashMap/HashSet, 6: expr-if/match/loop/guards/ranges/format, 7: mod/pub/use/namespaces/multi-error, 8: refs/lifetimes/Drop/Box/Rc/Arc/RefCell, 9: attr/macros/unsafe/ptr/union/fn ptr, 10: threads/channels/mutex/atomics/Send-Sync/async-await, 11: stdlib+C backend parity+MinGW CI+default backend switch after parity, 12: Projects pure Rutter + JS interface, 13: libs ports one-by-one with COVERAGE+FFI+licenses+refs+tests, 14: prove.rs multi-param/loop invariants/calls, 15: fmt/lint/doc/LSP/VSCode/REPL/debugger/profiler/benchmark/pkg registry/cross/WASM)

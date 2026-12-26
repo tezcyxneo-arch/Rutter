@@ -1442,7 +1442,8 @@ impl<'a> Vm<'a> {
                     let b = match &value {
                         Value::Variant(v) => {
                             let name_ok = &v.enum_name == name
-                                || (name == "Option" && (v.variant == "Some" || v.variant == "None"))
+                                || (name == "Option"
+                                    && (v.variant == "Some" || v.variant == "None"))
                                 || (name == "Result" && (v.variant == "Ok" || v.variant == "Err"));
                             name_ok && &v.variant == variant
                         }
@@ -1624,7 +1625,11 @@ impl<'a> Vm<'a> {
                     let v = self.pop()?;
                     match &v {
                         Value::Variant(rv) if rv.variant == "Some" || rv.variant == "Ok" => {
-                            let inner = rv.fields.first().cloned().ok_or_else(|| "? unwrap on empty variant".to_string())?;
+                            let inner = rv
+                                .fields
+                                .first()
+                                .cloned()
+                                .ok_or_else(|| "? unwrap on empty variant".to_string())?;
                             self.push(inner);
                         }
                         Value::Variant(rv) if rv.variant == "None" || rv.variant == "Err" => {
