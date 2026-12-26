@@ -19,6 +19,10 @@ fn substitute(t: &Type, sub: &Sub) -> Type {
         Type::List(inner) => Type::List(Box::new(substitute(inner, sub))),
         Type::Boxed(inner) => Type::Boxed(Box::new(substitute(inner, sub))),
         Type::Tuple(items) => Type::Tuple(items.iter().map(|it| substitute(it, sub)).collect()),
+        Type::Func(params, ret) => Type::Func(
+            params.iter().map(|p| substitute(p, sub)).collect(),
+            Box::new(substitute(ret, sub)),
+        ),
         Type::Ref(inner) => Type::Ref(Box::new(substitute(inner, sub))),
         Type::RefMut(inner) => Type::RefMut(Box::new(substitute(inner, sub))),
         _ => t.clone(),
@@ -161,6 +165,13 @@ fn infer_expr_type(
                 tys.push(infer_expr_type(it, env, instances)?);
             }
             Some(Type::Tuple(tys))
+        }
+        Expr::Lambda { params, ret, .. } => {
+            let r = ret.clone().unwrap_or(Type::Unit);
+            Some(Type::Func(
+                params.iter().map(|p| p.ty.clone()).collect(),
+                Box::new(r),
+            ))
         }
         Expr::Unary { op, expr, .. } => match op {
             UnOp::Neg => infer_expr_type(expr, env, instances),

@@ -129,6 +129,10 @@ fn ty(t: &Type) -> Result<String, String> {
         }
         Type::Ref(inner) => Ok(format!("&{}", ty(inner)?)),
         Type::RefMut(inner) => Ok(format!("&mut {}", ty(inner)?)),
+        Type::Func(params, ret) => {
+            let ps: Result<Vec<String>, String> = params.iter().map(ty).collect();
+            Ok(format!("fn({}) -> {}", ps?.join(", "), ty(ret)?))
+        }
     }
 }
 
@@ -268,6 +272,7 @@ fn expr(ctx: &Context, e: &Expr) -> Result<String, String> {
             "{{ let __rt_tv = {}; match __rt_tv.__rt_unwrap() {{ Ok(__rt_v) => __rt_v, Err(__rt_e) => return __rt_e }} }}",
             expr(ctx, inner)?
         ),
+        Expr::Lambda { .. } => return Err("Lambda/closure is not supported by the native backend yet".into()),
         Expr::Unary {
             op, expr: inner, ..
         } => {

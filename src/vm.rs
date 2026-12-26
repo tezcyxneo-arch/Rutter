@@ -30,6 +30,7 @@ pub enum Value {
     Boxed(Rc<RefCell<Value>>),
     Tuple(Rc<Vec<Value>>),
     Map(Rc<RefCell<Vec<(Value, Value)>>>),
+    Func(usize),
     Unit,
 }
 
@@ -39,6 +40,7 @@ fn vm_key_eq(a: &Value, b: &Value) -> bool {
         (Value::Int(x), Value::Int(y)) => x == y,
         (Value::Bool(x), Value::Bool(y)) => x == y,
         (Value::Str(x), Value::Str(y)) => x == y,
+        (Value::Func(x), Value::Func(y)) => x == y,
         _ => false,
     }
 }
@@ -494,6 +496,7 @@ fn fmt_nested(v: &Value) -> String {
             format!("[{}]", parts.join(", "))
         }
         Value::Unit => "()".to_string(),
+        Value::Func(i) => format!("<fn#{}>", i),
         Value::Struct(s) => {
             let fields = s.fields.borrow();
             let mut names: Vec<_> = fields.keys().collect();
@@ -1637,6 +1640,50 @@ impl<'a> Vm<'a> {
                     self.stack.resize(new_base + chunk.nlocals, Value::Unit);
                     self.frames.push(Frame { func, ip, base });
                     func = *func_idx;
+                    base = new_base;
+                    ip = 0;
+                }
+
+                Op::ConstFunc(idx) => {
+                    self.stack.push(Value::Func(*idx));
+                }
+
+                Op::CallIndirect(argc) => {
+                    let argc = *argc;
+                    let callee = self.pop()?;
+                    let func_idx = match callee {
+                        Value::Func(i) => i,
+                        _ => {
+                            return Err("Internal error: indirect call target is not a function"
+                                .to_string())
+                        }
+                    };
+                    if self.frames.len() >= MAX_FRAMES {
+                        return Err("Stack overflow: too much recursion".to_string());
+                    }
+                    let chunk = &chunks[func_idx];
+                    if chunk.nparams != argc {
+                        return Err(format!(
+                            "Internal error: incorrect parameter count for `{}`",
+                            chunk.name
+                        ));
+                    }
+                    let new_base = self.stack.len() - argc;
+                    for i in 0..argc {
+                        if !chunk.param_refs[i] {
+                            let slot = new_base + i;
+                            if matches!(
+                                self.stack[slot],
+                                Value::List(_) | Value::Struct(_) | Value::Variant(_)
+                            ) {
+                                let v = std::mem::replace(&mut self.stack[slot], Value::Unit);
+                                self.stack[slot] = copy_if_owned(v);
+                            }
+                        }
+                    }
+                    self.stack.resize(new_base + chunk.nlocals, Value::Unit);
+                    self.frames.push(Frame { func, ip, base });
+                    func = func_idx;
                     base = new_base;
                     ip = 0;
                 }

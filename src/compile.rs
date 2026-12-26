@@ -158,6 +158,8 @@ pub enum Op {
     VariantField(usize),
     CallMethod(usize, Vec<(String, usize)>),
     Call(usize, usize),
+    CallIndirect(usize),
+    ConstFunc(usize),
     CallBuiltin(Builtin, usize),
     Return,
     /// If top is Option.None/Result.Err, return it; else unwrap payload.
@@ -177,7 +179,156 @@ pub struct Compiled {
     pub main: usize,
 }
 
+fn lift_lambdas(prog: &mut Program) {
+    let mut counter: usize = 0;
+    let mut new_fns: Vec<FnDecl> = Vec::new();
+    for f in prog.fns.iter_mut() {
+        lift_stmts(&mut f.body, &mut counter, &mut new_fns);
+    }
+    prog.fns.extend(new_fns);
+}
+
+fn lift_stmts(stmts: &mut Vec<Stmt>, counter: &mut usize, new_fns: &mut Vec<FnDecl>) {
+    for s in stmts.iter_mut() {
+        lift_stmt(s, counter, new_fns);
+    }
+}
+
+fn lift_stmt(stmt: &mut Stmt, counter: &mut usize, new_fns: &mut Vec<FnDecl>) {
+    match stmt {
+        Stmt::Let { init, .. } => lift_expr(init, counter, new_fns),
+        Stmt::Assign { target, value, .. } => {
+            lift_lvalue(target, counter, new_fns);
+            lift_expr(value, counter, new_fns);
+        }
+        Stmt::Expr(e) => lift_expr(e, counter, new_fns),
+        Stmt::If {
+            cond,
+            then_body,
+            elifs,
+            else_body,
+            ..
+        } => {
+            lift_expr(cond, counter, new_fns);
+            lift_stmts(then_body, counter, new_fns);
+            for (c, b) in elifs {
+                lift_expr(c, counter, new_fns);
+                lift_stmts(b, counter, new_fns);
+            }
+            if let Some(eb) = else_body {
+                lift_stmts(eb, counter, new_fns);
+            }
+        }
+        Stmt::While { cond, body, .. } => {
+            lift_expr(cond, counter, new_fns);
+            lift_stmts(body, counter, new_fns);
+        }
+        Stmt::For {
+            start, end, body, ..
+        } => {
+            lift_expr(start, counter, new_fns);
+            lift_expr(end, counter, new_fns);
+            lift_stmts(body, counter, new_fns);
+        }
+        Stmt::ForIn { iter, body, .. } => {
+            lift_expr(iter, counter, new_fns);
+            lift_stmts(body, counter, new_fns);
+        }
+        Stmt::Match {
+            scrutinee, arms, ..
+        } => {
+            lift_expr(scrutinee, counter, new_fns);
+            for a in arms {
+                lift_stmts(&mut a.body, counter, new_fns);
+            }
+        }
+        Stmt::Return { value: Some(e), .. } => lift_expr(e, counter, new_fns),
+        Stmt::Return { value: None, .. }
+        | Stmt::Break { .. }
+        | Stmt::Continue { .. }
+        | Stmt::Pass { .. } => {}
+    }
+}
+
+fn lift_lvalue(lv: &mut LValue, counter: &mut usize, new_fns: &mut Vec<FnDecl>) {
+    match lv {
+        LValue::Var { .. } | LValue::Field { .. } => {}
+        LValue::Index { index, .. } => {
+            lift_expr(index, counter, new_fns);
+        }
+    }
+}
+
+fn lift_expr(expr: &mut Expr, counter: &mut usize, new_fns: &mut Vec<FnDecl>) {
+    match expr {
+        Expr::Lambda {
+            params,
+            ret,
+            body,
+            pos,
+        } => {
+            lift_stmts(body, counter, new_fns);
+            let name = format!("__lambda_{}", *counter);
+            *counter += 1;
+            let ret_ty = ret.clone().unwrap_or(Type::Unit);
+            let f = FnDecl {
+                name: name.clone(),
+                type_params: Vec::new(),
+                external: None,
+                params: params.clone(),
+                ret: Some(ret_ty),
+                body: body.clone(),
+                pos: *pos,
+            };
+            new_fns.push(f);
+            *expr = Expr::Var(name, *pos);
+        }
+        Expr::Binary { left, right, .. } => {
+            lift_expr(left, counter, new_fns);
+            lift_expr(right, counter, new_fns);
+        }
+        Expr::Unary { expr: inner, .. } => lift_expr(inner, counter, new_fns),
+        Expr::Call { args, .. } => {
+            for a in args {
+                lift_expr(a, counter, new_fns);
+            }
+        }
+        Expr::List(items, _) | Expr::TupleLit { items, .. } => {
+            for it in items {
+                lift_expr(it, counter, new_fns);
+            }
+        }
+        Expr::Index { target, index, .. } => {
+            lift_expr(target, counter, new_fns);
+            lift_expr(index, counter, new_fns);
+        }
+        Expr::Dot { target, args, .. } => {
+            lift_expr(target, counter, new_fns);
+            if let Some(as_) = args {
+                for a in as_ {
+                    lift_expr(a, counter, new_fns);
+                }
+            }
+        }
+        Expr::StructLit { fields, .. } => {
+            for (_, v, _) in fields {
+                lift_expr(v, counter, new_fns);
+            }
+        }
+        Expr::Ref { target, .. } => lift_expr(target, counter, new_fns),
+        Expr::Try { expr: inner, .. } => lift_expr(inner, counter, new_fns),
+        Expr::Int(_, _)
+        | Expr::Float(_, _)
+        | Expr::Bool(_, _)
+        | Expr::Str(_, _)
+        | Expr::Var(_, _) => {}
+    }
+}
+
 pub fn compile(prog: &Program) -> Result<Compiled, Error> {
+    let mut prog = prog.clone();
+    lift_lambdas(&mut prog);
+    let prog = &prog;
     let mut fns: HashMap<String, usize> = HashMap::new();
     for (i, f) in prog.fns.iter().enumerate() {
         fns.insert(f.name.clone(), i);
@@ -709,8 +860,13 @@ impl<'a> FnCompiler<'a> {
                 self.emit(Op::ConstStr(s.clone()));
             }
             Expr::Var(name, pos) => {
-                let slot = self.require_slot(name, *pos)?;
-                self.emit(Op::Load(slot));
+                if let Some(slot) = self.resolve(name) {
+                    self.emit(Op::Load(slot));
+                } else if let Some(idx) = self.fns.get(name) {
+                    self.emit(Op::ConstFunc(*idx));
+                } else {
+                    let _ = self.require_slot(name, *pos)?;
+                }
             }
             Expr::Ref { target, .. } => {
                 self.compile_expr(target)?;
@@ -846,14 +1002,16 @@ impl<'a> FnCompiler<'a> {
                 };
                 if let Some(b) = builtin {
                     self.emit(Op::CallBuiltin(b, args.len()));
-                } else {
-                    let Some(idx) = self.fns.get(name) else {
-                        return Err(Error::at(
-                            format!("Internal compiler error: function `{}` not found", name),
-                            *pos,
-                        ));
-                    };
+                } else if let Some(idx) = self.fns.get(name) {
                     self.emit(Op::Call(*idx, args.len()));
+                } else if let Some(slot) = self.resolve(name) {
+                    self.emit(Op::Load(slot));
+                    self.emit(Op::CallIndirect(args.len()));
+                } else {
+                    return Err(Error::at(
+                        format!("Internal compiler error: function `{}` not found", name),
+                        *pos,
+                    ));
                 }
             }
             Expr::StructLit { name, fields, .. } => {
@@ -904,6 +1062,10 @@ impl<'a> FnCompiler<'a> {
             Expr::Try { expr, .. } => {
                 self.compile_expr(expr)?;
                 self.emit(Op::TryPropagate);
+            }
+            Expr::Lambda { .. } => {
+                // lowered later; placeholder keeps build green
+                self.emit(Op::Unit);
             }
         }
         Ok(())

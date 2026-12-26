@@ -697,6 +697,25 @@ impl Parser {
                     "Bool" => Ok(Type::Bool),
                     "Str" | "String" => Ok(Type::Str),
                     "Unit" => Ok(Type::Unit),
+                    "Fn" if self.at(&Tok::LParen) => {
+                        self.bump();
+                        let mut params = Vec::new();
+                        if !self.at(&Tok::RParen) {
+                            loop {
+                                params.push(self.parse_type()?);
+                                if !self.eat(&Tok::Comma) {
+                                    break;
+                                }
+                                if self.at(&Tok::RParen) {
+                                    break;
+                                }
+                            }
+                        }
+                        self.expect(&Tok::RParen, "`)`")?;
+                        self.expect(&Tok::Arrow, "`->`")?;
+                        let ret = self.parse_type()?;
+                        Ok(Type::Func(params, Box::new(ret)))
+                    }
                     "Option" | "Result" if self.at(&Tok::LBracket) || self.at(&Tok::Lt) => {
                         let close = if self.eat(&Tok::LBracket) {
                             Tok::RBracket
@@ -1567,6 +1586,59 @@ impl Parser {
     fn parse_primary(&mut self) -> Result<Expr, Error> {
         let tok = self.peek().clone();
         match tok.tok {
+            Tok::Pipe => {
+                let pos = tok.pos;
+                self.bump(); // |
+                let mut params = Vec::new();
+                if !self.at(&Tok::Pipe) {
+                    loop {
+                        let _mutable = self.eat(&Tok::Mut);
+                        let (name, ppos) = self.expect_ident("lambda parameter name")?;
+                        let ty = if self.eat(&Tok::Colon) {
+                            self.parse_type()?
+                        } else {
+                            return Err(Error::at(
+                                "Lambda parameter type is required".to_string(),
+                                ppos,
+                            ));
+                        };
+                        params.push(Param {
+                            name,
+                            ty,
+                            pos: ppos,
+                        });
+                        if self.eat(&Tok::Comma) {
+                            if self.at(&Tok::Pipe) {
+                                break;
+                            }
+                            continue;
+                        }
+                        break;
+                    }
+                }
+                self.expect(&Tok::Pipe, "`|`")?;
+                let ret = if self.eat(&Tok::Arrow) {
+                    Some(self.parse_type()?)
+                } else {
+                    None
+                };
+                let body = if self.at(&Tok::LBrace) {
+                    self.parse_block()?
+                } else {
+                    let e = self.parse_expr()?;
+                    let p = e.pos();
+                    vec![Stmt::Return {
+                        value: Some(e),
+                        pos: p,
+                    }]
+                };
+                Ok(Expr::Lambda {
+                    params,
+                    ret,
+                    body,
+                    pos,
+                })
+            }
             Tok::Int(v) => {
                 self.bump();
                 Ok(Expr::Int(v, tok.pos))

@@ -55,6 +55,7 @@ impl ProgramInfo {
             Type::Int | Type::Float | Type::Bool | Type::Str => true,
             Type::List(e) | Type::Boxed(e) => self.is_data(e),
             Type::Tuple(items) => items.iter().all(|it| self.is_data(it)),
+            Type::Func(_, _) => false,
             Type::Named(n) => {
                 if Self::is_map_name(n) {
                     return Self::map_args(n)
@@ -93,6 +94,7 @@ impl ProgramInfo {
         match t {
             Type::Str | Type::List(_) | Type::Boxed(_) => true,
             Type::Tuple(items) => items.iter().any(|it| self.is_move(it)),
+            Type::Func(_, _) => false,
             Type::Named(n) => {
                 if Self::is_map_name(n) {
                     return true;
@@ -333,6 +335,12 @@ fn contains_named_unguarded(
         Type::Tuple(items) => items
             .iter()
             .any(|it| contains_named_unguarded(it, name, info, seen)),
+        Type::Func(params, ret) => {
+            params
+                .iter()
+                .any(|it| contains_named_unguarded(it, name, info, seen))
+                || contains_named_unguarded(ret, name, info, seen)
+        }
         Type::List(_) | Type::Boxed(_) => false, // heap indirection breaks the cycle
         Type::Ref(_) | Type::RefMut(_) => false,
         _ => false,
@@ -344,6 +352,7 @@ fn type_is_copy(info: &ProgramInfo, struct_copy: &HashMap<String, bool>, ty: &Ty
         Type::Int | Type::Float | Type::Bool => true,
         Type::Str | Type::List(_) | Type::Boxed(_) => false,
         Type::Tuple(items) => items.iter().all(|it| type_is_copy(info, struct_copy, it)),
+        Type::Func(_, _) => true,
         Type::Named(n) => {
             if let Some(sd) = info.structs.get(n) {
                 sd.copy
@@ -385,6 +394,13 @@ fn validate_type_syntax(info: &ProgramInfo, ty: &Type) -> Result<(), String> {
                     ));
                 }
             }
+            Ok(())
+        }
+        Type::Func(params, ret) => {
+            for p in params {
+                validate_type_syntax(info, p)?;
+            }
+            validate_type_syntax(info, ret)?;
             Ok(())
         }
         Type::Named(n) => {
@@ -764,6 +780,7 @@ pub fn check_program(prog: &Program) -> Result<ProgramInfo, Error> {
             } else {
                 let ok = match &p.ty {
                     Type::Ref(inner) | Type::RefMut(inner) => info.is_data(inner),
+                    Type::Func(_, _) => true,
                     other => info.is_data(other),
                 };
                 if !ok {
@@ -1003,7 +1020,9 @@ impl<'a> FnChecker<'a> {
                         *pos,
                     ));
                 }
-                if !self.info.is_data(&final_ty) {
+                let storable =
+                    self.info.is_data(&final_ty) || matches!(&final_ty, Type::Func(_, _));
+                if !storable {
                     return Err(Error::at(
                         format!(
                             "Type `{}` cannot be stored in a variable: references are only supported as function parameters",
@@ -1814,16 +1833,18 @@ impl<'a> FnChecker<'a> {
             Expr::Bool(_, _) => Ok(Type::Bool),
             Expr::Str(_, _) => Ok(Type::Str),
             Expr::Var(name, pos) => {
-                let Some(v) = self.lookup(name) else {
+                if self.lookup(name).is_none() {
+                    if let Some(sig) = self.info.sigs.get(name) {
+                        let params = sig.params.iter().map(|(_,t)| t.clone()).collect();
+                        return Ok(Type::Func(params, Box::new(sig.ret.clone())));
+                    }
                     return Err(Error::at(format!("Undefined variable: `{}`", name), *pos));
-                };
-                let id = v.id;
-                let ty = v.ty.clone();
-                let moved = v.moved;
-                let moved_fields: Vec<String> = {
+                }
+                let (id, ty, moved, moved_fields) = {
+                    let v = self.lookup(name).unwrap();
                     let mut fs: Vec<String> = v.moved_fields.iter().cloned().collect();
                     fs.sort();
-                    fs
+                    (v.id, v.ty.clone(), v.moved, fs)
                 };
                 if moved {
                     return Err(Error::at(
@@ -1865,6 +1886,10 @@ impl<'a> FnChecker<'a> {
                 }
                 Ok(Type::Tuple(tys))
             }
+            Expr::Lambda { params, ret, .. } => {
+                let ret_ty = ret.clone().unwrap_or(Type::Unit);
+                Ok(Type::Func(params.iter().map(|p| p.ty.clone()).collect(), Box::new(ret_ty)))
+            }
             Expr::Unary { op, expr: inner, pos } => match op {
                 UnOp::Neg => {
                     let t = self.check_expr(inner, None)?;
@@ -1896,6 +1921,20 @@ impl<'a> FnChecker<'a> {
                     if let Some(Type::Named(n)) = expected {
                         if ProgramInfo::is_map_name(n) {
                             return Ok(Type::Named(n.clone()));
+                        }
+                    }
+                }
+                // Indirect call through a Func-typed local/param.
+                if self.info.sigs.get(name).is_none() && !is_builtin(name) {
+                    if let Some(vi) = self.lookup(name) {
+                        if let Type::Func(params, ret) = vi.ty.clone() {
+                            if params.len() != args.len() {
+                                return Err(Error::at(format!("Function value `{}` expects {} argument(s), got {}", name, params.len(), args.len()), *pos));
+                            }
+                            for (a, pty) in args.iter().zip(params.iter()) {
+                                self.check_expr_mode(a, Some(pty), borrow)?;
+                            }
+                            return Ok(*ret);
                         }
                     }
                 }

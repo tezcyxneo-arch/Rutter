@@ -19,6 +19,8 @@ pub enum Type {
     Named(String),
     /// Tuple: (T1, T2, ...)
     Tuple(Vec<Type>),
+    /// Function type: Fn(params) -> ret
+    Func(Vec<Type>, Box<Type>),
     /// Shared borrow: &T (only used as a function parameter)
     Ref(Box<Type>),
     /// Mutable borrow: &mut T (only used as a function parameter)
@@ -57,6 +59,14 @@ impl fmt::Display for Type {
                     .collect::<Vec<_>>()
                     .join(", ");
                 write!(f, "({})", s)
+            }
+            Type::Func(params, ret) => {
+                let s = params
+                    .iter()
+                    .map(|t| t.to_string())
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                write!(f, "Fn({}) -> {}", s, ret)
             }
             Type::Ref(t) => write!(f, "&{}", t),
             Type::RefMut(t) => write!(f, "&mut {}", t),
@@ -265,6 +275,13 @@ pub enum Expr {
         items: Vec<Expr>,
         pos: Pos,
     },
+    /// no-capture lambda: |x: Int| -> Int { ... }
+    Lambda {
+        params: Vec<Param>,
+        ret: Option<Type>,
+        body: Vec<Stmt>,
+        pos: Pos,
+    },
 }
 
 impl Expr {
@@ -281,7 +298,8 @@ impl Expr {
             | Expr::StructLit { pos: p, .. }
             | Expr::Index { pos: p, .. }
             | Expr::Try { pos: p, .. }
-            | Expr::TupleLit { pos: p, .. } => *p,
+            | Expr::TupleLit { pos: p, .. }
+            | Expr::Lambda { pos: p, .. } => *p,
             Expr::Unary { pos, .. } | Expr::Binary { pos, .. } | Expr::Ref { pos, .. } => *pos,
         }
     }

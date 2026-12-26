@@ -2002,3 +2002,30 @@ fn main() {
     assert!(o.status.success(), "stderr: {}", stderr(&o));
     assert_eq!(stdout(&o), "2\ntrue\n20\nfalse\n1\n99\n");
 }
+
+#[test]
+fn lambda_no_capture_vm() {
+    let dir = std::env::temp_dir().join(format!("rutter_lambda_test_{}", std::process::id()));
+    let _ = fs::create_dir_all(&dir);
+    let file = dir.join("t.rt");
+    let source = r#"
+fn apply(f: Fn(Int) -> Int, x: Int) -> Int {
+    return f(x);
+}
+fn main() {
+    let inc = |v: Int| -> Int { return v + 1; };
+    let dec = |v: Int| -> Int { return v - 1; };
+    println(apply(inc, 41));
+    println(apply(dec, 1));
+}
+"#;
+    fs::write(&file, source).unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_rutter"))
+        .arg("run")
+        .arg(&file)
+        .output()
+        .unwrap();
+    assert!(out.status.success());
+    assert_eq!(String::from_utf8_lossy(&out.stdout), "42\n0\n");
+    let _ = fs::remove_dir_all(dir);
+}
