@@ -174,6 +174,26 @@ fn merge_moved(scopes: &mut Scopes, base: &Scopes, states: &[Scopes]) {
     }
 }
 
+fn moved_states_equal(a: &Scopes, b: &Scopes) -> bool {
+    if a.len() != b.len() {
+        return false;
+    }
+    for (sa, sb) in a.iter().zip(b.iter()) {
+        if sa.len() != sb.len() {
+            return false;
+        }
+        for (name, va) in sa {
+            let Some(vb) = sb.get(name) else {
+                return false;
+            };
+            if va.moved != vb.moved || va.moved_fields != vb.moved_fields {
+                return false;
+            }
+        }
+    }
+    true
+}
+
 fn stmts_always_return(stmts: &[Stmt]) -> bool {
     stmts.iter().any(stmt_always_returns)
 }
@@ -728,6 +748,36 @@ impl<'a> FnChecker<'a> {
         Ok(())
     }
 
+    fn check_loop_body(&mut self, body: &[Stmt], entry: &Scopes) -> Result<Scopes, Error> {
+        let saved_active = self.active_borrows.clone();
+        let saved_loop = self.loop_borrows.clone();
+        let mut top = entry.clone();
+        // Fixed-point iteration: a value moved in one pass must be seen as moved
+        // at the start of the next pass (so a second move is an error).
+        for _ in 0..8 {
+            self.scopes = top.clone();
+            self.active_borrows = saved_active.clone();
+            self.loop_borrows = saved_loop.clone();
+            self.loop_depth += 1;
+            self.push_scope();
+            self.check_stmts(body)?;
+            self.pop_scope();
+            self.loop_depth -= 1;
+            let mut next_top = top.clone();
+            let body_exit = self.scopes.clone();
+            merge_moved(&mut next_top, &top, &[entry.clone(), body_exit]);
+            if moved_states_equal(&top, &next_top) {
+                self.active_borrows = saved_active;
+                self.loop_borrows = saved_loop;
+                return Ok(next_top);
+            }
+            top = next_top;
+        }
+        self.active_borrows = saved_active;
+        self.loop_borrows = saved_loop;
+        Ok(top)
+    }
+
     fn check_stmts(&mut self, stmts: &[Stmt]) -> Result<(), Error> {
         for s in stmts {
             self.check_stmt(s)?;
@@ -854,15 +904,8 @@ impl<'a> FnChecker<'a> {
                         cond.pos(),
                     ));
                 }
-                let after_cond = self.scopes.clone();
-                self.loop_depth += 1;
-                self.push_scope();
-                let r = self.check_stmts(body);
-                self.pop_scope();
-                self.loop_depth -= 1;
-                r?;
-                let body_exit = self.scopes.clone();
-                merge_moved(&mut self.scopes, &base, &[after_cond, body_exit]);
+                let body_exit = self.check_loop_body(body, &self.scopes.clone())?;
+                merge_moved(&mut self.scopes, &base, &[body_exit]);
                 Ok(())
             }
 
@@ -891,12 +934,13 @@ impl<'a> FnChecker<'a> {
                 let after_bounds = self.scopes.clone();
                 self.push_scope();
                 self.insert_var(var.clone(), Type::Int, false);
-                self.loop_depth += 1;
-                let r = self.check_stmts(body);
-                self.loop_depth -= 1;
+                let body_entry = self.scopes.clone();
+                let mut body_exit = self.check_loop_body(body, &body_entry)?;
                 self.pop_scope();
-                r?;
-                let body_exit = self.scopes.clone();
+                // Loop variable is not visible after the loop.
+                if let Some(last) = body_exit.last_mut() {
+                    last.remove(var);
+                }
                 merge_moved(&mut self.scopes, &base, &[after_bounds, body_exit]);
                 Ok(())
             }
@@ -928,15 +972,16 @@ impl<'a> FnChecker<'a> {
                 }
                 self.push_scope();
                 self.insert_var(var.clone(), elem, false);
-                self.loop_depth += 1;
-                let r = self.check_stmts(body);
-                self.loop_depth -= 1;
+                let body_entry = self.scopes.clone();
+                let body_exit_res = self.check_loop_body(body, &body_entry);
                 self.pop_scope();
                 if let Some(id) = borrowed_id {
                     self.release_loop_borrow(id);
                 }
-                r?;
-                let body_exit = self.scopes.clone();
+                let mut body_exit = body_exit_res?;
+                if let Some(last) = body_exit.last_mut() {
+                    last.remove(var);
+                }
                 merge_moved(&mut self.scopes, &base, &[after_iter, body_exit]);
                 Ok(())
             }

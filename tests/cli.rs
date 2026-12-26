@@ -491,6 +491,25 @@ fn error_use_after_move() {
 }
 
 #[test]
+fn error_move_on_second_loop_iteration() {
+    assert_compile_error(
+        "loop_move_while",
+        "fn take(s: List[Int]):\n    print(len(s))\n\nfn main():\n    let s = [1]\n    let mut i = 0\n    while i < 2:\n        take(s)\n        i += 1\n",
+        "was moved",
+    );
+    assert_compile_error(
+        "loop_move_for",
+        "fn take(s: List[Int]):\n    print(len(s))\n\nfn main():\n    let s = [1]\n    for i in 0..2:\n        take(s)\n",
+        "was moved",
+    );
+    assert_compile_error(
+        "loop_move_for_in",
+        "fn take(s: List[Int]):\n    print(len(s))\n\nfn main():\n    let s = [1]\n    let items = [10, 20]\n    for n in items:\n        take(s)\n",
+        "was moved",
+    );
+}
+
+#[test]
 fn error_pass_after_move() {
     assert_compile_error(
         "move_call",
