@@ -582,7 +582,9 @@ fn stmts(ctx: &Context, body: &[Stmt], out: &mut String) -> Result<(), String> {
                 let value = expr(ctx, value)?;
                 let path = {
                     let mut p = format!("v_{}", name);
-                    for f in fields { p.push_str(&format!(".f_{}", f)); }
+                    for f in fields {
+                        p.push_str(&format!(".f_{}", f));
+                    }
                     p
                 };
                 if *op == AssignOp::Add {

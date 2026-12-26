@@ -258,39 +258,89 @@ struct Instances {
 }
 
 impl Instances {
-    fn instantiate_user_type(&mut self, encoded: &str, pos: crate::error::Pos) -> Result<Option<String>, Error> {
-        let Some((base, rest)) = encoded.split_once('[') else { return Ok(None); };
-        if !rest.ends_with(']') { return Ok(None); }
-        let args_s = split_types(&rest[..rest.len()-1]);
+    fn instantiate_user_type(
+        &mut self,
+        encoded: &str,
+        pos: crate::error::Pos,
+    ) -> Result<Option<String>, Error> {
+        let Some((base, rest)) = encoded.split_once('[') else {
+            return Ok(None);
+        };
+        if !rest.ends_with(']') {
+            return Ok(None);
+        }
+        let args_s = split_types(&rest[..rest.len() - 1]);
         let args: Vec<Type> = args_s.iter().map(|s| decode(s)).collect();
         if let Some(st) = self.struct_templates.get(base).cloned() {
             if args.len() != st.type_params.len() {
-                return Err(Error::at(format!("`{}` requires {} type arguments", base, st.type_params.len()), pos));
+                return Err(Error::at(
+                    format!(
+                        "`{}` requires {} type arguments",
+                        base,
+                        st.type_params.len()
+                    ),
+                    pos,
+                ));
             }
-            let key = (base.to_string(), args.iter().map(ToString::to_string).collect());
-            if let Some(n) = self.type_names.get(&key) { return Ok(Some(n.clone())); }
+            let key = (
+                base.to_string(),
+                args.iter().map(ToString::to_string).collect(),
+            );
+            if let Some(n) = self.type_names.get(&key) {
+                return Ok(Some(n.clone()));
+            }
             let name = format!("__rutter_struct_{}", self.type_names.len());
-            let bindings: Sub = st.type_params.iter().cloned().zip(args.into_iter()).collect();
+            let bindings: Sub = st
+                .type_params
+                .iter()
+                .cloned()
+                .zip(args.into_iter())
+                .collect();
             let mut inst = st.clone();
             inst.name = name.clone();
             inst.type_params.clear();
-            for f in &mut inst.fields { f.ty = substitute(&f.ty, &bindings); self.builtin_type(&mut f.ty, f.pos)?; }
+            for f in &mut inst.fields {
+                f.ty = substitute(&f.ty, &bindings);
+                self.builtin_type(&mut f.ty, f.pos)?;
+            }
             self.type_names.insert(key, name.clone());
             self.instantiated_structs.push(inst);
             return Ok(Some(name));
         }
         if let Some(en) = self.enum_templates.get(base).cloned() {
             if args.len() != en.type_params.len() {
-                return Err(Error::at(format!("`{}` requires {} type arguments", base, en.type_params.len()), pos));
+                return Err(Error::at(
+                    format!(
+                        "`{}` requires {} type arguments",
+                        base,
+                        en.type_params.len()
+                    ),
+                    pos,
+                ));
             }
-            let key = (base.to_string(), args.iter().map(ToString::to_string).collect());
-            if let Some(n) = self.type_names.get(&key) { return Ok(Some(n.clone())); }
+            let key = (
+                base.to_string(),
+                args.iter().map(ToString::to_string).collect(),
+            );
+            if let Some(n) = self.type_names.get(&key) {
+                return Ok(Some(n.clone()));
+            }
             let name = format!("__rutter_enum_{}", self.type_names.len());
-            let bindings: Sub = en.type_params.iter().cloned().zip(args.into_iter()).collect();
+            let bindings: Sub = en
+                .type_params
+                .iter()
+                .cloned()
+                .zip(args.into_iter())
+                .collect();
             let mut inst = en.clone();
             inst.name = name.clone();
             inst.type_params.clear();
-            for v in &mut inst.variants { for ty in &mut v.fields { *ty = substitute(ty, &bindings); self.builtin_type(ty, v.pos)?; } }
+            for v in &mut inst.variants {
+                for ty in &mut v.fields {
+                    *ty = substitute(ty, &bindings);
+                    self.builtin_type(ty, v.pos)?;
+                }
+            }
             self.type_names.insert(key, name.clone());
             self.instantiated_enums.push(inst);
             return Ok(Some(name));
@@ -366,7 +416,13 @@ impl Instances {
             }
             Type::Named(n) if n.contains('[') && n.ends_with(']') => {
                 let encoded = n.clone();
-                if let Some(name) = self.type_names.get(&(encoded.split_once('[').unwrap().0.to_string(), split_types(&encoded[encoded.find('[').unwrap()+1..encoded.len()-1]).iter().map(|s| decode(s).to_string()).collect())) {
+                if let Some(name) = self.type_names.get(&(
+                    encoded.split_once('[').unwrap().0.to_string(),
+                    split_types(&encoded[encoded.find('[').unwrap() + 1..encoded.len() - 1])
+                        .iter()
+                        .map(|s| decode(s).to_string())
+                        .collect(),
+                )) {
                     *n = name.clone();
                     return Ok(());
                 }
@@ -556,8 +612,15 @@ fn statements(
                     if let Expr::StructLit { name: sname, .. } = init {
                         if sname != &concrete {
                             // if concrete is an instantiation of base sname, rewrite
-                            let is_inst = instances.type_names.iter().any(|((base,_), mn)| base == sname && mn == &concrete);
-                            if is_inst { if let Expr::StructLit { name: sname2, .. } = init { *sname2 = concrete.clone(); } }
+                            let is_inst = instances
+                                .type_names
+                                .iter()
+                                .any(|((base, _), mn)| base == sname && mn == &concrete);
+                            if is_inst {
+                                if let Expr::StructLit { name: sname2, .. } = init {
+                                    *sname2 = concrete.clone();
+                                }
+                            }
                         }
                     }
                 }
@@ -567,8 +630,13 @@ fn statements(
                     if instances.struct_templates.contains_key(sname) {
                         // try to find instantiation matching annotation
                         if let Some(Type::Named(concrete)) = ty {
-                            let is_inst = instances.type_names.iter().any(|((base,_), mn)| base == sname && mn == concrete);
-                            if is_inst { *sname = concrete.clone(); }
+                            let is_inst = instances
+                                .type_names
+                                .iter()
+                                .any(|((base, _), mn)| base == sname && mn == concrete);
+                            if is_inst {
+                                *sname = concrete.clone();
+                            }
                         }
                     }
                 }
@@ -698,11 +766,19 @@ pub fn expand(program: &mut Program) -> Result<(), Error> {
     let mut enum_templates = HashMap::new();
     let mut structs = Vec::new();
     for s in std::mem::take(&mut program.structs) {
-        if s.type_params.is_empty() { structs.push(s); } else { struct_templates.insert(s.name.clone(), s); }
+        if s.type_params.is_empty() {
+            structs.push(s);
+        } else {
+            struct_templates.insert(s.name.clone(), s);
+        }
     }
     let mut enums = Vec::new();
     for e in std::mem::take(&mut program.enums) {
-        if e.type_params.is_empty() { enums.push(e); } else { enum_templates.insert(e.name.clone(), e); }
+        if e.type_params.is_empty() {
+            enums.push(e);
+        } else {
+            enum_templates.insert(e.name.clone(), e);
+        }
     }
     let mut returns: HashMap<String, Type> = HashMap::new();
     for f in &regular {

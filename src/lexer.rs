@@ -30,6 +30,9 @@ pub enum Tok {
     And,
     Or,
     Not,
+    Pub,
+    Impl,
+    Trait,
 
     // Operators and punctuation
     Plus,
@@ -103,6 +106,9 @@ impl Tok {
             Tok::And => "`and`".into(),
             Tok::Or => "`or`".into(),
             Tok::Not => "`not`".into(),
+            Tok::Pub => "`pub`".into(),
+            Tok::Impl => "`impl`".into(),
+            Tok::Trait => "`trait`".into(),
             Tok::Plus => "`+`".into(),
             Tok::Minus => "`-`".into(),
             Tok::Star => "`*`".into(),
@@ -175,6 +181,9 @@ fn keyword(word: &str) -> Option<Tok> {
         "and" => Tok::And,
         "or" => Tok::Or,
         "not" => Tok::Not,
+        "pub" => Tok::Pub,
+        "impl" => Tok::Impl,
+        "trait" => Tok::Trait,
         _ => return None,
     })
 }

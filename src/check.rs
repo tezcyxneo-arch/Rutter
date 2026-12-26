@@ -1361,30 +1361,90 @@ impl<'a> FnChecker<'a> {
                 self.check_no_loop_borrow(id, name, pos, "alan atamasi")?;
                 let (mut sname, allowed, why): (String, bool, &str) = match &vty {
                     Type::Named(s) if self.info.structs.contains_key(s) => {
-                        if mutable { (s.clone(), true, "") } else { (s.clone(), false, "Immutable: declare it with `let mut`") }
+                        if mutable {
+                            (s.clone(), true, "")
+                        } else {
+                            (s.clone(), false, "Immutable: declare it with `let mut`")
+                        }
                     }
                     Type::RefMut(inner) => match &**inner {
-                        Type::Named(s) if self.info.structs.contains_key(s) => (s.clone(), true, ""),
-                        _ => return Err(Error::at(format!("`{}` (type `{}`) is not a struct; cannot assign field", name, vty), pos)),
+                        Type::Named(s) if self.info.structs.contains_key(s) => {
+                            (s.clone(), true, "")
+                        }
+                        _ => {
+                            return Err(Error::at(
+                                format!(
+                                    "`{}` (type `{}`) is not a struct; cannot assign field",
+                                    name, vty
+                                ),
+                                pos,
+                            ))
+                        }
                     },
                     Type::Ref(inner) => match &**inner {
-                        Type::Named(s) if self.info.structs.contains_key(s) => (s.clone(), false, "Shared borrow (&); fields cannot be modified"),
-                        _ => return Err(Error::at(format!("`{}` (type `{}`) is not a struct; cannot assign field", name, vty), pos)),
+                        Type::Named(s) if self.info.structs.contains_key(s) => (
+                            s.clone(),
+                            false,
+                            "Shared borrow (&); fields cannot be modified",
+                        ),
+                        _ => {
+                            return Err(Error::at(
+                                format!(
+                                    "`{}` (type `{}`) is not a struct; cannot assign field",
+                                    name, vty
+                                ),
+                                pos,
+                            ))
+                        }
                     },
-                    _ => return Err(Error::at(format!("`{}` (type `{}`) is not a struct; cannot assign field", name, vty), pos)),
+                    _ => {
+                        return Err(Error::at(
+                            format!(
+                                "`{}` (type `{}`) is not a struct; cannot assign field",
+                                name, vty
+                            ),
+                            pos,
+                        ))
+                    }
                 };
-                if !allowed { return Err(Error::at(format!("Cannot assign `{}.{}`: {}", name, fields.join("."), why), pos)); }
-                if moved { return Err(Error::at(format!("`{}` was moved as a whole; first assign a new struct with `{} = ...`", name, name), pos)); }
+                if !allowed {
+                    return Err(Error::at(
+                        format!("Cannot assign `{}.{}`: {}", name, fields.join("."), why),
+                        pos,
+                    ));
+                }
+                if moved {
+                    return Err(Error::at(
+                        format!(
+                            "`{}` was moved as a whole; first assign a new struct with `{} = ...`",
+                            name, name
+                        ),
+                        pos,
+                    ));
+                }
                 let mut fty = Type::Unit;
                 for (i, field) in fields.iter().enumerate() {
                     let Some(ft) = self.info.field_type(&sname, field).cloned() else {
-                        return Err(Error::at(format!("Struct `{}` has no field `{}`", sname, field), pos));
+                        return Err(Error::at(
+                            format!("Struct `{}` has no field `{}`", sname, field),
+                            pos,
+                        ));
                     };
                     fty = ft.clone();
                     if i + 1 < fields.len() {
                         match &ft {
-                            Type::Named(sn) if self.info.structs.contains_key(sn) => { sname = sn.clone(); }
-                            _ => return Err(Error::at(format!("Field `{}` is not a struct; cannot access nested field", field), pos)),
+                            Type::Named(sn) if self.info.structs.contains_key(sn) => {
+                                sname = sn.clone();
+                            }
+                            _ => {
+                                return Err(Error::at(
+                                    format!(
+                                        "Field `{}` is not a struct; cannot access nested field",
+                                        field
+                                    ),
+                                    pos,
+                                ))
+                            }
                         }
                     }
                 }
@@ -1393,10 +1453,22 @@ impl<'a> FnChecker<'a> {
                 check_compound(op, &fty, pos, &what)?;
                 let vt = self.check_expr(value, Some(&fty))?;
                 if vt != fty {
-                    return Err(Error::at(format!("Type mismatch: field `{}.{}` expects `{}`, assigning `{}`", name, fields.join("."), fty, vt), pos));
+                    return Err(Error::at(
+                        format!(
+                            "Type mismatch: field `{}.{}` expects `{}`, assigning `{}`",
+                            name,
+                            fields.join("."),
+                            fty,
+                            vt
+                        ),
+                        pos,
+                    ));
                 }
                 let v = self.lookup_mut(name).unwrap();
-                if fields.len() == 1 { v.moved_fields.remove(&field); } else { /* nested: conservative */ }
+                if fields.len() == 1 {
+                    v.moved_fields.remove(&field);
+                } else { /* nested: conservative */
+                }
                 Ok(())
             }
         }
@@ -1898,7 +1970,10 @@ impl<'a> FnChecker<'a> {
                 let rt = self.check_expr(right, Some(&Type::Int))?;
                 if lt != Type::Int || rt != Type::Int {
                     return Err(Error::at(
-                        format!("Operator `&` expects Int operands, got `{}` and `{}`", lt, rt),
+                        format!(
+                            "Operator `&` expects Int operands, got `{}` and `{}`",
+                            lt, rt
+                        ),
                         pos,
                     ));
                 }

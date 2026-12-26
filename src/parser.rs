@@ -1,4 +1,4 @@
-﻿use crate::ast::*;
+use crate::ast::*;
 use crate::error::{Error, Pos};
 use crate::lexer::{Tok, Token};
 
@@ -155,6 +155,24 @@ impl Parser {
                 structs.push(self.parse_struct()?);
             } else if self.at(&Tok::Enum) {
                 enums.push(self.parse_enum()?);
+            } else if self.at(&Tok::Pub) {
+                self.bump();
+                if self.at(&Tok::Fn) {
+                    fns.push(self.parse_fn(None)?);
+                } else if self.at(&Tok::Struct) {
+                    structs.push(self.parse_struct()?);
+                } else if self.at(&Tok::Enum) {
+                    enums.push(self.parse_enum()?);
+                } else {
+                    return Err(Error::at(
+                        "`pub` can only be used before `fn`, `struct`, or `enum`",
+                        self.peek_pos(),
+                    ));
+                }
+            } else if self.at(&Tok::Impl) {
+                fns.extend(self.parse_impl()?);
+            } else if self.at(&Tok::Trait) {
+                self.parse_trait()?;
             } else if matches!(self.peek_tok(), Tok::Ident(name) if name == "test") {
                 let pos = self.peek_pos();
                 self.bump();
@@ -194,6 +212,81 @@ impl Parser {
             enums,
             tests,
         })
+    }
+
+    fn parse_trait(&mut self) -> Result<(), Error> {
+        let _kw = self.expect(&Tok::Trait, "`trait`")?;
+        let (_name, _) = self.expect_ident("trait name")?;
+        if self.eat(&Tok::LBrace) {
+            self.eat_terminators();
+            while !self.at(&Tok::RBrace) && !self.at(&Tok::Eof) {
+                if self.eat(&Tok::Newline) || self.eat(&Tok::Semicolon) {
+                    continue;
+                }
+                // method signature: fn name(...) -> T
+                let _f = self.parse_fn(None)?; // parsed but ignored (no body enforcement yet)
+                self.eat_terminators();
+            }
+            self.expect(&Tok::RBrace, "`}`")?;
+        } else {
+            self.expect(&Tok::Colon, "`:`")?;
+            self.expect_newline()?;
+            if self.at(&Tok::Indent) {
+                self.bump();
+                while !self.at(&Tok::Dedent) && !self.at(&Tok::Eof) {
+                    if self.eat(&Tok::Newline) {
+                        continue;
+                    }
+                    let _f = self.parse_fn(None)?;
+                }
+                self.expect(&Tok::Dedent, "blok sonu")?;
+            }
+        }
+        Ok(())
+    }
+
+    fn parse_impl(&mut self) -> Result<Vec<FnDecl>, Error> {
+        let _kw = self.expect(&Tok::Impl, "`impl`")?;
+        let (name, _) = self.expect_ident("impl target type")?;
+        // optional trait syntax: impl Trait for Type  (ignored, parse Type)
+        let mut target = name;
+        if self.at(&Tok::Ident("for".to_string())) {
+            // won't match because Ident is Tok::Ident(String), handle below
+        }
+        if matches!(self.peek_tok(), Tok::Ident(s) if s == "for") {
+            self.bump();
+            let (t, _) = self.expect_ident("impl target type")?;
+            target = t;
+        }
+        let mut methods = Vec::new();
+        if self.eat(&Tok::LBrace) {
+            self.eat_terminators();
+            while !self.at(&Tok::RBrace) && !self.at(&Tok::Eof) {
+                if self.eat(&Tok::Newline) || self.eat(&Tok::Semicolon) {
+                    continue;
+                }
+                let f = self.parse_fn(None)?;
+                methods.push(f);
+                self.eat_terminators();
+            }
+            self.expect(&Tok::RBrace, "`}`")?;
+        } else {
+            self.expect(&Tok::Colon, "`:`")?;
+            self.expect_newline()?;
+            if !self.at(&Tok::Indent) {
+                return Err(Error::at("Expected indented impl body", self.peek_pos()));
+            }
+            self.bump();
+            while !self.at(&Tok::Dedent) && !self.at(&Tok::Eof) {
+                if self.eat(&Tok::Newline) {
+                    continue;
+                }
+                let f = self.parse_fn(None)?;
+                methods.push(f);
+            }
+            self.expect(&Tok::Dedent, "blok sonu")?;
+        }
+        Ok(methods)
     }
 
     fn parse_struct(&mut self) -> Result<StructDecl, Error> {
@@ -957,11 +1050,17 @@ impl Parser {
         }
         if self.at(&Tok::LBracket) || self.at(&Tok::Lt) {
             // Generic enum pattern: Name[T,...].Variant
-            let close = if self.eat(&Tok::LBracket) { Tok::RBracket } else { Tok::Gt };
+            let close = if self.eat(&Tok::LBracket) {
+                Tok::RBracket
+            } else {
+                Tok::Gt
+            };
             let mut types = Vec::new();
             loop {
                 types.push(self.parse_type()?.to_string());
-                if !self.eat(&Tok::Comma) { break; }
+                if !self.eat(&Tok::Comma) {
+                    break;
+                }
             }
             self.expect(&close, "`]`/`>`")?;
             first = format!("{}[{}]", first, types.join(", "));
@@ -1460,4 +1559,3 @@ impl Parser {
         }
     }
 }
-
