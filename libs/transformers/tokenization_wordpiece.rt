@@ -34,13 +34,13 @@ fn wp_lookup_token(tok: &WordPieceTokenizer, id: Int) -> Str:
         if tok.vocab_ids[i] == id:
             return tok.vocab_tokens[i]
         i = i + 1
-    return tok.unk_token
+    return clone(tok.unk_token)
 
 fn wordpiece_tokenize_word(tok: &WordPieceTokenizer, word: Str) -> List[Str]:
     # Simplified: try whole word, then known suffix pieces, else UNK.
     # Real WordPiece does greedy longest-match-first character scanning.
     let mut out: List[Str] = []
-    let whole = wp_lookup(tok, word)
+    let whole = wp_lookup(tok, clone(word))
     if whole != tok.unk_token_id:
         push(out, word)
     else:
@@ -53,13 +53,13 @@ fn wordpiece_tokenize_word(tok: &WordPieceTokenizer, word: Str) -> List[Str]:
                 push(out, "##believ")
                 push(out, "##able")
             else:
-                push(out, tok.unk_token)
+                push(out, clone(tok.unk_token))
     return out
 
 fn convert_tokens_to_ids(tok: &WordPieceTokenizer, tokens: &List[Str]) -> List[Int]:
     let mut ids: List[Int] = []
     for t in tokens:
-        push(ids, wp_lookup(tok, t))
+        push(ids, wp_lookup(tok, clone(t)))
     return ids
 
 fn convert_ids_to_tokens(tok: &WordPieceTokenizer, ids: &List[Int]) -> List[Str]:
@@ -73,9 +73,9 @@ fn encode_words(tok: &WordPieceTokenizer, words: &List[Str]) -> List[Int]:
     let mut ids: List[Int] = []
     push(ids, 2) # [CLS]
     for w in words:
-        let pieces = wordpiece_tokenize_word(tok, w)
+        let pieces = wordpiece_tokenize_word(tok, clone(w))
         for p in pieces:
-            push(ids, wp_lookup(tok, p))
+            push(ids, wp_lookup(tok, clone(p)))
     push(ids, 3) # [SEP]
     return ids
 

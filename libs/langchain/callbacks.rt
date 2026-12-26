@@ -61,7 +61,7 @@ fn manager_count(manager: &CallbackManager) -> Int:
 fn main():
     print("== LangChain callbacks port ==")
     let mut handler = stdout_callback_handler()
-    let mut manager = callback_manager(handler.name)
+    let mut manager = callback_manager(clone(handler.name))
 
     let e1 = on_chain_start(&mut handler, "RunnableSequence", "hello")
     manager_record(&mut manager, &e1)

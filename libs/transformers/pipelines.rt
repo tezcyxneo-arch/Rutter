@@ -46,11 +46,11 @@ fn run_text_generation(model_name: Str, prompt: Str) -> Str:
 
 fn run_pipeline(p: &Pipeline, input_text: Str) -> Str:
     if p.task == "text-classification":
-        return run_text_classification(p.model_name, input_text)
+        return run_text_classification(clone(p.model_name), input_text)
     if p.task == "fill-mask":
-        return run_fill_mask(p.model_name, input_text)
+        return run_fill_mask(clone(p.model_name), input_text)
     if p.task == "text-generation":
-        return run_text_generation(p.model_name, input_text)
+        return run_text_generation(clone(p.model_name), input_text)
     if p.task == "question-answering":
         return "answer: Paris"
     if p.task == "summarization":

@@ -46,7 +46,7 @@ fn mse_loss(pred: &List[Float], target: &List[Float], reduction: Str) -> Float:
     return total / to_float(len(pred))
 
 fn mse_loss_forward(m: &MSELoss, pred: &List[Float], target: &List[Float]) -> Float:
-    return mse_loss(pred, target, m.reduction)
+    return mse_loss(pred, target, clone(m.reduction))
 
 fn exp_approx(x: Float) -> Float:
     let mut v = x

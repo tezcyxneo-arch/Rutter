@@ -63,12 +63,12 @@ fn vocab_lookup_id(self: &BertTokenizer, id: Int) -> Str:
         if self.vocab_ids[i] == id:
             return self.vocab_tokens[i]
         i = i + 1
-    return self.unk_token
+    return clone(self.unk_token)
 
 fn convert_tokens_to_ids(self: &BertTokenizer, tokens: &List[Str]) -> List[Int]:
     let mut ids: List[Int] = []
     for token in tokens:
-        push(ids, self.vocab_lookup(token))
+        push(ids, self.vocab_lookup(clone(token)))
     return ids
 
 fn convert_ids_to_tokens(self: &BertTokenizer, ids: &List[Int]) -> List[Str]:
@@ -158,18 +158,16 @@ fn decode(self: &BertTokenizer, ids: &List[Int], skip_special_tokens: Bool) -> S
     let mut out = ""
     let mut first = true
     for token in tokens:
-        let mut is_special = false
-        if token == self.cls_token or token == self.sep_token or token == self.pad_token:
-            is_special = true
+        let is_special = (clone(token) == clone(self.cls_token)) or (clone(token) == clone(self.sep_token)) or (clone(token) == clone(self.pad_token))
         if skip_special_tokens and is_special:
             # skip
             first = first
         else:
             if first:
-                out = token
+                out = clone(token)
                 first = false
             else:
-                out = out + " " + token
+                out = out + " " + clone(token)
     return out
 
 fn main():

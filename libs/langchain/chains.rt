@@ -126,13 +126,13 @@ fn sequence_invoke(seq: &RunnableSequence, input: Str) -> Str:
     let mut i = 0
     while i < seq.step_count:
         if i == 0:
-            current = step_invoke(seq.step1, current)
+            current = step_invoke(clone(seq.step1), current)
         if i == 1:
-            current = step_invoke(seq.step2, current)
+            current = step_invoke(clone(seq.step2), current)
         if i == 2:
-            current = step_invoke(seq.step3, current)
+            current = step_invoke(clone(seq.step3), current)
         if i == 3:
-            current = step_invoke(seq.step4, current)
+            current = step_invoke(clone(seq.step4), current)
         i = i + 1
     return current
 

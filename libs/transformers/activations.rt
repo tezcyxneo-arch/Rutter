@@ -197,7 +197,7 @@ fn apply_activation(name: Str, x: Float) -> Float:
 fn apply_activation_list(name: Str, xs: &List[Float]) -> List[Float]:
     let mut out: List[Float] = []
     for x in xs:
-        push(out, apply_activation(name, x))
+        push(out, apply_activation(clone(name), x))
     return out
 
 fn main():
@@ -205,7 +205,7 @@ fn main():
     let x = 0.5
     print("x=", x)
     for name in names:
-        print(name, ":", apply_activation(name, x))
+        print(clone(name), ":", apply_activation(clone(name), x))
     let demo_xs = [-1.0, 0.0, 1.0]
     print("gelu_list:", apply_activation_list("gelu", &demo_xs))
 

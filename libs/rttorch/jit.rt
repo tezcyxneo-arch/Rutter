@@ -15,7 +15,7 @@ fn trace(name: Str) -> ScriptModule:
     return ScriptModule { name: name, optimized: false }
 
 fn freeze(m: &ScriptModule) -> ScriptModule:
-    return ScriptModule { name: m.name, optimized: true }
+    return ScriptModule { name: clone(m.name), optimized: true }
 
 fn save(m: &ScriptModule) -> Str:
     return "jit::saved(" + m.name + ")"

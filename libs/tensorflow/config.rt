@@ -36,7 +36,7 @@ fn set_threading(cfg: &Config, intra: Int, inter: Int) -> Config:
         intra_op_parallelism: intra,
         inter_op_parallelism: inter,
         log_device_placement: cfg.log_device_placement,
-        device: cfg.device
+        device: clone(cfg.device)
     }
 
 fn set_eager(cfg: &Config, enabled: Bool) -> Config:
@@ -45,7 +45,7 @@ fn set_eager(cfg: &Config, enabled: Bool) -> Config:
         intra_op_parallelism: cfg.intra_op_parallelism,
         inter_op_parallelism: cfg.inter_op_parallelism,
         log_device_placement: cfg.log_device_placement,
-        device: cfg.device
+        device: clone(cfg.device)
     }
 
 fn config_summary(cfg: &Config):

@@ -410,6 +410,13 @@ fn expr(ctx: &Context, e: &Expr) -> Result<String, String> {
                         prelude
                     ));
                 }
+                "clone" => {
+                    if args.len() != 1 {
+                        return Err("clone expects 1 argument".into());
+                    }
+                    let v = expr(ctx, &args[0])?;
+                    return Ok(format!("({}).clone()", v));
+                }
                 "str_join" => {
                     if args.len() != 2 {
                         return Err("str_join expects 2 arguments".into());

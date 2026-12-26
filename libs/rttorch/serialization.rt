@@ -33,7 +33,7 @@ fn state_dict_new() -> StateDict:
     return StateDict { names: names, offsets: offsets, lengths: lengths, rows: rows, cols: cols, data: data }
 
 fn append_entry(names: &mut List[Str], offsets: &mut List[Int], lengths: &mut List[Int], rows: &mut List[Int], cols: &mut List[Int], data: &mut List[Float], entry: &TensorState):
-    push(names, entry.name)
+    push(names, clone(entry.name))
     push(offsets, len(data))
     push(lengths, len(entry.data))
     push(rows, entry.rows)
@@ -90,7 +90,7 @@ fn state_dict_get(sd: &StateDict, name: Str) -> TensorState:
 fn state_dict_keys(sd: &StateDict) -> List[Str]:
     let mut out: List[Str] = []
     for name in sd.names:
-        push(out, name)
+        push(out, clone(name))
     return out
 
 fn state_dict_size(sd: &StateDict) -> Int:

@@ -1589,6 +1589,7 @@ impl<'a> Vm<'a> {
                                 | Builtin::ListContains
                                 | Builtin::ListIndexOf
                                 | Builtin::StrJoin
+                                | Builtin::CloneVal
                         )
                     {
                         return Err(
@@ -2233,6 +2234,12 @@ impl<'a> Vm<'a> {
                 }
                 items.swap(i as usize, j as usize);
                 Ok(Value::Unit)
+            }
+            Builtin::CloneVal => {
+                if args.len() != 1 {
+                    return Err("clone expects 1 argument".into());
+                }
+                Ok(args.pop().unwrap())
             }
             Builtin::StrJoin => {
                 if args.len() != 2 {

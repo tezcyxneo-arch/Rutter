@@ -40,7 +40,7 @@ fn generation(text: Str) -> Generation:
 
 fn chat_generation(role: Str, content: Str) -> ChatGeneration:
     # Mirrors ChatGeneration(message=...) flattened.
-    return ChatGeneration { text: content, message_role: role, message_content: content, generation_info: "" }
+    return ChatGeneration { text: clone(content), message_role: role, message_content: content, generation_info: "" }
 
 fn llm_result(text: Str, model_name: Str, prompt_tokens: Int, completion_tokens: Int) -> LLMResult:
     # Mirrors LLMResult/generations/llm_output (simplified).

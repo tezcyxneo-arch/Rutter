@@ -70,7 +70,7 @@ fn encode_tokens(self: &BertTokenizer, tokens: &List[Str]) -> BatchEncoding:
     let mut ids: List[Int] = []
     push(ids, self.cls_token_id)
     for t in tokens:
-        push(ids, self.vocab_lookup(t))
+        push(ids, self.vocab_lookup(clone(t)))
     push(ids, self.sep_token_id)
     let mut mask: List[Int] = []
     let mut types: List[Int] = []

@@ -44,7 +44,7 @@ fn add_document(docs: &mut LoadedDocuments, content: Str, source: Str, loader_na
 fn load_text(loader: &TextLoader, content: Str) -> LoadedDocuments:
     # Mirrors BaseLoader.load() -> list[Document]
     let mut out = empty_loaded_documents()
-    add_document(&mut out, content, loader.path, "TextLoader")
+    add_document(&mut out, content, clone(loader.path), "TextLoader")
     return out
 
 fn load_csv_row_source(loader: &CSVLoader, row_id: Int) -> Str:
@@ -62,7 +62,7 @@ fn load_csv(loader: &CSVLoader, rows: &List[Str]) -> LoadedDocuments:
 fn load_web(loader: &WebBaseLoader, fetched_text: Str) -> LoadedDocuments:
     # Mirrors WebBaseLoader.load() result (simplified).
     let mut out = empty_loaded_documents()
-    add_document(&mut out, fetched_text, loader.url, "WebBaseLoader")
+    add_document(&mut out, fetched_text, clone(loader.url), "WebBaseLoader")
     return out
 
 fn document_repr_at(docs: &LoadedDocuments, index: Int) -> Str:

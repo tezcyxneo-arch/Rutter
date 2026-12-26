@@ -124,7 +124,7 @@ fn dense_activated_call(d: &DenseActivated, inputs: &List[Float]) -> List[Float]
             sum = sum + d.layer.bias[j]
         push(out, sum)
         j = j + 1
-    return apply_activation(&out, d.activation)
+    return apply_activation(&out, clone(d.activation))
 
 # --- Flatten (tf.keras.layers.Flatten) ---
 fn flatten(inputs: &List[Float]) -> List[Float]:

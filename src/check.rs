@@ -63,10 +63,10 @@ impl ProgramInfo {
         }
     }
 
-    /// Owned types: List and structs containing a List field.
+    /// Owned/move types: Str, List, and structs containing a move field.
     pub fn is_move(&self, t: &Type) -> bool {
         match t {
-            Type::List(_) => true,
+            Type::Str | Type::List(_) => true,
             Type::Named(n) => self.structs.get(n).map(|s| !s.copy).unwrap_or(false),
             _ => false,
         }
@@ -106,6 +106,7 @@ pub fn is_builtin(name: &str) -> bool {
             | "list_index_of"
             | "list_swap"
             | "str_join"
+            | "clone"
             | "to_int"
             | "to_float"
             | "abs"
@@ -472,7 +473,8 @@ pub fn check_program(prog: &Program) -> Result<ProgramInfo, Error> {
         for sname in &names {
             let fields = &raw_fields[sname];
             let all_copy = fields.iter().all(|(_, ty)| match ty {
-                Type::Int | Type::Float | Type::Bool | Type::Str => true,
+                Type::Int | Type::Float | Type::Bool => true,
+                Type::Str | Type::List(_) => false,
                 Type::Named(n) => {
                     if info.enums.contains_key(n) {
                         true
@@ -1775,14 +1777,23 @@ impl<'a> FnChecker<'a> {
                 Ok(Type::Bool)
             }
             BinOp::Lt | BinOp::Le | BinOp::Gt | BinOp::Ge => {
-                let lt = self.check_expr(left, None)?;
+                let lt_peek = self.check_borrow_expr(left, None)?;
+                let borrow_cmp = matches!(self.info.deref(&lt_peek), Type::Str);
+                let (lt, rt) = if borrow_cmp {
+                    let lt = self.check_borrow_expr(left, None)?;
+                    let rt = self.check_borrow_expr(right, Some(self.info.deref(&lt)))?;
+                    (self.info.deref(&lt).clone(), self.info.deref(&rt).clone())
+                } else {
+                    let lt = self.check_expr(left, None)?;
+                    let rt = self.check_expr(right, Some(&lt))?;
+                    (lt, rt)
+                };
                 if !matches!(lt, Type::Int | Type::Float | Type::Str) {
                     return Err(Error::at(
                         format!("Comparison `{}` is invalid for type `{}`", op.symbol(), lt),
                         pos,
                     ));
                 }
-                let rt = self.check_expr(right, Some(&lt))?;
                 if rt != lt {
                     return Err(Error::at(
                         format!(
@@ -1797,8 +1808,19 @@ impl<'a> FnChecker<'a> {
                 Ok(Type::Bool)
             }
             BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Mod => {
-                let lt = self.check_expr(left, None)?;
-                let rt = self.check_expr(right, Some(&lt))?;
+                // Borrow string operands for `+` to avoid accidental moves in common code.
+                let lt_peek = self.check_borrow_expr(left, None)?;
+                let str_add =
+                    matches!(op, BinOp::Add) && matches!(self.info.deref(&lt_peek), Type::Str);
+                let (lt, rt) = if str_add {
+                    let lt = self.check_borrow_expr(left, None)?;
+                    let rt = self.check_borrow_expr(right, Some(self.info.deref(&lt)))?;
+                    (self.info.deref(&lt).clone(), self.info.deref(&rt).clone())
+                } else {
+                    let lt = self.check_expr(left, None)?;
+                    let rt = self.check_expr(right, Some(&lt))?;
+                    (lt, rt)
+                };
                 if rt != lt {
                     return Err(Error::at(
                         format!(
@@ -2800,6 +2822,11 @@ impl<'a> FnChecker<'a> {
                 } else {
                     Type::Int
                 })
+            }
+            "clone" => {
+                require_argc(name, args, 1, pos)?;
+                let t = self.check_borrow_expr(&args[0], None)?;
+                Ok(self.info.deref(&t).clone())
             }
             "str_join" => {
                 require_argc(name, args, 2, pos)?;

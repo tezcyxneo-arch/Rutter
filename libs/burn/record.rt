@@ -26,17 +26,17 @@ fn record_put(r: &Record, key: Str, value: Float) -> Record:
     let mut replaced = false
     while i < len(r.keys):
         if r.keys[i] == key:
-            push(keys, r.keys[i])
+            push(keys, clone(r.keys[i]))
             push(values, value)
             replaced = true
         else:
-            push(keys, r.keys[i])
+            push(keys, clone(r.keys[i]))
             push(values, r.values[i])
         i = i + 1
     if not replaced:
         push(keys, key)
         push(values, value)
-    return Record { name: r.name, keys: keys, values: values }
+    return Record { name: clone(r.name), keys: keys, values: values }
 
 fn record_get(r: &Record, key: Str) -> Float:
     let mut i = 0
@@ -54,10 +54,10 @@ fn compact_recorder_new(name: Str) -> CompactRecorder:
 
 fn compact_recorder_record(rec: &CompactRecorder, r: &Record) -> Str:
     # "Serialize" to a simple string (stand-in for msgpack file).
-    let mut out = "record:" + rec.settings.name + "|"
+    let mut out = "record:" + clone(rec.settings.name) + "|"
     let mut i = 0
     while i < len(r.keys):
-        out = out + r.keys[i] + "=" + str(r.values[i])
+        out = out + clone(r.keys[i]) + "=" + str(r.values[i])
         if i + 1 < len(r.keys):
             out = out + ","
         i = i + 1
@@ -71,7 +71,7 @@ fn named_mpk_file_recorder_new(path: Str) -> NamedMpkFileRecorder:
 
 fn named_mpk_file_recorder_save(rec: &NamedMpkFileRecorder, payload: Str) -> Str:
     # Stand-in for saving; return the would-be location.
-    return rec.path + ".mpk <- " + payload
+    return clone(rec.path) + ".mpk <- " + payload
 
 fn main():
     let mut r = record_new("Linear")

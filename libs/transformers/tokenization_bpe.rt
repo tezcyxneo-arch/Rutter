@@ -44,7 +44,7 @@ fn bpe_lookup_token(tok: &BPETokenizer, id: Int) -> Str:
         if tok.vocab_ids[i] == id:
             return tok.vocab_tokens[i]
         i = i + 1
-    return tok.unk_token
+    return clone(tok.unk_token)
 
 fn merge_once(symbols: &List[Str], a: Str, b: Str) -> List[Str]:
     let mut out: List[Str] = []
@@ -71,12 +71,12 @@ fn bpe_tokenize_symbols(tok: &BPETokenizer, symbols_in: List[Str]) -> List[Str]:
     let mut symbols = symbols_in
     let mut m = 0
     while m < len(tok.merges_a):
-        let a = tok.merges_a[m]
-        let b = tok.merges_b[m]
+        let a = clone(tok.merges_a[m])
+        let b = clone(tok.merges_b[m])
         let mut changed = true
         while changed:
-            if has_pair(&symbols, a, b):
-                symbols = merge_once(&symbols, a, b)
+            if has_pair(&symbols, clone(a), clone(b)):
+                symbols = merge_once(&symbols, clone(a), clone(b))
             else:
                 changed = false
         m = m + 1
@@ -107,10 +107,10 @@ fn bpe_encode_words(tok: &BPETokenizer, words: &List[Str]) -> List[Int]:
     let mut ids: List[Int] = []
     push(ids, tok.bos_token_id)
     for w in words:
-        let symbols = word_to_symbols(w)
+        let symbols = word_to_symbols(clone(w))
         let pieces = bpe_tokenize_symbols(tok, symbols)
         for p in pieces:
-            push(ids, bpe_lookup(tok, p))
+            push(ids, bpe_lookup(tok, clone(p)))
     push(ids, tok.eos_token_id)
     return ids
 

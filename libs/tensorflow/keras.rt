@@ -132,7 +132,7 @@ fn predict_l1(model: &Sequential, inputs: &List[Float]) -> List[Float]:
         sum = sum + model.l1_bias[j]
         push(out, sum)
         j = j + 1
-    return apply_activation(&out, model.l1_act)
+    return apply_activation(&out, clone(model.l1_act))
 
 fn predict_l2(model: &Sequential, inputs: &List[Float]) -> List[Float]:
     let mut out: List[Float] = []
@@ -146,7 +146,7 @@ fn predict_l2(model: &Sequential, inputs: &List[Float]) -> List[Float]:
         sum = sum + model.l2_bias[j]
         push(out, sum)
         j = j + 1
-    return apply_activation(&out, model.l2_act)
+    return apply_activation(&out, clone(model.l2_act))
 
 fn sequential_predict(model: &Sequential, inputs: &List[Float]) -> List[Float]:
     let mut current = copy_floats(inputs)

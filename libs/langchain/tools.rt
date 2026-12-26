@@ -45,9 +45,9 @@ fn invoke_tool(tool_def: &Tool, input: Str) -> Str:
 fn run_tool_call(tool_def: &Tool, call: &ToolCall) -> ToolMessage:
     # Mirrors ToolNode/tool invocation producing ToolMessage.
     if call.name != tool_def.name:
-        return tool_error_message(tool_def.name, "tool name mismatch: " + call.name, call.id)
-    let out = invoke_tool(tool_def, call.args)
-    return tool_message(tool_def.name, out, call.id)
+        return tool_error_message(clone(tool_def.name), "tool name mismatch: " + call.name, clone(call.id))
+    let out = invoke_tool(tool_def, clone(call.args))
+    return tool_message(clone(tool_def.name), out, clone(call.id))
 
 fn tool_repr(tool_def: &Tool) -> Str:
     return "Tool(name=" + tool_def.name + ", description=" + tool_def.description + ")"

@@ -29,11 +29,11 @@ fn llm_invoke(llm: &mut FakeListLLM, prompt: Str) -> Str:
 
 fn llm_generate(llm: &mut FakeListLLM, prompt: Str) -> LLMResultLike:
     # Mirrors BaseLLM.generate(...) returning LLMResult (simplified).
-    let text = llm_invoke(llm, prompt)
+    let text = llm_invoke(llm, clone(prompt))
     let prompt_tokens = len(prompt) / 4
     let completion_tokens = len(text) / 4
     let total = prompt_tokens + completion_tokens
-    return LLMResultLike { text: text, model_name: llm.model_name, prompt_tokens: prompt_tokens, completion_tokens: completion_tokens, total_tokens: total }
+    return LLMResultLike { text: text, model_name: clone(llm.model_name), prompt_tokens: prompt_tokens, completion_tokens: completion_tokens, total_tokens: total }
 
 fn llm_result_repr(result: &LLMResultLike) -> Str:
     return "LLMResult(model=" + result.model_name + ", total_tokens=" + str(result.total_tokens) + ", text=" + result.text + ")"

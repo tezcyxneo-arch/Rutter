@@ -57,7 +57,7 @@ fn run_agent_executor(executor: &AgentExecutor, input: Str) -> AgentFinish:
     let mut steps = 0
     let mut observation = ""
     while steps < executor.max_iterations:
-        let action = plan_react(input, steps)
+        let action = plan_react(clone(input), steps)
         if action.tool == "finish":
             if observation == "":
                 return agent_finish("No observation", action.log)

@@ -60,9 +60,9 @@ fn step_invoke(kind: Str, input: Str) -> Str:
 
 fn sequence_invoke(seq: &RunnableSequence, input: Str) -> Str:
     # Mirrors RunnableSequence.invoke (3-step simplified).
-    let a = step_invoke(seq.first_kind, input)
-    let b = step_invoke(seq.middle_kind, a)
-    return step_invoke(seq.last_kind, b)
+    let a = step_invoke(clone(seq.first_kind), input)
+    let b = step_invoke(clone(seq.middle_kind), a)
+    return step_invoke(clone(seq.last_kind), b)
 
 fn runnable_parallel(name: Str, left_key: Str, right_key: Str) -> RunnableParallel:
     # Mirrors RunnableParallel / dict literal in LCEL.
@@ -70,9 +70,9 @@ fn runnable_parallel(name: Str, left_key: Str, right_key: Str) -> RunnableParall
 
 fn parallel_invoke(par: &RunnableParallel, input: Str) -> Str:
     # Simplified: returns a flat representation of two branches.
-    let left = input
+    let left = clone(input)
     let right = step_invoke("lambda_exclaim", input)
-    return "{" + par.left_key + ": " + left + ", " + par.right_key + ": " + right + "}"
+    return "{" + clone(par.left_key) + ": " + left + ", " + clone(par.right_key) + ": " + right + "}"
 
 fn pipe(input: Str, kind_a: Str, kind_b: Str) -> Str:
     # Mirrors LCEL pipe operator a | b

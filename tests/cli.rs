@@ -1811,3 +1811,22 @@ fn lsp_startup_and_diagnostics() {
     assert!(text.contains("publishDiagnostics"));
     assert!(text.contains("Undefined variable"));
 }
+
+#[test]
+fn error_str_move_is_rejected() {
+    assert_compile_error(
+        "str_move",
+        "fn take(s: Str):\n    print(s)\n\nfn main():\n    let s = \"hi\"\n    take(s)\n    print(s)\n",
+        "was moved",
+    );
+}
+
+#[test]
+fn str_clone_allows_reuse() {
+    let o = run_source(
+        "str_clone",
+        "fn main():\n    let s = \"hi\"\n    let t = clone(s)\n    print(s)\n    print(t)\n",
+    );
+    assert!(o.status.success(), "{}", stderr(&o));
+    assert_eq!(stdout(&o), "hi\nhi\n");
+}

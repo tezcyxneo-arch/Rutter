@@ -55,7 +55,7 @@ fn pad_sequence_1d(xs: &List[Int], pad_value: Int, target_len: Int) -> List[Int]
 fn numericalize(v: &Vocab, tokens: &List[Str]) -> List[Int]:
     let mut out: List[Int] = []
     for t in tokens:
-        push(out, vocab_lookup(v, t))
+        push(out, vocab_lookup(v, clone(t)))
     return out
 
 fn main():

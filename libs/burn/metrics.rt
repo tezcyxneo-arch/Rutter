@@ -18,7 +18,7 @@ fn loss_metric_new() -> LossMetric:
     return LossMetric { name: "Loss", total: 0.0, count: 0 }
 
 fn loss_metric_update(m: &LossMetric, loss: Float) -> LossMetric:
-    return LossMetric { name: m.name, total: m.total + loss, count: m.count + 1 }
+    return LossMetric { name: clone(m.name), total: m.total + loss, count: m.count + 1 }
 
 fn loss_metric_value(m: &LossMetric) -> Float:
     if m.count == 0:
@@ -37,7 +37,7 @@ fn accuracy_metric_update(m: &AccuracyMetric, pred: Int, target: Int) -> Accurac
     let mut correct = m.correct
     if pred == target:
         correct = correct + 1
-    return AccuracyMetric { name: m.name, correct: correct, total: m.total + 1 }
+    return AccuracyMetric { name: clone(m.name), correct: correct, total: m.total + 1 }
 
 fn accuracy_metric_value(m: &AccuracyMetric) -> Float:
     if m.total == 0:

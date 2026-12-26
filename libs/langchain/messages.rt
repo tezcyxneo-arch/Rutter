@@ -43,22 +43,22 @@ fn to_base_message(role: Str, content: Str, name: Str) -> BaseMessage:
     return BaseMessage { role: role, content: content, name: name }
 
 fn human_to_base(msg: &HumanMessage) -> BaseMessage:
-    return BaseMessage { role: "human", content: msg.content, name: msg.name }
+    return BaseMessage { role: "human", content: clone(msg.content), name: clone(msg.name) }
 
 fn ai_to_base(msg: &AIMessage) -> BaseMessage:
-    return BaseMessage { role: "ai", content: msg.content, name: msg.name }
+    return BaseMessage { role: "ai", content: clone(msg.content), name: clone(msg.name) }
 
 fn system_to_base(msg: &SystemMessage) -> BaseMessage:
-    return BaseMessage { role: "system", content: msg.content, name: msg.name }
+    return BaseMessage { role: "system", content: clone(msg.content), name: clone(msg.name) }
 
 fn chat_to_base(msg: &ChatMessage) -> BaseMessage:
-    return BaseMessage { role: msg.role, content: msg.content, name: msg.name }
+    return BaseMessage { role: clone(msg.role), content: clone(msg.content), name: clone(msg.name) }
 
 fn message_type(msg: &BaseMessage) -> Str:
-    return msg.role
+    return clone(msg.role)
 
 fn message_pretty_repr(msg: &BaseMessage) -> Str:
-    let mut title = msg.role
+    let mut title = clone(msg.role)
     if msg.name != "":
         title = title + " (" + msg.name + ")"
     return title + ": " + msg.content

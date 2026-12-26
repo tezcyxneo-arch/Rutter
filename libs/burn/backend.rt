@@ -28,10 +28,10 @@ fn backend_info(kind: BackendKind) -> BackendInfo:
             return BackendInfo { name: "Tch", kind: BackendKind.Tch, autodiff: false }
 
 fn backend_with_autodiff(info: &BackendInfo) -> BackendInfo:
-    return BackendInfo { name: "Autodiff<" + info.name + ">", kind: info.kind, autodiff: true }
+    return BackendInfo { name: "Autodiff<" + clone(info.name) + ">", kind: info.kind, autodiff: true }
 
 fn backend_name(info: &BackendInfo) -> Str:
-    return info.name
+    return clone(info.name)
 
 # Stub "devices" (real Burn has Device associated types).
 struct Device:

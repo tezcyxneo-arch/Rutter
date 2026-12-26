@@ -25,11 +25,11 @@ fn fake_chat_invoke(model: &mut FakeListChatModel, prompt: Str) -> AIMessageLike
     # Mirrors BaseChatModel.invoke(...) -> BaseMessage/AIMessage.
     # Cycles through preset responses; falls back to echo.
     if len(model.responses) == 0:
-        return ai_message("Echo(" + model.model_name + "): " + prompt, model.model_name)
+        return ai_message("Echo(" + model.model_name + "): " + prompt, clone(model.model_name))
     let idx = model.cursor % len(model.responses)
     let text = model.responses[idx]
     model.cursor = model.cursor + 1
-    return ai_message(text, model.model_name)
+    return ai_message(text, clone(model.model_name))
 
 fn chat_model_invoke_text(model_name: Str, prompt: Str) -> AIMessageLike:
     # Simple deterministic stand-in for a real chat model.
@@ -51,7 +51,7 @@ fn chat_prompt_value(text: Str) -> ChatPromptValue:
 
 fn prompt_value_to_string(pv: &ChatPromptValue) -> Str:
     # Mirrors PromptValue.to_string()
-    return pv.text
+    return clone(pv.text)
 
 fn main():
     print("== LangChain chat_models port ==")

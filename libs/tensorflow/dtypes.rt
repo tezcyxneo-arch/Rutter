@@ -38,7 +38,7 @@ fn uint8() -> DType:
     return dtype("uint8", 1, false, true, false)
 
 fn dtype_name(dt: &DType) -> Str:
-    return dt.name
+    return clone(dt.name)
 
 fn dtype_size(dt: &DType) -> Int:
     return dt.size

@@ -58,7 +58,7 @@ fn split_segments(parts: &List[Str], chunk_size: Int, chunk_overlap: Int, separa
         let mut end_exclusive = start + chunk_size
         if end_exclusive > n:
             end_exclusive = n
-        push(out, join_with_separator(parts, start, end_exclusive, separator))
+        push(out, join_with_separator(parts, start, end_exclusive, clone(separator)))
         if end_exclusive >= n:
             start = n
         else:
@@ -66,7 +66,7 @@ fn split_segments(parts: &List[Str], chunk_size: Int, chunk_overlap: Int, separa
 
 fn split_text_character(splitter: &CharacterTextSplitter, segments: &List[Str], out: &mut List[Str]):
     # Mirrors CharacterTextSplitter.split_text
-    split_segments(segments, splitter.chunk_size, splitter.chunk_overlap, splitter.separator, out)
+    split_segments(segments, splitter.chunk_size, splitter.chunk_overlap, clone(splitter.separator), out)
 
 fn split_text_recursive(splitter: &RecursiveCharacterTextSplitter, segments: &List[Str], out: &mut List[Str]):
     # Mirrors RecursiveCharacterTextSplitter.split_text (simplified to segment merging).
