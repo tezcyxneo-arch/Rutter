@@ -1,4 +1,6 @@
-/target
+﻿/target
 /rut/
 /tools/bin/
 /desktop-host/target/
+__pycache__/
+*.pyc
