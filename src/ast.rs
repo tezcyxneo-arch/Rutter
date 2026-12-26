@@ -13,6 +13,8 @@ pub enum Type {
     Str,
     Unit,
     List(Box<Type>),
+    /// Heap-allocated owned box (used for recursive data).
+    Boxed(Box<Type>),
     /// User-defined struct or enum name.
     Named(String),
     /// Shared borrow: &T (only used as a function parameter)
@@ -44,6 +46,7 @@ impl fmt::Display for Type {
             Type::Str => write!(f, "Str"),
             Type::Unit => write!(f, "Unit"),
             Type::List(t) => write!(f, "List[{}]", t),
+            Type::Boxed(t) => write!(f, "Box[{}]", t),
             Type::Named(n) => write!(f, "{}", n),
             Type::Ref(t) => write!(f, "&{}", t),
             Type::RefMut(t) => write!(f, "&mut {}", t),

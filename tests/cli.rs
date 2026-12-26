@@ -345,6 +345,45 @@ fn example_lists() {
 }
 
 #[test]
+fn enum_with_struct_payload_and_recursive_box() {
+    let o = run_source(
+        "enum_struct_recursive",
+        r#"struct P:
+    x: Int
+
+enum E:
+    A(P)
+    B
+
+enum Node:
+    Leaf(Int)
+    Pair(Box[Node], Box[Node])
+
+fn sum(n: Node) -> Int:
+    match n:
+        Node.Leaf(v):
+            return v
+        Node.Pair(a, b):
+            let va = sum(unbox(a))
+            let vb = sum(unbox(b))
+            return va + vb
+
+fn main():
+    let e = E.A(P { x: 7 })
+    match e:
+        E.A(p):
+            print(p.x)
+        E.B:
+            print(0)
+    let t = Node.Pair(box_new(Node.Leaf(2)), box_new(Node.Pair(box_new(Node.Leaf(3)), box_new(Node.Leaf(4)))))
+    print(sum(t))
+"#,
+    );
+    assert!(o.status.success(), "stderr: {}", stderr(&o));
+    assert_eq!(stdout(&o), "7\n9\n");
+}
+
+#[test]
 fn list_of_structs_and_nested_lists() {
     let o = run_source(
         "list_struct_nested",

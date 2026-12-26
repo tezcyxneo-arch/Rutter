@@ -108,6 +108,7 @@ fn ty(t: &Type) -> Result<String, String> {
         Type::Unit => Ok("()".into()),
         Type::Named(n) => Ok(format!("t_{}", n)),
         Type::List(inner) => Ok(format!("Vec<{}>", ty(inner)?)),
+        Type::Boxed(inner) => Ok(format!("Box<{}>", ty(inner)?)),
         Type::Ref(inner) => Ok(format!("&{}", ty(inner)?)),
         Type::RefMut(inner) => Ok(format!("&mut {}", ty(inner)?)),
     }
@@ -421,6 +422,20 @@ fn expr(ctx: &Context, e: &Expr) -> Result<String, String> {
                     }
                     let v = expr(ctx, &args[0])?;
                     return Ok(format!("({}).clone()", v));
+                }
+                "box_new" => {
+                    if args.len() != 1 {
+                        return Err("box_new expects 1 argument".into());
+                    }
+                    let v = expr(ctx, &args[0])?;
+                    return Ok(format!("Box::new({})", v));
+                }
+                "unbox" => {
+                    if args.len() != 1 {
+                        return Err("unbox expects 1 argument".into());
+                    }
+                    let v = expr(ctx, &args[0])?;
+                    return Ok(format!("*{}", v));
                 }
                 "str_join" => {
                     if args.len() != 2 {

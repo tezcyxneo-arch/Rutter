@@ -524,6 +524,17 @@ impl Parser {
                         self.expect(&close, "`]`/`>`")?;
                         Ok(Type::List(Box::new(inner)))
                     }
+                    "Box" => {
+                        let close = if self.eat(&Tok::LBracket) {
+                            Tok::RBracket
+                        } else {
+                            self.expect(&Tok::Lt, "`<`")?;
+                            Tok::Gt
+                        };
+                        let inner = self.parse_type()?;
+                        self.expect(&close, "`]`/`>`")?;
+                        Ok(Type::Boxed(Box::new(inner)))
+                    }
                     other => {
                         if is_type_name_word(other) {
                             return Err(Error::at(

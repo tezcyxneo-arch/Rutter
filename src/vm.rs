@@ -27,13 +27,14 @@ pub enum Value {
     List(Rc<RefCell<Vec<Value>>>),
     Struct(Rc<StructValue>),
     Variant(Rc<VariantValue>),
+    Boxed(Rc<RefCell<Value>>),
     Unit,
 }
 
 // Structs containing only copyable values have value semantics.
 fn copy_value(value: &Value) -> Option<Value> {
     match value {
-        Value::List(_) => None,
+        Value::List(_) | Value::Boxed(_) => None,
         Value::Struct(s) => {
             let copied: Option<HashMap<_, _>> = s
                 .fields
@@ -502,6 +503,13 @@ fn fmt_nested(v: &Value) -> String {
                         .join(", ")
                 )
             }
+        }
+        Value::Boxed(b) => {
+            let inner = b
+                .try_borrow()
+                .map(|v| fmt_nested(&v))
+                .unwrap_or_else(|_| "<box>".into());
+            format!("Box({})", inner)
         }
     }
 }
@@ -2273,6 +2281,26 @@ impl<'a> Vm<'a> {
                     return Err("clone expects 1 argument".into());
                 }
                 Ok(args.pop().unwrap())
+            }
+            Builtin::BoxNew => {
+                if args.len() != 1 {
+                    return Err("box_new expects 1 argument".into());
+                }
+                Ok(Value::Boxed(Rc::new(RefCell::new(args.pop().unwrap()))))
+            }
+            Builtin::Unbox => {
+                if args.len() != 1 {
+                    return Err("unbox expects 1 argument".into());
+                }
+                match args.pop().unwrap() {
+                    Value::Boxed(b) => {
+                        let mut v = b
+                            .try_borrow_mut()
+                            .map_err(|_| "Internal error: conflicting box borrow".to_string())?;
+                        Ok(std::mem::replace(&mut *v, Value::Unit))
+                    }
+                    _ => Err("unbox expects Box".into()),
+                }
             }
             Builtin::StrJoin => {
                 if args.len() != 2 {

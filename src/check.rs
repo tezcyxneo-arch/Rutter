@@ -7,10 +7,6 @@ use crate::error::{Error, Pos};
 // Type information and program records
 // ---------------------------------------------------------------------------
 
-pub fn is_scalar(t: &Type) -> bool {
-    matches!(t, Type::Int | Type::Float | Type::Bool | Type::Str)
-}
-
 #[derive(Debug, Clone)]
 pub struct FnSig {
     pub params: Vec<(String, Type)>,
@@ -57,16 +53,16 @@ impl ProgramInfo {
     pub fn is_data(&self, t: &Type) -> bool {
         match t {
             Type::Int | Type::Float | Type::Bool | Type::Str => true,
-            Type::List(e) => self.is_data(e),
+            Type::List(e) | Type::Boxed(e) => self.is_data(e),
             Type::Named(n) => self.structs.contains_key(n) || self.enums.contains_key(n),
             _ => false,
         }
     }
 
-    /// Owned/move types: Str, List, and structs containing a move field.
+    /// Owned/move types: Str, List, Box, and structs containing a move field.
     pub fn is_move(&self, t: &Type) -> bool {
         match t {
-            Type::Str | Type::List(_) => true,
+            Type::Str | Type::List(_) | Type::Boxed(_) => true,
             Type::Named(n) => self.structs.get(n).map(|s| !s.copy).unwrap_or(false),
             _ => false,
         }
@@ -108,6 +104,8 @@ pub fn is_builtin(name: &str) -> bool {
             | "list_swap"
             | "str_join"
             | "clone"
+            | "box_new"
+            | "unbox"
             | "to_int"
             | "to_float"
             | "abs"
@@ -264,16 +262,69 @@ fn root_var(expr: &Expr) -> Option<(&str, Pos)> {
 
 const RESERVED_TYPE_NAMES: [&str; 7] = ["Int", "Float", "Bool", "Str", "Unit", "List", "Self"];
 
+fn contains_named_unguarded(
+    ty: &Type,
+    name: &str,
+    info: &ProgramInfo,
+    seen: &mut HashSet<String>,
+) -> bool {
+    match ty {
+        Type::Named(n) if n == name => true,
+        Type::Named(n) => {
+            if !seen.insert(n.clone()) {
+                return false;
+            }
+            if let Some(sd) = info.structs.get(n) {
+                return sd
+                    .fields
+                    .iter()
+                    .any(|(_, ft)| contains_named_unguarded(ft, name, info, seen));
+            }
+            if let Some(ed) = info.enums.get(n) {
+                return ed.variants.iter().any(|(_, fs)| {
+                    fs.iter()
+                        .any(|ft| contains_named_unguarded(ft, name, info, seen))
+                });
+            }
+            false
+        }
+        Type::List(_) | Type::Boxed(_) => false, // heap indirection breaks the cycle
+        Type::Ref(_) | Type::RefMut(_) => false,
+        _ => false,
+    }
+}
+
+fn type_is_copy(info: &ProgramInfo, struct_copy: &HashMap<String, bool>, ty: &Type) -> bool {
+    match ty {
+        Type::Int | Type::Float | Type::Bool => true,
+        Type::Str | Type::List(_) | Type::Boxed(_) => false,
+        Type::Named(n) => {
+            if let Some(sd) = info.structs.get(n) {
+                sd.copy
+            } else if let Some(v) = struct_copy.get(n) {
+                *v
+            } else if let Some(ed) = info.enums.get(n) {
+                ed.variants
+                    .iter()
+                    .all(|(_, fs)| fs.iter().all(|ft| type_is_copy(info, struct_copy, ft)))
+            } else {
+                false
+            }
+        }
+        _ => false,
+    }
+}
+
 fn validate_type_syntax(info: &ProgramInfo, ty: &Type) -> Result<(), String> {
     match ty {
         Type::Int | Type::Float | Type::Bool | Type::Str => Ok(()),
-        Type::List(e) => {
+        Type::List(e) | Type::Boxed(e) => {
             validate_type_syntax(info, e)?;
             if info.is_data(e) {
                 Ok(())
             } else {
                 Err(format!(
-                    "List element type `{}` is not supported (expected a data type)",
+                    "Type `{}` is not supported as an element (expected a data type)",
                     e
                 ))
             }
@@ -325,6 +376,7 @@ pub fn check_program(prog: &Program) -> Result<ProgramInfo, Error> {
             },
         );
     }
+    // Pre-register enum names so recursive/forward refs resolve.
     for e in &prog.enums {
         if RESERVED_TYPE_NAMES.contains(&e.name.as_str()) {
             return Err(Error::at(
@@ -344,6 +396,15 @@ pub fn check_program(prog: &Program) -> Result<ProgramInfo, Error> {
                 e.pos,
             ));
         }
+        info.enums.insert(
+            e.name.clone(),
+            EnumDef {
+                variants: Vec::new(),
+                variant_index: HashMap::new(),
+            },
+        );
+    }
+    for e in &prog.enums {
         if e.variants.is_empty() {
             return Err(Error::at(
                 format!("Enum `{}` must have at least one variant", e.name),
@@ -363,22 +424,20 @@ pub fn check_program(prog: &Program) -> Result<ProgramInfo, Error> {
                 ));
             }
             for t in &v.fields {
-                if !is_scalar(t) {
+                if let Err(msg) = validate_type_syntax(&info, t) {
+                    return Err(Error::at(
+                        format!("Enum variant field type: {}", msg),
+                        v.pos,
+                    ));
+                }
+                if !info.is_data(t) {
                     return Err(Error::at(
                         format!(
-                            "Enum variant fields must be Int, Float, Bool, or Str; `{}` is unsupported",
+                            "Enum variant field type `{}` is not a supported data type",
                             t
                         ),
                         v.pos,
                     ));
-                }
-                if let Type::Named(n) = t {
-                    if info.structs.contains_key(n) || info.enums.contains_key(n) {
-                        return Err(Error::at(
-                            format!("Enum variant fields must be Int, Float, Bool, or Str; `{}` is unsupported", n),
-                            v.pos,
-                        ));
-                    }
                 }
             }
             let tag = info.tag_names.len() as u32;
@@ -395,6 +454,25 @@ pub fn check_program(prog: &Program) -> Result<ProgramInfo, Error> {
                 variant_index,
             },
         );
+    }
+    // Reject recursive enums without indirection.
+    for e in &prog.enums {
+        if let Some(ed) = info.enums.get(&e.name).cloned() {
+            for (vname, fields) in &ed.variants {
+                for ft in fields {
+                    let mut seen = HashSet::new();
+                    if contains_named_unguarded(ft, &e.name, &info, &mut seen) {
+                        return Err(Error::at(
+                            format!(
+                                "Recursive enum `{}` needs indirection (use Box[{}]) in variant `{}`",
+                                e.name, e.name, vname
+                            ),
+                            e.pos,
+                        ));
+                    }
+                }
+            }
+        }
     }
 
     // 2) Resolve struct fields and reject cyclic dependencies
@@ -474,18 +552,9 @@ pub fn check_program(prog: &Program) -> Result<ProgramInfo, Error> {
         let mut changed = false;
         for sname in &names {
             let fields = &raw_fields[sname];
-            let all_copy = fields.iter().all(|(_, ty)| match ty {
-                Type::Int | Type::Float | Type::Bool => true,
-                Type::Str | Type::List(_) => false,
-                Type::Named(n) => {
-                    if info.enums.contains_key(n) {
-                        true
-                    } else {
-                        *copy_flags.get(n).unwrap_or(&false)
-                    }
-                }
-                _ => false,
-            });
+            let all_copy = fields
+                .iter()
+                .all(|(_, ty)| type_is_copy(&info, &copy_flags, ty));
             if all_copy && !copy_flags[sname] {
                 copy_flags.insert(sname.clone(), true);
                 changed = true;
@@ -2875,6 +2944,28 @@ impl<'a> FnChecker<'a> {
                 require_argc(name, args, 1, pos)?;
                 let t = self.check_borrow_expr(&args[0], None)?;
                 Ok(self.info.deref(&t).clone())
+            }
+            "box_new" => {
+                require_argc(name, args, 1, pos)?;
+                let t = self.check_expr(&args[0], None)?;
+                if !self.info.is_data(&t) {
+                    return Err(Error::at(
+                        format!("`box_new` expects a data value, got `{}`", t),
+                        args[0].pos(),
+                    ));
+                }
+                Ok(Type::Boxed(Box::new(t)))
+            }
+            "unbox" => {
+                require_argc(name, args, 1, pos)?;
+                let t = self.check_expr(&args[0], None)?;
+                match t {
+                    Type::Boxed(inner) => Ok(*inner),
+                    other => Err(Error::at(
+                        format!("`unbox` expects Box[T], got `{}`", other),
+                        args[0].pos(),
+                    )),
+                }
             }
             "str_join" => {
                 require_argc(name, args, 2, pos)?;
