@@ -29,13 +29,15 @@ On Linux and macOS, use `./target/release/rutter` in place of the Windows execut
 ## Language tour
 
 ```rutter
-fn square(n: Int) -> Int:
-    requires(n >= 0 and n <= 1000)
-    ensures(result >= 0)
-    return n * n
+fn square(n: Int) -> Int {
+    requires(n >= 0 && n <= 1000);
+    ensures(result >= 0);
+    return n * n;
+}
 
-fn main():
-    print(square(12))
+fn main() {
+    println("{}", square(12));
+}
 ```
 
 The compiler checks types and ownership before execution. Contracts can be checked at runtime and explored over a bounded integer range with `verify`.

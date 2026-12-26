@@ -197,7 +197,9 @@ impl Parser {
                 if tests.iter().any(|(n, _, _)| n == &name) {
                     return Err(Error::at("yinelenen test adi", pos));
                 }
-                self.expect(&Tok::Colon, "`:`")?;
+                if self.at(&Tok::Colon) {
+                    self.bump();
+                }
                 let body = self.parse_block()?;
                 let function = format!("__rutter_test_{}", tests.len());
                 fns.push(FnDecl {
@@ -842,27 +844,30 @@ impl Parser {
             Tok::Match => self.parse_match(),
             Tok::Return => {
                 self.bump();
-                let value = if self.at(&Tok::Newline) {
+                let value = if self.at(&Tok::Newline)
+                    || self.at(&Tok::Semicolon)
+                    || self.at(&Tok::RBrace)
+                {
                     None
                 } else {
                     Some(self.parse_expr()?)
                 };
-                self.expect_newline()?;
+                self.eat_terminators();
                 Ok(Stmt::Return { value, pos })
             }
             Tok::Break => {
                 self.bump();
-                self.expect_newline()?;
+                self.eat_terminators();
                 Ok(Stmt::Break { pos })
             }
             Tok::Continue => {
                 self.bump();
-                self.expect_newline()?;
+                self.eat_terminators();
                 Ok(Stmt::Continue { pos })
             }
             Tok::Pass => {
                 self.bump();
-                self.expect_newline()?;
+                self.eat_terminators();
                 Ok(Stmt::Pass { pos })
             }
             _ => self.parse_expr_or_assign(),

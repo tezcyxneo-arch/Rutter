@@ -1,5 +1,8 @@
-fn greeting() -> Str:
-    return "Hello World!"
+fn greeting() -> Str {
+    return "Hello World!";
 
-fn main():
-    pass
+}
+fn main() {
+    pass;
+
+}

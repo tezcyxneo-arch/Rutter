@@ -1,8 +1,8 @@
-﻿# Ported concepts from:
-# - transformers/src/transformers/configuration_utils.py (PretrainedConfig)
-# Simplified config base and common model configs.
+﻿// Ported concepts from
+// - transformers/src/transformers/configuration_utils.py (PretrainedConfig)
+// Simplified config base and common model configs.
 
-struct PretrainedConfig:
+struct PretrainedConfig {
     model_type: Str
     architectures: List[Str]
     vocab_size: Int
@@ -26,7 +26,8 @@ struct PretrainedConfig:
     output_hidden_states: Bool
     return_dict: Bool
 
-fn pretrained_config_base(model_type: Str) -> PretrainedConfig:
+}
+fn pretrained_config_base(model_type: Str) -> PretrainedConfig {
     return PretrainedConfig {
         model_type: model_type,
         architectures: [],
@@ -52,7 +53,8 @@ fn pretrained_config_base(model_type: Str) -> PretrainedConfig:
         return_dict: true,
     }
 
-struct BertConfig:
+}
+struct BertConfig {
     model_type: Str
     vocab_size: Int
     hidden_size: Int
@@ -68,7 +70,8 @@ struct BertConfig:
     layer_norm_eps: Float
     is_decoder: Bool
 
-fn bert_config() -> BertConfig:
+}
+fn bert_config() -> BertConfig {
     return BertConfig {
         model_type: "bert",
         vocab_size: 30522,
@@ -86,7 +89,8 @@ fn bert_config() -> BertConfig:
         is_decoder: false,
     }
 
-struct GPT2Config:
+}
+struct GPT2Config {
     model_type: Str
     vocab_size: Int
     n_positions: Int
@@ -102,7 +106,8 @@ struct GPT2Config:
     bos_token_id: Int
     eos_token_id: Int
 
-fn gpt2_config() -> GPT2Config:
+}
+fn gpt2_config() -> GPT2Config {
     return GPT2Config {
         model_type: "gpt2",
         vocab_size: 50257,
@@ -120,7 +125,8 @@ fn gpt2_config() -> GPT2Config:
         eos_token_id: 50256,
     }
 
-struct T5Config:
+}
+struct T5Config {
     model_type: Str
     vocab_size: Int
     d_model: Int
@@ -135,7 +141,8 @@ struct T5Config:
     pad_token_id: Int
     eos_token_id: Int
 
-fn t5_config() -> T5Config:
+}
+fn t5_config() -> T5Config {
     return T5Config {
         model_type: "t5",
         vocab_size: 32128,
@@ -152,7 +159,8 @@ fn t5_config() -> T5Config:
         eos_token_id: 1,
     }
 
-struct ViTConfig:
+}
+struct ViTConfig {
     model_type: Str
     hidden_size: Int
     num_hidden_layers: Int
@@ -164,7 +172,8 @@ struct ViTConfig:
     num_channels: Int
     layer_norm_eps: Float
 
-fn vit_config() -> ViTConfig:
+}
+fn vit_config() -> ViTConfig {
     return ViTConfig {
         model_type: "vit",
         hidden_size: 768,
@@ -178,7 +187,8 @@ fn vit_config() -> ViTConfig:
         layer_norm_eps: 0.000000000001,
     }
 
-struct LlamaConfig:
+}
+struct LlamaConfig {
     model_type: Str
     vocab_size: Int
     hidden_size: Int
@@ -193,7 +203,8 @@ struct LlamaConfig:
     bos_token_id: Int
     eos_token_id: Int
 
-fn llama_config() -> LlamaConfig:
+}
+fn llama_config() -> LlamaConfig {
     return LlamaConfig {
         model_type: "llama",
         vocab_size: 32000,
@@ -210,28 +221,33 @@ fn llama_config() -> LlamaConfig:
         eos_token_id: 2,
     }
 
-fn head_dim(hidden_size: Int, num_attention_heads: Int) -> Int:
-    if num_attention_heads <= 0:
-        return 0
-    return hidden_size / num_attention_heads
+}
+fn head_dim(hidden_size: Int, num_attention_heads: Int) -> Int {
+    if num_attention_heads <= 0 {
+        return 0;
+    }
+    return hidden_size / num_attention_heads;
 
-fn main():
-    let base = pretrained_config_base("bert")
-    print("base.model_type:", base.model_type)
-    print("base.hidden_size:", base.hidden_size)
+}
+fn main() {
+    let base = pretrained_config_base("bert");
+    print("base.model_type:", base.model_type);
+    print("base.hidden_size:", base.hidden_size);
 
-    let b = bert_config()
-    print("bert:", b.model_type, "layers:", b.num_hidden_layers, "heads:", b.num_attention_heads)
+    let b = bert_config();
+    print("bert:", b.model_type, "layers:", b.num_hidden_layers, "heads:", b.num_attention_heads);
 
-    let g = gpt2_config()
-    print("gpt2:", g.model_type, "n_embd:", g.n_embd, "n_layer:", g.n_layer)
+    let g = gpt2_config();
+    print("gpt2:", g.model_type, "n_embd:", g.n_embd, "n_layer:", g.n_layer);
 
-    let t = t5_config()
-    print("t5:", t.model_type, "d_model:", t.d_model, "enc_dec:", t.is_encoder_decoder)
+    let t = t5_config();
+    print("t5:", t.model_type, "d_model:", t.d_model, "enc_dec:", t.is_encoder_decoder);
 
-    let v = vit_config()
-    print("vit:", v.model_type, "image_size:", v.image_size, "patch:", v.patch_size)
+    let v = vit_config();
+    print("vit:", v.model_type, "image_size:", v.image_size, "patch:", v.patch_size);
 
-    let l = llama_config()
-    print("llama:", l.model_type, "kv_heads:", l.num_key_value_heads, "rope_theta:", l.rope_theta)
-    print("bert_head_dim:", head_dim(b.hidden_size, b.num_attention_heads))
+    let l = llama_config();
+    print("llama:", l.model_type, "kv_heads:", l.num_key_value_heads, "rope_theta:", l.rope_theta);
+    print("bert_head_dim:", head_dim(b.hidden_size, b.num_attention_heads));
+
+}

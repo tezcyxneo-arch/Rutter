@@ -1,4 +1,6 @@
-extern "python:math" fn gcd(a: Int, b: Int) -> Int
+extern "python:math" fn gcd(a: Int, b: Int) -> Int;
 
-fn main():
-    print(gcd(48, 18))
+fn main() {
+    print(gcd(48, 18));
+
+}
