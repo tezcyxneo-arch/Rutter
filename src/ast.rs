@@ -17,6 +17,8 @@ pub enum Type {
     Boxed(Box<Type>),
     /// User-defined struct or enum name.
     Named(String),
+    /// Tuple: (T1, T2, ...)
+    Tuple(Vec<Type>),
     /// Shared borrow: &T (only used as a function parameter)
     Ref(Box<Type>),
     /// Mutable borrow: &mut T (only used as a function parameter)
@@ -48,6 +50,14 @@ impl fmt::Display for Type {
             Type::List(t) => write!(f, "List[{}]", t),
             Type::Boxed(t) => write!(f, "Box[{}]", t),
             Type::Named(n) => write!(f, "{}", n),
+            Type::Tuple(items) => {
+                let s = items
+                    .iter()
+                    .map(|t| t.to_string())
+                    .collect::<Vec<_>>()
+                    .join(", ");
+                write!(f, "({})", s)
+            }
             Type::Ref(t) => write!(f, "&{}", t),
             Type::RefMut(t) => write!(f, "&mut {}", t),
         }
@@ -223,6 +233,11 @@ pub enum Expr {
         target: Box<Expr>,
         pos: Pos,
     },
+    /// Tuple literal: (a, b)
+    TupleLit {
+        items: Vec<Expr>,
+        pos: Pos,
+    },
 }
 
 impl Expr {
@@ -238,7 +253,8 @@ impl Expr {
             | Expr::Dot { pos: p, .. }
             | Expr::StructLit { pos: p, .. }
             | Expr::Index { pos: p, .. }
-            | Expr::Try { pos: p, .. } => *p,
+            | Expr::Try { pos: p, .. }
+            | Expr::TupleLit { pos: p, .. } => *p,
             Expr::Unary { pos, .. } | Expr::Binary { pos, .. } | Expr::Ref { pos, .. } => *pos,
         }
     }

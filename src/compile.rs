@@ -140,6 +140,7 @@ pub enum Op {
     /// A canonical counted `for` loop: `while iv < end { body; iv += 1 }`.
     LocalCountedLoop(usize, usize, Vec<LoopBodyOp>),
     MakeList(usize),
+    MakeTuple(usize),
     Index,
     SetIndex,
     MakeStruct(String, Vec<String>),
@@ -712,6 +713,12 @@ impl<'a> FnCompiler<'a> {
                     self.compile_expr(it)?;
                 }
                 self.emit(Op::MakeList(items.len()));
+            }
+            Expr::TupleLit { items, .. } => {
+                for it in items {
+                    self.compile_expr(it)?;
+                }
+                self.emit(Op::MakeTuple(items.len()));
             }
             Expr::Unary {
                 op, expr: inner, ..

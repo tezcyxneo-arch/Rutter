@@ -1961,3 +1961,20 @@ fn generics_nested_field_and_bitand() {
     assert_eq!(stdout(&output), "7\nok\n2\n2\n");
     let _ = fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn tuple_literals_and_field_access() {
+    let o = run_source(
+        "tuple_basic",
+        r#"fn main() {
+    let t = (10, "ok");
+    println(t.0);
+    println(t.1);
+    let p = (1, (2, 3));
+    println(p.1.0 + p.1.1);
+}
+"#,
+    );
+    assert!(o.status.success(), "stderr: {}", stderr(&o));
+    assert_eq!(stdout(&o), "10\nok\n5\n");
+}

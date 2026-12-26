@@ -28,6 +28,7 @@ pub enum Value {
     Struct(Rc<StructValue>),
     Variant(Rc<VariantValue>),
     Boxed(Rc<RefCell<Value>>),
+    Tuple(Rc<Vec<Value>>),
     Unit,
 }
 
@@ -35,6 +36,10 @@ pub enum Value {
 fn copy_value(value: &Value) -> Option<Value> {
     match value {
         Value::List(_) | Value::Boxed(_) => None,
+        Value::Tuple(items) => {
+            let copied: Option<Vec<_>> = items.iter().map(copy_value).collect();
+            Some(Value::Tuple(Rc::new(copied?)))
+        }
         Value::Struct(s) => {
             let copied: Option<HashMap<_, _>> = s
                 .fields
@@ -508,6 +513,10 @@ fn fmt_nested(v: &Value) -> String {
                         .join(", ")
                 )
             }
+        }
+        Value::Tuple(items) => {
+            let parts: Vec<String> = items.iter().map(fmt_nested).collect();
+            format!("({})", parts.join(", "))
         }
         Value::Boxed(b) => {
             let inner = b
@@ -1409,6 +1418,10 @@ impl<'a> Vm<'a> {
                     let items = self.pop_n(*n)?;
                     self.push(Value::List(Rc::new(RefCell::new(items))));
                 }
+                Op::MakeTuple(n) => {
+                    let items = self.pop_n(*n)?;
+                    self.push(Value::Tuple(Rc::new(items)));
+                }
                 Op::MakeStruct(name, fields) => {
                     let values = self.pop_n(fields.len())?;
                     self.push(Value::Struct(Rc::new(StructValue {
@@ -1418,16 +1431,28 @@ impl<'a> Vm<'a> {
                 }
                 Op::GetField(name) => {
                     let target = self.pop()?;
-                    let Value::Struct(s) = target else {
-                        return Err("Internal error: expected a struct".into());
-                    };
-                    let value = s
-                        .fields
-                        .borrow()
-                        .get(name)
-                        .cloned()
-                        .ok_or("Internal error: field not found")?;
-                    self.push(value);
+                    match target {
+                        Value::Struct(s) => {
+                            let value = s
+                                .fields
+                                .borrow()
+                                .get(name)
+                                .cloned()
+                                .ok_or("Internal error: field not found")?;
+                            self.push(value);
+                        }
+                        Value::Tuple(items) => {
+                            let idx: usize = name
+                                .parse()
+                                .map_err(|_| "Internal error: tuple field must be numeric")?;
+                            let value = items
+                                .get(idx)
+                                .cloned()
+                                .ok_or("Internal error: tuple index out of range")?;
+                            self.push(value);
+                        }
+                        _ => return Err("Internal error: expected a struct or tuple".into()),
+                    }
                 }
                 Op::SetField(name) => {
                     let value = self.pop()?;

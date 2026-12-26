@@ -249,14 +249,11 @@ impl Parser {
         let _kw = self.expect(&Tok::Impl, "`impl`")?;
         let (name, _) = self.expect_ident("impl target type")?;
         // optional trait syntax: impl Trait for Type  (ignored, parse Type)
-        let mut target = name;
-        if self.at(&Tok::Ident("for".to_string())) {
-            // won't match because Ident is Tok::Ident(String), handle below
-        }
+        let mut _target = name;
         if matches!(self.peek_tok(), Tok::Ident(s) if s == "for") {
             self.bump();
             let (t, _) = self.expect_ident("impl target type")?;
-            target = t;
+            _target = t;
         }
         let mut methods = Vec::new();
         if self.eat(&Tok::LBrace) {
@@ -624,6 +621,32 @@ impl Parser {
                 } else {
                     Type::Ref(Box::new(inner))
                 })
+            }
+            Tok::LParen => {
+                self.bump();
+                if self.at(&Tok::RParen) {
+                    self.bump();
+                    return Ok(Type::Unit);
+                }
+                let first = self.parse_type()?;
+                if self.eat(&Tok::Comma) {
+                    let mut items = vec![first];
+                    if !self.at(&Tok::RParen) {
+                        loop {
+                            items.push(self.parse_type()?);
+                            if !self.eat(&Tok::Comma) {
+                                break;
+                            }
+                            if self.at(&Tok::RParen) {
+                                break;
+                            }
+                        }
+                    }
+                    self.expect(&Tok::RParen, "`)`")?;
+                    return Ok(Type::Tuple(items));
+                }
+                self.expect(&Tok::RParen, "`)`")?;
+                Ok(first)
             }
             Tok::Ident(name) => {
                 self.bump();
@@ -1374,7 +1397,27 @@ impl Parser {
                 expr = Expr::Call { name, args, pos };
             } else if self.at(&Tok::Dot) || self.at(&Tok::ColonColon) {
                 let pos = self.bump().pos;
-                let (fname, _) = self.expect_ident("alan veya metot adi")?;
+                let fname = if let Tok::Int(n) = self.peek_tok().clone() {
+                    self.bump();
+                    n.to_string()
+                } else if let Tok::Float(f) = self.peek_tok().clone() {
+                    // Lexer may tokenize `p.1.0` as Dot Float(1.0). Split into tuple indices.
+                    let s = format!("{:?}", f);
+                    if let Some((a, b)) = s.split_once('.') {
+                        let bval: i64 = b.parse().unwrap_or(0);
+                        let cur_pos = self.peek().pos;
+                        // Replace current Float token with Dot, insert Int after it.
+                        self.tokens[self.pos] = Token { tok: Tok::Dot, pos: cur_pos };
+                        self.tokens.insert(self.pos + 1, Token { tok: Tok::Int(bval), pos: cur_pos });
+                        a.to_string()
+                    } else {
+                        let (fname, _) = self.expect_ident("alan veya metot adi")?;
+                        fname
+                    }
+                } else {
+                    let (fname, _) = self.expect_ident("alan veya metot adi")?;
+                    fname
+                };
                 let args = if self.at(&Tok::LParen) {
                     Some(self.parse_call_args()?)
                 } else {
@@ -1530,9 +1573,37 @@ impl Parser {
             }
             Tok::LParen => {
                 self.bump();
-                let e = self.parse_expr()?;
-                self.expect(&Tok::RParen, "`)`")?;
-                Ok(e)
+                if self.at(&Tok::RParen) {
+                    self.bump();
+                    // unit literal - represent as empty tuple? no Unit type literal exists; keep simple
+                    return Ok(Expr::TupleLit {
+                        items: vec![],
+                        pos: tok.pos,
+                    });
+                }
+                let first = self.parse_expr()?;
+                if self.eat(&Tok::Comma) {
+                    let mut items = vec![first];
+                    if !self.at(&Tok::RParen) {
+                        loop {
+                            items.push(self.parse_expr()?);
+                            if !self.eat(&Tok::Comma) {
+                                break;
+                            }
+                            if self.at(&Tok::RParen) {
+                                break;
+                            }
+                        }
+                    }
+                    self.expect(&Tok::RParen, "`)`")?;
+                    Ok(Expr::TupleLit {
+                        items,
+                        pos: tok.pos,
+                    })
+                } else {
+                    self.expect(&Tok::RParen, "`)`")?;
+                    Ok(first)
+                }
             }
             Tok::LBracket => {
                 self.bump();

@@ -109,6 +109,13 @@ fn ty(t: &Type) -> Result<String, String> {
         Type::Named(n) => Ok(format!("t_{}", n)),
         Type::List(inner) => Ok(format!("Vec<{}>", ty(inner)?)),
         Type::Boxed(inner) => Ok(format!("Box<{}>", ty(inner)?)),
+        Type::Tuple(items) => {
+            let mut out = Vec::new();
+            for it in items {
+                out.push(ty(it)?);
+            }
+            Ok(format!("({})", out.join(", ")))
+        }
         Type::Ref(inner) => Ok(format!("&{}", ty(inner)?)),
         Type::RefMut(inner) => Ok(format!("&mut {}", ty(inner)?)),
     }
@@ -131,7 +138,13 @@ fn place_expr_opt(e: &Expr) -> Option<String> {
             name,
             args: None,
             ..
-        } => Some(format!("{}.f_{}", place_expr_opt(target)?, name)),
+        } => {
+            if name.chars().all(|c| c.is_ascii_digit()) {
+                Some(format!("{}.{}", place_expr_opt(target)?, name))
+            } else {
+                Some(format!("{}.f_{}", place_expr_opt(target)?, name))
+            }
+        }
         _ => None,
     }
 }
@@ -172,6 +185,11 @@ fn expr(ctx: &Context, e: &Expr) -> Result<String, String> {
         Expr::Bool(b, _) => b.to_string(),
         Expr::Str(s, _) => format!("String::from({:?})", s),
         Expr::Var(n, _) => format!("v_{}.clone()", n),
+        Expr::TupleLit { items, .. } => {
+            let mut out = Vec::new();
+            for it in items { out.push(expr(ctx, it)?); }
+            if out.len() == 1 { format!("({},)", out[0]) } else { format!("({})", out.join(", ")) }
+        }
         Expr::Ref {
             mutable, target, ..
         } => format!(
@@ -216,6 +234,8 @@ fn expr(ctx: &Context, e: &Expr) -> Result<String, String> {
                         .collect::<Result<Vec<_>, _>>()?
                         .join(",")
                 )
+            } else if name.chars().all(|c| c.is_ascii_digit()) {
+                format!("({}).{}.clone()", read_expr(ctx, target)?, name)
             } else {
                 format!("({}).f_{}.clone()", read_expr(ctx, target)?, name)
             }

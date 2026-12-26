@@ -18,6 +18,7 @@ fn substitute(t: &Type, sub: &Sub) -> Type {
         Type::Named(n) => sub.get(n).cloned().unwrap_or_else(|| t.clone()),
         Type::List(inner) => Type::List(Box::new(substitute(inner, sub))),
         Type::Boxed(inner) => Type::Boxed(Box::new(substitute(inner, sub))),
+        Type::Tuple(items) => Type::Tuple(items.iter().map(|it| substitute(it, sub)).collect()),
         Type::Ref(inner) => Type::Ref(Box::new(substitute(inner, sub))),
         Type::RefMut(inner) => Type::RefMut(Box::new(substitute(inner, sub))),
         _ => t.clone(),
@@ -26,13 +27,16 @@ fn substitute(t: &Type, sub: &Sub) -> Type {
 
 pub(crate) fn split_types(s: &str) -> Vec<String> {
     let mut depth = 0i32;
+    let mut paren = 0i32;
     let mut start = 0;
     let mut out = Vec::new();
     for (i, c) in s.char_indices() {
         match c {
             '[' => depth += 1,
             ']' => depth -= 1,
-            ',' if depth == 0 => {
+            '(' => paren += 1,
+            ')' => paren -= 1,
+            ',' if depth == 0 && paren == 0 => {
                 out.push(s[start..i].trim().to_string());
                 start = i + 1;
             }
@@ -59,6 +63,17 @@ pub(crate) fn decode(s: &str) -> Type {
         }
         _ if s.starts_with("&mut ") => Type::RefMut(Box::new(decode(&s[5..]))),
         _ if s.starts_with("&") => Type::Ref(Box::new(decode(&s[1..]))),
+        _ if s.starts_with('(') && s.ends_with(')') => {
+            let inner = &s[1..s.len() - 1];
+            if inner.trim().is_empty() {
+                return Type::Unit;
+            }
+            let parts = split_types(inner);
+            if parts.len() == 1 {
+                return decode(&parts[0]);
+            }
+            Type::Tuple(parts.iter().map(|p| decode(p)).collect())
+        }
         _ => Type::Named(s.into()),
     }
 }
@@ -140,6 +155,13 @@ fn infer_expr_type(
             .first()
             .and_then(|item| infer_expr_type(item, env, instances))
             .map(|t| Type::List(Box::new(t))),
+        Expr::TupleLit { items, .. } => {
+            let mut tys = Vec::new();
+            for it in items {
+                tys.push(infer_expr_type(it, env, instances)?);
+            }
+            Some(Type::Tuple(tys))
+        }
         Expr::Unary { op, expr, .. } => match op {
             UnOp::Neg => infer_expr_type(expr, env, instances),
             UnOp::Not => Some(Type::Bool),

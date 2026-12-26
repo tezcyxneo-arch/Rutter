@@ -54,15 +54,17 @@ impl ProgramInfo {
         match t {
             Type::Int | Type::Float | Type::Bool | Type::Str => true,
             Type::List(e) | Type::Boxed(e) => self.is_data(e),
+            Type::Tuple(items) => items.iter().all(|it| self.is_data(it)),
             Type::Named(n) => self.structs.contains_key(n) || self.enums.contains_key(n),
             _ => false,
         }
     }
 
-    /// Owned/move types: Str, List, Box, and structs containing a move field.
+    /// Owned/move types: Str, List, Box, tuple containing move field, and structs containing a move field.
     pub fn is_move(&self, t: &Type) -> bool {
         match t {
             Type::Str | Type::List(_) | Type::Boxed(_) => true,
+            Type::Tuple(items) => items.iter().any(|it| self.is_move(it)),
             Type::Named(n) => self.structs.get(n).map(|s| !s.copy).unwrap_or(false),
             _ => false,
         }
@@ -288,6 +290,9 @@ fn contains_named_unguarded(
             }
             false
         }
+        Type::Tuple(items) => items
+            .iter()
+            .any(|it| contains_named_unguarded(it, name, info, seen)),
         Type::List(_) | Type::Boxed(_) => false, // heap indirection breaks the cycle
         Type::Ref(_) | Type::RefMut(_) => false,
         _ => false,
@@ -298,6 +303,7 @@ fn type_is_copy(info: &ProgramInfo, struct_copy: &HashMap<String, bool>, ty: &Ty
     match ty {
         Type::Int | Type::Float | Type::Bool => true,
         Type::Str | Type::List(_) | Type::Boxed(_) => false,
+        Type::Tuple(items) => items.iter().all(|it| type_is_copy(info, struct_copy, it)),
         Type::Named(n) => {
             if let Some(sd) = info.structs.get(n) {
                 sd.copy
@@ -328,6 +334,18 @@ fn validate_type_syntax(info: &ProgramInfo, ty: &Type) -> Result<(), String> {
                     e
                 ))
             }
+        }
+        Type::Tuple(items) => {
+            for it in items {
+                validate_type_syntax(info, it)?;
+                if !info.is_data(it) {
+                    return Err(format!(
+                        "Type `{}` is not supported in tuple (expected a data type)",
+                        it
+                    ));
+                }
+            }
+            Ok(())
         }
         Type::Named(n) => {
             if info.structs.contains_key(n) || info.enums.contains_key(n) {
@@ -1751,6 +1769,13 @@ impl<'a> FnChecker<'a> {
                 Ok(ty)
             }
             Expr::List(items, pos) => self.check_list_literal(items, *pos, expected),
+            Expr::TupleLit { items, pos: _ } => {
+                let mut tys = Vec::new();
+                for it in items {
+                    tys.push(self.check_expr(it, None)?);
+                }
+                Ok(Type::Tuple(tys))
+            }
             Expr::Unary { op, expr: inner, pos } => match op {
                 UnOp::Neg => {
                     let t = self.check_expr(inner, None)?;
@@ -2224,6 +2249,25 @@ impl<'a> FnChecker<'a> {
         pos: Pos,
         move_out: bool,
     ) -> Result<Type, Error> {
+        // Tuple field access: t.0
+        if let Ok(idx) = field.parse::<usize>() {
+            let t = self.check_borrow_expr(target, None)?;
+            let base = self.info.deref(&t).clone();
+            if let Type::Tuple(items) = base {
+                if idx >= items.len() {
+                    return Err(Error::at(
+                        format!("Tuple has {} elements, no index `{}`", items.len(), idx),
+                        pos,
+                    ));
+                }
+                let fty = items[idx].clone();
+                if move_out && self.info.is_move(&fty) {
+                    return Err(Error::at(format!("Cannot move tuple element `{}` (`{}`) out of a tuple; bind it to a local first", idx, fty), pos));
+                }
+                return Ok(fty);
+            }
+            // not a tuple: fall through
+        }
         let Some((root, path)) = place_root(target) else {
             // Read a field from a temporary value (e.g. `foo().x`)
             let t = self.check_expr(target, None)?;

@@ -295,6 +295,7 @@ fn compile_expr(expr: &Expr, env: &HashMap<String, SymVal>) -> Result<CompiledEx
         | Expr::Dot { .. }
         | Expr::StructLit { .. }
         | Expr::Try { .. }
+        | Expr::TupleLit { .. }
         | Expr::Ref { .. } => {
             err("lists, strings, structs, enums, and references are not supported in formal proofs")
         }
