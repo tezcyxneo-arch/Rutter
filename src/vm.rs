@@ -1671,6 +1671,15 @@ impl<'a> Vm<'a> {
                             chunk.name
                         ));
                     }
+                    if let Some(ext) = &chunk.external {
+                        let ext = ext.clone();
+                        let name = chunk.name.clone();
+                        let arg_start = self.stack.len() - argc;
+                        let args = self.stack.split_off(arg_start);
+                        let result = crate::ffi::call_external(&ext, &name, args)?;
+                        self.stack.push(result);
+                        continue;
+                    }
                     let new_base = self.stack.len() - argc;
                     for i in 0..argc {
                         if !chunk.param_refs[i] {
@@ -1714,6 +1723,15 @@ impl<'a> Vm<'a> {
                             "Internal error: incorrect parameter count for `{}`",
                             chunk.name
                         ));
+                    }
+                    if let Some(ext) = &chunk.external {
+                        let ext = ext.clone();
+                        let name = chunk.name.clone();
+                        let arg_start = self.stack.len() - argc;
+                        let args = self.stack.split_off(arg_start);
+                        let result = crate::ffi::call_external(&ext, &name, args)?;
+                        self.stack.push(result);
+                        continue;
                     }
                     let new_base = self.stack.len() - argc;
                     for i in 0..argc {

@@ -181,6 +181,7 @@ pub struct Chunk {
     pub nlocals: usize,
     pub nparams: usize,
     pub param_refs: Vec<bool>,
+    pub external: Option<External>,
 }
 
 pub struct Compiled {
@@ -427,6 +428,7 @@ fn compile_fn(
         nlocals: c.max_slots,
         nparams: f.params.len(),
         param_refs: f.params.iter().map(|p| p.ty.is_ref()).collect(),
+        external: f.external.clone(),
     })
 }
 

@@ -2324,6 +2324,49 @@ fn module_with_brace_style_main_loads() {
 }
 
 #[test]
+fn build_bundles_standalone_executable_without_rustc() {
+    let dir = std::env::temp_dir().join(format!("rutter_bundle_test_{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let source = dir.join("app.rt");
+    fs::write(&source, "fn main() {\n    println(6 * 7);\n}\n").unwrap();
+    let exe = dir.join(format!("app{}", std::env::consts::EXE_SUFFIX));
+    let build = rutter()
+        .arg("build")
+        .arg(&source)
+        .arg(&exe)
+        .env("RUSTC", "definitely-not-a-rustc-binary")
+        .env("CC", "definitely-not-a-c-compiler")
+        .output()
+        .unwrap();
+    assert!(build.status.success(), "{}", stderr(&build));
+    let bytes = fs::read(&exe).unwrap();
+    assert!(
+        bytes.windows(8).any(|window| window == b"RTRBNDL1"),
+        "executable does not contain an embedded bytecode bundle"
+    );
+    let rebuild = rutter()
+        .arg("build")
+        .arg(&source)
+        .arg(&exe)
+        .output()
+        .unwrap();
+    assert!(!rebuild.status.success());
+    assert!(
+        stderr(&rebuild).contains("Output already exists"),
+        "{}",
+        stderr(&rebuild)
+    );
+    fs::remove_file(&source).unwrap();
+    let run = Command::new(&exe)
+        .arg("--ignored-runtime-arg")
+        .output()
+        .unwrap();
+    assert!(run.status.success(), "{}", stderr(&run));
+    assert_eq!(stdout(&run), "42\n");
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
 fn tux_interpreted_model_runs_without_compilation() {
     let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
     let model = rutter()

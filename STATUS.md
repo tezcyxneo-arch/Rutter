@@ -40,13 +40,24 @@ Güncelleme: 2026-12-27
 - `libs/**/*.rt` biçimlendirmesi normalize edildi; `libs/README.md`, `README.md`, `docs/LANGUAGE.md`, `docs/TUX.md` güncellendi.
 - `examples/bitwise.rt` eklendi; pozitif/negatif testler `tests/cli.rs` içinde.
 
+## Bu Tur Yapılanlar (rustc'siz derleme + Rut 1.1)
+- `rutter build` artık `rustc` veya başka bir derleyici çağırmıyor; çalışan Rutter VM ikilisinin sonuna sıkıştırılmamış ikili bytecode paketi (`src/bundle.rs`, `RTRBNDL1` footer) eklenerek tek dosyalık çalıştırılabilir üretiliyor. Başlangıçta paket algılanıp bytecode doğrudan VM'de çalıştırılıyor; kaynak dosya silinse de çalışır.
+- Eski Rust kod üreteci (`src/native.rs`) kaldırıldı; yerine paketleme, çıktı varsayılanları, üzerine yazma denetimi ve `Cached:` damga önbelleği getirildi.
+- `build-lib` için C backend'e skaler dışa aktarım (`rutter_<ad>`) ve MSVC otomatik keşfi (`vswhere`/`vcvars64.bat`, `RUTTER_VCVARS`) eklendi. `build-c` aynı C derleyici keşfini kullanıyor.
+- VM'e dış fonksiyon çağrıları eklendi (`src/ffi.rs`): C ABI için Windows `LoadLibraryW`/`GetProcAddress` (Unix `dlopen`/`dlsym`), `python:` köprüsü alt süreçle. `rutter run` extern çağrıları da artık rustc'siz doğrudan VM'de çalışıyor.
+- `rut` 1.1.0'a güncellendi: `build-lib`/`build-js` yardımı, checksum/HMAC imza destekli paket API'si kök `src/rut_api.rs` ile eşitlendi, rustc'siz `rut build`, README/CHANGELOG güncellendi.
+- Dokümantasyon: `README.md`, `docs/LANGUAGE.md`, `docs/PRODUCTION_GOALS.md`, `docs/REPO_SEPARATION.md` yeni paketli derleme modelini anlatıyor.
+- Yeni test: `build_bundles_standalone_executable_without_rustc` (geçersiz `RUSTC`/`CC` ile derleme, paket işareti, üzerine yazma hatası, kaynak silindikten sonra çalıştırma).
+
 ## Doğrulama (bu tur)
-- `cargo test --locked` — 14 unit + 2 C backend + 107 CLI testi = **123 passed, 0 failed** (`all_library_ports_check_and_run` 167 `.rt` dosyasını kapsar).
-- `cargo fmt --check` — temiz.
-- `cargo build --release --locked` — başarılı.
-- `./target/release/rutter.exe run benchmarks/sum.rt` — çıktı `666452314`, ~27.9 ms (Windows, release).
-- `rutter verify examples/contracts.rt square -2 20` — `{"checked":21,"function":"square","max":20,"method":"bounded_exhaustive_vm","min":-2,"skipped":2,"status":"passed"}` (aralık sınırlı; `incomplete` geçer sayılmaz).
-- Git: `master` ve `main` aynı commit'te; force push yapılmadı.
+- `cargo test --locked` — 108 CLI + birim/C backend testleri, **0 başarısız** (`all_library_ports_check_and_run` 167 `.rt` dosyasını kapsar).
+- `cargo fmt --check` (kök ve `rut/`) — temiz.
+- `cargo build --release --locked` (kök ve `rut/`) — başarılı.
+- `cd rut && cargo test --locked` — 8 CLI testi geçti.
+- `rutter build benchmarks/sum.rt` — `rustc`/`CC` olmadan ~15 ms; paketli exe sıcak çalışma ~13 ms, çıktı `666452314`.
+- `rutter run benchmarks/sum.rt` — çıktı `666452314`, sıcak ~15 ms (release VM).
+- `cargo build --release --locked` sonrası `build-lib`/FFI testleri (`shared_library_builds`, `external_c_abi_function`, `c_string_transfer`) geçti.
+- Git: `master` ve `main` aynı commit'te; bu turda force push yapılmadı.
 
 ## Sonraki Aşama
 - Aşama 3: trait/impl uyumluluk denetimlerinin ve generic kısıtlarının derinleştirilmesi.

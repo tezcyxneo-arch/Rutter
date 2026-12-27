@@ -285,6 +285,14 @@ impl<'a> Generator<'a> {
 }
 
 pub fn generate(program: &Program) -> Result<String, String> {
+    generate_impl(program, false)
+}
+
+pub fn generate_library(program: &Program) -> Result<String, String> {
+    generate_impl(program, true)
+}
+
+fn generate_impl(program: &Program, library: bool) -> Result<String, String> {
     if !program.structs.is_empty() || !program.enums.is_empty() {
         return Err("C backend does not support structs or enums yet".into());
     }
@@ -350,6 +358,83 @@ pub fn generate(program: &Program) -> Result<String, String> {
         generator.block(&f.body, &mut env, &mut out)?;
         out.push_str("}\n");
     }
+    if library {
+        let mut exports = 0;
+        out.push_str(
+            "#ifdef _WIN32\n#define RTR_EXPORT __declspec(dllexport)\n#else\n#define RTR_EXPORT __attribute__((visibility(\"default\")))\n#endif\n",
+        );
+        for (id, f) in program.fns.iter().enumerate() {
+            if f.name == "main" || f.params.iter().any(|p| p.name == "self") {
+                continue;
+            }
+            let ret = f.ret.as_ref().unwrap_or(&Type::Unit);
+            if c_type(ret).is_err() {
+                continue;
+            }
+            if f.params
+                .iter()
+                .any(|p| p.ty == Type::Unit || c_type(&p.ty).is_err())
+            {
+                continue;
+            }
+            let abi_type = |t: &Type| -> &'static str {
+                match t {
+                    Type::Int => "int64_t",
+                    Type::Bool => "uint8_t",
+                    Type::Str => "const char *",
+                    _ => "int64_t",
+                }
+            };
+            let params = f
+                .params
+                .iter()
+                .enumerate()
+                .map(|(i, p)| format!("{} a{}", abi_type(&p.ty), i))
+                .collect::<Vec<_>>()
+                .join(", ");
+            let args = f
+                .params
+                .iter()
+                .enumerate()
+                .map(|(i, p)| {
+                    if p.ty == Type::Bool {
+                        format!("a{} != 0", i)
+                    } else {
+                        format!("a{}", i)
+                    }
+                })
+                .collect::<Vec<_>>()
+                .join(", ");
+            let call = format!("rf_{id}({args})");
+            let ret_abi = match ret {
+                Type::Int => "int64_t",
+                Type::Bool => "uint8_t",
+                Type::Str => "const char *",
+                _ => "void",
+            };
+            let body = match ret {
+                Type::Unit => format!("{call};"),
+                Type::Bool => format!("return {call} ? 1 : 0;"),
+                _ => format!("return {call};"),
+            };
+            out.push_str(&format!(
+                "RTR_EXPORT {ret_abi} rutter_{}({}) {{ {body} }}\n",
+                f.name,
+                if params.is_empty() {
+                    "void".into()
+                } else {
+                    params
+                }
+            ));
+            exports += 1;
+        }
+        if exports == 0 {
+            return Err(
+                "disari aktarilabilir Int, Float, Bool veya Unit imzali Function not found".into(),
+            );
+        }
+        return Ok(out);
+    }
     let (main, _) = generator
         .functions
         .get("main")
@@ -363,6 +448,160 @@ impl Drop for TempDir {
     fn drop(&mut self) {
         let _ = std::fs::remove_dir_all(&self.0);
     }
+}
+
+fn find_vcvars() -> Option<PathBuf> {
+    if let Some(path) = std::env::var_os("RUTTER_VCVARS") {
+        let path = PathBuf::from(path);
+        if path.is_file() {
+            return Some(path);
+        }
+    }
+    let mut candidates = Vec::new();
+    if let Some(pf) = std::env::var_os("ProgramFiles(x86)") {
+        candidates.push(
+            PathBuf::from(pf)
+                .join("Microsoft Visual Studio")
+                .join("Installer")
+                .join("vswhere.exe"),
+        );
+    }
+    if let Some(pf) = std::env::var_os("ProgramFiles") {
+        candidates.push(
+            PathBuf::from(pf)
+                .join("Microsoft Visual Studio")
+                .join("Installer")
+                .join("vswhere.exe"),
+        );
+    }
+    for vswhere in candidates {
+        if !vswhere.is_file() {
+            continue;
+        }
+        let output = Command::new(&vswhere)
+            .args([
+                "-latest",
+                "-products",
+                "*",
+                "-requires",
+                "Microsoft.VisualStudio.Component.VC.Tools.x86.x64",
+                "-property",
+                "installationPath",
+            ])
+            .output()
+            .ok()?;
+        let root = String::from_utf8_lossy(&output.stdout).trim().to_string();
+        if root.is_empty() {
+            continue;
+        }
+        let vcvars = Path::new(&root)
+            .join("VC")
+            .join("Auxiliary")
+            .join("Build")
+            .join("vcvars64.bat");
+        if vcvars.is_file() {
+            return Some(vcvars);
+        }
+    }
+    None
+}
+
+fn msvc_compile(file: &Path, absolute: &Path, library: bool) -> Result<(), String> {
+    let vcvars = find_vcvars().ok_or(
+        "No C compiler found. Set CC to a C11 compiler or use a developer command prompt.",
+    )?;
+    let shared = if library { "/LD " } else { "" };
+    let script = format!(
+        "call \"{}\" >nul && cl /nologo /std:c11 /O2 {} \"{}\" /Fe:\"{}\"",
+        vcvars.display(),
+        shared,
+        file.display(),
+        absolute.display()
+    );
+    #[cfg(windows)]
+    let result = {
+        use std::os::windows::process::CommandExt;
+        Command::new("cmd")
+            .arg("/C")
+            .raw_arg(&script)
+            .current_dir(file.parent().unwrap_or_else(|| Path::new(".")))
+            .output()
+    };
+    #[cfg(not(windows))]
+    let result = Command::new("cmd")
+        .arg("/C")
+        .arg(&script)
+        .current_dir(file.parent().unwrap_or_else(|| Path::new(".")))
+        .output();
+    let result = result.map_err(|e| format!("Could not start MSVC: {e}"))?;
+    if result.status.success() {
+        Ok(())
+    } else {
+        Err(format!(
+            "C compiler failed:\n{}{}",
+            String::from_utf8_lossy(&result.stdout),
+            String::from_utf8_lossy(&result.stderr)
+        ))
+    }
+}
+
+fn compile_c(file: &Path, absolute: &Path, library: bool) -> Result<(), String> {
+    let temp_dir = file.parent().unwrap_or_else(|| Path::new("."));
+    let candidates = if let Some(cc) = std::env::var_os("CC") {
+        vec![cc]
+    } else {
+        ["cc", "clang", "gcc", "cl"]
+            .into_iter()
+            .map(Into::into)
+            .collect()
+    };
+    for compiler in candidates {
+        let name = Path::new(&compiler)
+            .file_stem()
+            .unwrap_or_default()
+            .to_string_lossy();
+        let mut command = Command::new(&compiler);
+        command.current_dir(temp_dir);
+        if name.eq_ignore_ascii_case("cl") {
+            command.arg("/nologo").arg("/std:c11").arg("/O2");
+            if library {
+                command.arg("/LD");
+            }
+            command.arg(file).arg(format!("/Fe:{}", absolute.display()));
+        } else {
+            command.arg("-std=c11").arg("-O2");
+            if library {
+                command.arg("-shared").arg("-fPIC");
+            }
+            command.arg(file).arg("-o").arg(absolute);
+        }
+        match command.output() {
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
+            Err(e) => return Err(format!("Could not start C compiler: {e}")),
+            Ok(result) if result.status.success() => return Ok(()),
+            Ok(result) => {
+                return Err(format!(
+                    "C compiler failed:\n{}{}",
+                    String::from_utf8_lossy(&result.stdout),
+                    String::from_utf8_lossy(&result.stderr)
+                ))
+            }
+        }
+    }
+    msvc_compile(file, absolute, library)
+}
+
+fn temp_c_file(code: &str) -> Result<(TempDir, PathBuf), String> {
+    let stamp = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|e| e.to_string())?
+        .as_nanos();
+    let dir = std::env::temp_dir().join(format!("rutter-c-{}-{stamp}", std::process::id()));
+    std::fs::create_dir(&dir).map_err(|e| e.to_string())?;
+    let temp = TempDir(dir);
+    let file = temp.0.join("program.c");
+    std::fs::write(&file, code).map_err(|e| e.to_string())?;
+    Ok((temp, file))
 }
 
 pub fn build(
@@ -386,15 +625,7 @@ pub fn build(
         std::fs::write(&output, code).map_err(|e| e.to_string())?;
         return Ok(output);
     }
-    let stamp = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map_err(|e| e.to_string())?
-        .as_nanos();
-    let dir = std::env::temp_dir().join(format!("rutter-c-{}-{stamp}", std::process::id()));
-    std::fs::create_dir(&dir).map_err(|e| e.to_string())?;
-    let temp = TempDir(dir);
-    let file = temp.0.join("program.c");
-    std::fs::write(&file, code).map_err(|e| e.to_string())?;
+    let (_temp, file) = temp_c_file(&code)?;
     let absolute = if output.is_absolute() {
         output.clone()
     } else {
@@ -402,48 +633,39 @@ pub fn build(
             .map_err(|e| e.to_string())?
             .join(&output)
     };
-    let candidates = if let Some(cc) = std::env::var_os("CC") {
-        vec![cc]
-    } else {
-        ["cc", "clang", "gcc", "cl"]
-            .into_iter()
-            .map(Into::into)
-            .collect()
-    };
-    for compiler in candidates {
-        let name = Path::new(&compiler)
+    compile_c(&file, &absolute, false)?;
+    Ok(output)
+}
+
+pub fn build_library(
+    program: &Program,
+    source: &str,
+    output: Option<&str>,
+) -> Result<PathBuf, String> {
+    let code = generate_library(program)?;
+    let output = output.map(PathBuf::from).unwrap_or_else(|| {
+        let stem = Path::new(source)
             .file_stem()
             .unwrap_or_default()
             .to_string_lossy();
-        let mut command = Command::new(&compiler);
-        command.current_dir(&temp.0);
-        if name.eq_ignore_ascii_case("cl") {
-            command
-                .arg("/nologo")
-                .arg("/std:c11")
-                .arg("/O2")
-                .arg(&file)
-                .arg(format!("/Fe:{}", absolute.display()));
-        } else {
-            command
-                .arg("-std=c11")
-                .arg("-O2")
-                .arg(&file)
-                .arg("-o")
-                .arg(&absolute);
-        }
-        match command.output() {
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => continue,
-            Err(e) => return Err(format!("Could not start C compiler: {e}")),
-            Ok(result) if result.status.success() => return Ok(output),
-            Ok(result) => {
-                return Err(format!(
-                    "C compiler failed:\n{}{}",
-                    String::from_utf8_lossy(&result.stdout),
-                    String::from_utf8_lossy(&result.stderr)
-                ))
-            }
-        }
+        Path::new(source).with_file_name(format!(
+            "{}{}{}",
+            std::env::consts::DLL_PREFIX,
+            stem,
+            std::env::consts::DLL_SUFFIX
+        ))
+    });
+    if output.exists() {
+        return Err(format!("Output already exists: {}", output.display()));
     }
-    Err("No C compiler found. Set CC to a C11 compiler or use a developer command prompt.".into())
+    let (_temp, file) = temp_c_file(&code)?;
+    let absolute = if output.is_absolute() {
+        output.clone()
+    } else {
+        std::env::current_dir()
+            .map_err(|e| e.to_string())?
+            .join(&output)
+    };
+    compile_c(&file, &absolute, true)?;
+    Ok(output)
 }

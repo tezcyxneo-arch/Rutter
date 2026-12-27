@@ -264,8 +264,11 @@ fn main() {
 ## Backends
 
 - `rutter run` executes bytecode in the built-in VM.
-- `rutter build` generates Rust source and invokes `rustc` for a native
-  executable.
+- `rutter build` packages the standalone Rutter VM runtime with compiled
+  bytecode appended, without invoking `rustc` or another compiler. Executing
+  the built file runs the embedded bytecode directly.
+- `rutter build-lib` compiles scalar functions to a C ABI shared library using
+  the C backend.
 - `rutter emit-c` / `rutter build-c` target a C11 scalar subset with runtime
   helpers for checked arithmetic and shifts (`rtr_shl`/`rtr_shr`).
 - `rutter build-js` targets a JavaScript subset (BigInt integers, exported

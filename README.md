@@ -60,9 +60,14 @@ Browse [language examples](examples/) for functions, collections, ownership, str
 | Command | Output | Requirements |
 | --- | --- | --- |
 | `rutter run file.rt` | Runs bytecode in the VM | Compiler executable |
-| `rutter build file.rt` | Native executable through generated Rust | `rustc` |
+| `rutter build file.rt` | Standalone executable with embedded VM bytecode | Compiler executable only |
 | `rutter emit-c file.rt output.c` | Standalone C11 source | Compiler executable |
 | `rutter build-c file.rt output.exe` | Native executable through C11 | C compiler and linker |
+| `rutter build-lib file.rt` | C ABI shared library (scalar exports) | C compiler and linker |
+
+`rutter build` does not invoke `rustc` or maintain generated Rust code. It packages the current Rutter VM runtime with the compiled bytecode appended, so the output runs directly in the embedded runtime without parsing or compiling again at startup. Use `rutter run` for the same bytecode without creating a file.
+
+For the C backend, from a Windows Developer Command Prompt with MSVC available (the compiler also discovers Visual Studio Build Tools automatically via `vswhere`):
 
 For example, from a Windows Developer Command Prompt with MSVC available:
 
@@ -76,7 +81,7 @@ The C backend supports integer, Boolean and string values, functions, conditiona
 
 ## Package management
 
-[`rut`](https://github.com/tezcyxneo-arch/rut) 1.0 is the separately maintained Rutter package manager. It provides project creation, dependency installation, updates, removal, inspection, locking and compiler commands.
+[`rut`](https://github.com/tezcyxneo-arch/rut) 1.1 is the separately maintained Rutter package manager. It provides project creation, dependency installation, updates, removal, inspection, locking and compiler commands (including `build-lib` and `build-js`). Project `rut build` uses the compiler's rustc-free embedded-bytecode bundler.
 
 After installing `rut` and `rutter` on your PATH:
 
@@ -118,8 +123,8 @@ See [Projects](Projects/README.md) for the Snake and HelloWorld applications and
 
 ## Current capabilities and limits
 
-- The Rust native backend requires `rustc`. The C backend covers a smaller scalar subset.
-- C ABI calls support selected types. Rust libraries need compatible C exports. The Python bridge requires Python and launches a process per call.
+- `rutter build` produces a standalone executable that embeds the VM and compiled bytecode; no `rustc` or other external compiler is invoked. `rutter build-c` and `rutter build-lib` use the optional C backend, which covers a smaller scalar subset and requires a C compiler.
+- C ABI calls support selected scalar/string types (up to 3 parameters). Shared libraries need compatible C exports. The Python bridge requires Python and launches a process per call.
 - `http_get` supports `http://` and `https://` text responses.
 - `verify` supports formal symbolic proof (`rutter verify <file.rt> <fn>`) and bounded exhaustive checking (`rutter verify <file.rt> <fn> <min> <max>`). It does not prove compiler correctness.
 

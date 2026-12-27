@@ -1,9 +1,11 @@
 mod ast;
+mod bundle;
 mod c_backend;
 mod check;
 mod compile;
 mod contracts;
 mod error;
+mod ffi;
 mod generics;
 mod js;
 mod json_runtime;
@@ -33,7 +35,7 @@ USAGE
   rutter run <file.rt>                      Check and run a program
   rutter check <file.rt>                    Check types and ownership
   rutter verify <file.rt> <fn> [min max]      Prove contracts (or check a range)
-  rutter build <file.rt> [output]           Build a native executable
+  rutter build <file.rt> [output]           Build a standalone bundled executable
   rutter emit-c <file.rt> [output.c]         Generate standalone C11 source
   rutter build-c <file.rt> [output]         Build with a C11 compiler
   rutter build-js <file.rt> [output]         Generate JavaScript
@@ -151,6 +153,21 @@ fn load_mods(
 }
 
 fn main() -> ExitCode {
+    if let Some(embedded) = bundle::load_embedded() {
+        return match embedded {
+            Ok(compiled) => match vm::run(&compiled) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(msg) => {
+                    eprintln!("Runtime error: {}", msg);
+                    ExitCode::FAILURE
+                }
+            },
+            Err(msg) => {
+                eprintln!("Error: {}", msg);
+                ExitCode::FAILURE
+            }
+        };
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.is_empty() {
         print!("{}", usage());
@@ -535,15 +552,6 @@ fn run_pipeline(
     if let Err(e) = check::check_program(&program) {
         return fail_source(&e, &loaded, path);
     }
-    if execute && build.is_none() && program.fns.iter().any(|f| f.external.is_some()) {
-        return match native::run_external(&program, path) {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(e) => {
-                eprintln!("Runtime error: {}", e);
-                ExitCode::FAILURE
-            }
-        };
-    }
     if let Some((output, library, overwrite, opt)) = build {
         if opt == 254 {
             return match c_backend::build(&program, path, output, library) {
@@ -569,7 +577,23 @@ fn run_pipeline(
                 }
             };
         }
-        return match native::build(&program, path, output, library, overwrite, opt) {
+        if library {
+            return match c_backend::build_library(&program, path, output) {
+                Ok(path) => {
+                    println!("Created: {}", path.display());
+                    ExitCode::SUCCESS
+                }
+                Err(msg) => {
+                    eprintln!("Compilation error: {}", msg);
+                    ExitCode::FAILURE
+                }
+            };
+        }
+        let compiled = match compile::compile(&program) {
+            Ok(c) => c,
+            Err(e) => return fail_source(&e, &loaded, path),
+        };
+        return match native::build(&compiled, path, output, overwrite, opt) {
             Ok(path) => {
                 println!("Created: {}", path.display());
                 ExitCode::SUCCESS
