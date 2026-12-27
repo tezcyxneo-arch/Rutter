@@ -157,6 +157,10 @@ pub fn is_builtin(name: &str) -> bool {
             | "to_float"
             | "abs"
             | "sqrt"
+            | "exp"
+            | "ln"
+            | "sin"
+            | "cos"
             | "floor"
             | "ceil"
             | "round"
@@ -3568,7 +3572,7 @@ impl<'a> FnChecker<'a> {
                     )),
                 }
             }
-            "relu" | "sigmoid" | "tanh" => {
+            "relu" | "sigmoid" | "tanh" | "exp" | "ln" | "sin" | "cos" => {
                 require_argc(name, args, 1, pos)?;
                 let t = self.check_expr(&args[0], Some(&Type::Float))?;
                 let t = self.info.deref(&t).clone();

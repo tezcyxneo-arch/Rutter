@@ -63,46 +63,11 @@ fn mse_loss_forward(m: &MSELoss, pred: &List[Float], target: &List[Float]) -> Fl
 }
 
 fn exp_approx(x: Float) -> Float {
-    let mut v = x;
-    if v > 20.0 {
-        v = 20.0;
-    }
-    if v < -20.0 {
-        v = -20.0;
-    }
-    let mut term = 1.0;
-    let mut sum = 1.0;
-    let mut n = 1;
-    while n < 30 {
-        term = term * v / to_float(n);
-        sum = sum + term;
-        n = n + 1;
-    }
-    if sum < 0.0000000001 {
-        return 0.0000000001;
-    }
-    return sum;
+    return exp(x);
 }
 
 fn log_approx(x: Float) -> Float {
-    let mut v = x;
-    if v < 0.0000000001 {
-        v = 0.0000000001;
-    }
-    let mut y = 0.0;
-    if v > 1.0 {
-        y = 1.0;
-    }
-    if v < 1.0 {
-        y = -1.0;
-    }
-    let mut i = 0;
-    while i < 30 {
-        let ey = exp_approx(y);
-        y = y - (ey - v) / ey;
-        i = i + 1;
-    }
-    return y;
+    return ln(x);
 }
 
 fn log_softmax_list(xs: &List[Float]) -> List[Float] {

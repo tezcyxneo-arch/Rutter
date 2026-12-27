@@ -54,16 +54,7 @@ fn leaky_relu(features: &List[Float], alpha: Float) -> List[Float] {
 
 // tf.nn.elu (simplified for x>=0 / x<0; uses approx for exp via limited series)
 fn approx_exp(x: Float) -> Float {
-    // Taylor series around 0, reasonable for small |x|
-    let mut term = 1.0;
-    let mut sum = 1.0;
-    let mut n = 1;
-    while n < 20 {
-        term = term * x / to_float(n);
-        sum = sum + term;
-        n = n + 1;
-    }
-    return sum;
+    return exp(x);
 }
 
 fn elu_scalar(x: Float, alpha: Float) -> Float {

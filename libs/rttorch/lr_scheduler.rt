@@ -65,15 +65,7 @@ fn cosine_annealing_lr_create(base_lr: Float, t_max: Int, eta_min: Float) -> Cos
 }
 
 fn cos_approx(x: Float) -> Float {
-    let mut term = 1.0;
-    let mut sum = 1.0;
-    let mut n = 1;
-    while n < 12 {
-        term = term * (-1.0) * x * x / to_float((2 * n - 1) * (2 * n));
-        sum = sum + term;
-        n = n + 1;
-    }
-    return sum;
+    return cos(x);
 }
 
 fn cosine_annealing_lr_get_lr(s: &CosineAnnealingLR) -> Float {

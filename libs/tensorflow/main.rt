@@ -200,29 +200,7 @@ fn mean_squared_error(labels: &List[Float], predictions: &List[Float]) -> Float 
 }
 
 fn log_approx(x: Float) -> Float {
-    if x <= 0.0 {
-        return -1000000.0;
-    }
-    let mut y = 0.0;
-    if x > 1.0 {
-        y = 1.0;
-    } else {
-        y = 0.0 - 1.0;
-    }
-    let mut i = 0;
-    while i < 25 {
-        let mut term = 1.0;
-        let mut ey = 1.0;
-        let mut n = 1;
-        while n < 20 {
-            term = term * y / to_float(n);
-            ey = ey + term;
-            n = n + 1;
-        }
-        y = y - (ey - x) / ey;
-        i = i + 1;
-    }
-    return y;
+    return ln(x);
 }
 
 fn binary_crossentropy(labels: &List[Float], predictions: &List[Float]) -> Float {

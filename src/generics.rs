@@ -207,7 +207,7 @@ fn infer_expr_type(
             }
             match name.as_str() {
                 "len" | "to_int" | "unix_ms" => Some(Type::Int),
-                "to_float" | "sqrt" => Some(Type::Float),
+                "to_float" | "sqrt" | "exp" | "ln" | "sin" | "cos" => Some(Type::Float),
                 "str" | "json_field" | "http_get" => Some(Type::Str),
                 "abs" => args
                     .first()

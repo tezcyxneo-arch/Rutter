@@ -132,11 +132,7 @@ fn cosine_lr_init(config: &CosineAnnealingLrSchedulerConfig) -> CosineAnnealingL
 }
 
 fn approx_cos(x: Float) -> Float {
-    // Taylor: cos(x) ~ 1 - x^2/2 + x^4/24 - x^6/720
-    let x2 = x * x;
-    let x4 = x2 * x2;
-    let x6 = x4 * x2;
-    return 1.0 - x2 / 2.0 + x4 / 24.0 - x6 / 720.0;
+    return cos(x);
 }
 
 fn cosine_lr_step(sched: &CosineAnnealingLrScheduler) -> Float {

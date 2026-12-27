@@ -2,76 +2,11 @@
 // Activation functions and activation registry helpers.
 
 fn exp_approx(x: Float) -> Float {
-    if x > 20.0 {
-        return 485165195.0;
-    }
-    if x < -20.0 {
-        return 0.0;
-    }
-    let mut n = 0;
-    let mut val = x;
-    while val > 1.0 {
-        val = val - 1.0;
-        n = n + 1;
-    }
-    while val < 0.0 {
-        val = val + 1.0;
-        n = n - 1;
-    }
-    let mut term = 1.0;
-    let mut sum = 1.0;
-    let mut k = 1;
-    while k < 20 {
-        term = term * val / to_float(k);
-        sum = sum + term;
-        k = k + 1;
-    }
-    let e1 = 2.718281828459045;
-    let mut factor = 1.0;
-    if n >= 0 {
-        let mut i = 0;
-        while i < n {
-            factor = factor * e1;
-            i = i + 1;
-        }
-    } else {
-        let mut i = 0;
-        let m = 0 - n;
-        while i < m {
-            factor = factor / e1;
-            i = i + 1;
-        }
-    }
-    return sum * factor;
+    return exp(x);
 }
 
 fn ln_approx(x: Float) -> Float {
-    // natural log approximation
-    if x <= 0.0 {
-        return 0.0 - 1000000.0;
-    }
-    let mut y = x;
-    let mut k = 0;
-    let e = 2.718281828459045;
-    while y > 2.0 {
-        y = y / e;
-        k = k + 1;
-    }
-    while y < 0.5 {
-        y = y * e;
-        k = k - 1;
-    }
-    let z = (y - 1.0) / (y + 1.0);
-    let z2 = z * z;
-    let mut term = z;
-    let mut sum = z;
-    let mut i = 1;
-    while i < 20 {
-        term = term * z2;
-        sum = sum + term / to_float(2 * i + 1);
-        i = i + 1;
-    }
-    return 2.0 * sum + to_float(k);
+    return ln(x);
 }
 
 fn ln1p_approx(x: Float) -> Float {

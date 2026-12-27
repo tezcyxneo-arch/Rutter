@@ -13,41 +13,9 @@ fn abs_float(x: Float) -> Float {
     return x;
 }
 
-fn exp(x: Float) -> Float {
-    // Taylor series approximation for exp(x)
-    let mut term = 1.0;
-    let mut sum = 1.0;
-    let mut i = 1;
-    while i < 30 {
-        term = term * x / to_float(i);
-        sum = sum + term;
-        i = i + 1;
-    }
-    return sum;
-}
 
 fn log(x: Float) -> Float {
-    // Natural log via Newton steps on exp(y)-x = 0
-    if x <= 0.0 {
-        return 0.0 - 999999.0;
-    }
-    let mut y = 0.0;
-    if x > 1.5 {
-        y = 1.0;
-    }
-    if x > 4.0 {
-        y = 2.0;
-    }
-    if x > 10.0 {
-        y = 2.5;
-    }
-    let mut k = 0;
-    while k < 30 {
-        let ey = exp(y);
-        y = y - (ey - x) / ey;
-        k = k + 1;
-    }
-    return y;
+    return ln(x);
 }
 
 // --- scalar primitives (mirror lax scalar semantics) ---
@@ -130,31 +98,11 @@ fn lax_log(x: Float) -> Float {
 }
 
 fn lax_sin(x: Float) -> Float {
-    // Taylor series, source concept: lax.sin
-    let mut term = x;
-    let mut sum = x;
-    let mut i = 1;
-    while i < 12 {
-        let n = to_float(2 * i) * to_float(2 * i + 1);
-        term = 0.0 - term * x * x / n;
-        sum = sum + term;
-        i = i + 1;
-    }
-    return sum;
+    return sin(x);
 }
 
 fn lax_cos(x: Float) -> Float {
-    // Taylor series, source concept: lax.cos
-    let mut term = 1.0;
-    let mut sum = 1.0;
-    let mut i = 1;
-    while i < 12 {
-        let n = to_float(2 * i - 1) * to_float(2 * i);
-        term = 0.0 - term * x * x / n;
-        sum = sum + term;
-        i = i + 1;
-    }
-    return sum;
+    return cos(x);
 }
 
 // --- comparison primitives (return Bool, like lax.eq/lt/gt) ---

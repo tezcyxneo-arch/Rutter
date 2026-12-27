@@ -1,44 +1,9 @@
 // rttorch/special.rt
 // Ported concepts from torch/special (selected special functions).
 
-fn exp(x: Float) -> Float {
-    let mut v = x;
-    if v > 20.0 {
-        v = 20.0;
-    }
-    if v < -20.0 {
-        v = -20.0;
-    }
-    let mut term = 1.0;
-    let mut sum = 1.0;
-    let mut n = 1;
-    while n < 40 {
-        term = term * v / to_float(n);
-        sum = sum + term;
-        n = n + 1;
-    }
-    return sum;
-}
 
 fn log(x: Float) -> Float {
-    let mut v = x;
-    if v < 0.0000000001 {
-        v = 0.0000000001;
-    }
-    let mut y = 0.0;
-    if v > 1.0 {
-        y = 1.0;
-    }
-    if v < 1.0 {
-        y = -1.0;
-    }
-    let mut i = 0;
-    while i < 40 {
-        let ey = exp(y);
-        y = y - (ey - v) / ey;
-        i = i + 1;
-    }
-    return y;
+    return ln(x);
 }
 
 fn softplus(x: Float) -> Float {

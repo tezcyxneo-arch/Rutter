@@ -2,42 +2,11 @@
 // Source: https://github.com/huggingface/candle (candle-nn/src/ops.rs)
 
 fn exp_approx(x: Float) -> Float {
-    let mut term = 1.0;
-    let mut sumv = 1.0;
-    let mut k = 1;
-    while k < 30 {
-        term = term * x / to_float(k);
-        sumv = sumv + term;
-        k = k + 1;
-    }
-    return sumv;
+    return exp(x);
 }
 
 fn log_approx(x: Float) -> Float {
-    if x <= 0.0 {
-        return -1000000000.0;
-    }
-    let mut g = x - 1.0;
-    if g > 2.0 {
-        g = 2.0;
-    }
-    if g < -0.999 {
-        g = -0.999;
-    }
-    let mut iter = 0;
-    while iter < 25 {
-        let mut term = 1.0;
-        let mut ey = 1.0;
-        let mut k = 1;
-        while k < 25 {
-            term = term * g / to_float(k);
-            ey = ey + term;
-            k = k + 1;
-        }
-        g = g - 1.0 + x / ey;
-        iter = iter + 1;
-    }
-    return g;
+    return ln(x);
 }
 
 fn gelu(xs: &List[Float]) -> List[Float] {

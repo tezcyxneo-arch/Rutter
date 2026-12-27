@@ -124,32 +124,9 @@ fn log_loss_binary(y_true: &List[Int], y_prob: &List[Float]) -> Float {
     return total / to_float(n);
 }
 
-fn ln(x: Float) -> Float {
-    // Natural log approximation using Newton's method on exp(y)=x.
-    if x <= 0.0 {
-        return -999999999.0;
-    }
-    let mut y = 0.0;
-    let mut k = 0;
-    while k < 40 {
-        let ey = exp_approx(y);
-        y = y - (ey - x) / ey;
-        k = k + 1;
-    }
-    return y;
-}
 
 fn exp_approx(x: Float) -> Float {
-    // Taylor series for exp(x)
-    let mut term = 1.0;
-    let mut sum = 1.0;
-    let mut i = 1;
-    while i < 40 {
-        term = term * x / to_float(i);
-        sum = sum + term;
-        i = i + 1;
-    }
-    return sum;
+    return exp(x);
 }
 
 fn mean_absolute_error(y_true: &List[Float], y_pred: &List[Float]) -> Float {

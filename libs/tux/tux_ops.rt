@@ -172,6 +172,28 @@ fn tux_parse_floats(parts: &List[Str], start: Int) -> List[Float] {
     return out;
 }
 
+// First argument after "matvec" is the row count; the rest are the rows.
+fn tux_matvec(parts: &List[Str], x: &List[Float]) -> List[Float] {
+    let rows = to_int(clone(parts[1]));
+    let cols = len(x);
+    if len(parts) - 2 != rows * cols {
+        panic("tux: matvec shape does not match the input");
+    }
+    let mut out: List[Float] = [];
+    let mut r = 0;
+    while r < rows {
+        let mut total = 0.0;
+        let mut c = 0;
+        while c < cols {
+            total = total + to_float(clone(parts[2 + r * cols + c])) * x[c];
+            c += 1;
+        }
+        push(out, total);
+        r += 1;
+    }
+    return out;
+}
+
 fn tux_exec_line(line: Str, stack: &mut List[List[Float]], memory: &mut HashMap[Str, List[Float]]) {
     let parts = str_split(line, " ");
     let op = clone(parts[0]);
@@ -211,6 +233,10 @@ fn tux_exec_line(line: Str, stack: &mut List[List[Float]], memory: &mut HashMap[
             kind = 3;
         }
         let r = tux_vec_unary(&a, kind);
+        push(stack, r);
+    } else if op == "matvec" {
+        let x = pop(stack);
+        let r = tux_matvec(&parts, &x);
         push(stack, r);
     } else if op == "dot" {
         let b = pop(stack);

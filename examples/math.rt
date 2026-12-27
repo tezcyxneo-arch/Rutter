@@ -1,0 +1,23 @@
+// exp, ln, sin and cos are built in. Each check compares with a reference value.
+
+fn close(a: Float, b: Float) -> Bool {
+    let mut d = a - b;
+    if d < 0.0 {
+        d = 0.0 - d;
+    }
+    let mut scale = b;
+    if scale < 0.0 {
+        scale = 0.0 - scale;
+    }
+    return d <= scale * 0.000000001 + 0.000000000000000001;
+}
+
+fn main() {
+    assert(close(exp(-30.0), 0.00000000000009357622968840175));
+    assert(close(exp(10.0), 22026.465794806718));
+    assert(close(ln(1000.0), 6.907755278982137));
+    assert(close(ln(0.000001), -13.815510557964274));
+    assert(close(sin(10.0), -0.5440211108893698));
+    assert(close(cos(6.0), 0.960170286650366));
+    println("ok");
+}

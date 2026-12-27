@@ -283,3 +283,5 @@ Compiler/runtime diagnostics are designed to be actionable:
 - `help:` hint when a common fix is known
 
 The goal is Python-like clarity with Rust-like safety.
+
+Math built-ins on `Float`: `sqrt`, `exp`, `ln`, `sin`, `cos`, `pow`, `tanh`, `sigmoid`, `relu`. These names cannot be redefined by user functions.

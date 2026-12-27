@@ -10,38 +10,11 @@ enum Reduction {
 }
 
 fn approx_ln(x: Float) -> Float {
-    // Natural log approximation using Newton steps on exp(y)=x.
-    // Assumes x > 0.
-    let mut y = 0.0;
-    if x <= 0.0 {
-        return -1000000.0;
-    }
-    // crude initial guess
-    let mut v = x;
-    while v > 2.0 {
-        v = v / 2.718281828;
-        y = y + 1.0;
-    }
-    while v < 0.5 {
-        v = v * 2.718281828;
-        y = y - 1.0;
-    }
-    // v is near 1, ln(v) approx (v-1) - (v-1)^2/2 + ...
-    let z = v - 1.0;
-    y = y + z - (z * z) / 2.0 + (z * z * z) / 3.0 - (z * z * z * z) / 4.0;
-    return y;
+    return ln(x);
 }
 
 fn approx_exp(x: Float) -> Float {
-    let mut term = 1.0;
-    let mut sum = 1.0;
-    let mut i = 1;
-    while i < 30 {
-        term = term * x / to_float(i);
-        sum = sum + term;
-        i = i + 1;
-    }
-    return sum;
+    return exp(x);
 }
 
 // Mean squared error loss (mirrors burn-nn MseLoss).

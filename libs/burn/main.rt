@@ -29,42 +29,11 @@ fn copy_shape_from(t: &Tensor) -> List[Int] {
 }
 
 fn approx_exp(x: Float) -> Float {
-    let mut term = 1.0;
-    let mut sum = 1.0;
-    let mut i = 1;
-    while i < 30 {
-        term = term * x / to_float(i);
-        sum = sum + term;
-        i = i + 1;
-    }
-    return sum;
+    return exp(x);
 }
 
 fn approx_ln(x: Float) -> Float {
-    if x <= 0.0 {
-        return -1000000.0;
-    }
-    let mut y = 0.0;
-    let mut v = x;
-    while v > 2.718281828 {
-        v = v / 2.718281828;
-        y = y + 1.0;
-    }
-    while v < 0.367879441 {
-        v = v * 2.718281828;
-        y = y - 1.0;
-    }
-    let z = (v - 1.0) / (v + 1.0);
-    let z2 = z * z;
-    let mut term = z;
-    let mut sum = z;
-    let mut n = 1;
-    while n < 20 {
-        term = term * z2;
-        sum = sum + term / to_float(2 * n + 1);
-        n = n + 1;
-    }
-    return y + 2.0 * sum;
+    return ln(x);
 }
 
 fn tensor_add(a: &Tensor, b: &Tensor) -> Tensor {

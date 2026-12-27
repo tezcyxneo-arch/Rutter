@@ -1765,6 +1765,10 @@ impl<'a> Vm<'a> {
                                 | Builtin::ToFloat
                                 | Builtin::Abs
                                 | Builtin::Sqrt
+                                | Builtin::Exp
+                                | Builtin::Ln
+                                | Builtin::Sin
+                                | Builtin::Cos
                                 | Builtin::JsonField
                                 | Builtin::ListSlice
                                 | Builtin::ListContains
@@ -1907,6 +1911,22 @@ impl<'a> Vm<'a> {
             Builtin::Sqrt => match args.pop() {
                 Some(Value::Float(f)) if f >= 0.0 => Ok(Value::Float(f.sqrt())),
                 _ => Err("Negative or invalid value for sqrt".into()),
+            },
+            Builtin::Exp => match args.pop() {
+                Some(Value::Float(f)) => Ok(Value::Float(f.exp())),
+                _ => Err("exp expects Float".into()),
+            },
+            Builtin::Ln => match args.pop() {
+                Some(Value::Float(f)) => Ok(Value::Float(f.ln())),
+                _ => Err("ln expects Float".into()),
+            },
+            Builtin::Sin => match args.pop() {
+                Some(Value::Float(f)) => Ok(Value::Float(f.sin())),
+                _ => Err("sin expects Float".into()),
+            },
+            Builtin::Cos => match args.pop() {
+                Some(Value::Float(f)) => Ok(Value::Float(f.cos())),
+                _ => Err("cos expects Float".into()),
             },
             Builtin::Floor => match args.pop() {
                 Some(Value::Float(x)) => Ok(Value::Int(x.floor() as i64)),

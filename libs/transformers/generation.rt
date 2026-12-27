@@ -26,47 +26,7 @@ struct GenerationConfig {
 }
 
 fn exp_approx(x: Float) -> Float {
-    if x > 20.0 {
-        return 485165195.0;
-    }
-    if x < -20.0 {
-        return 0.0;
-    }
-    let mut n = 0;
-    let mut val = x;
-    while val > 1.0 {
-        val = val - 1.0;
-        n = n + 1;
-    }
-    while val < 0.0 {
-        val = val + 1.0;
-        n = n - 1;
-    }
-    let mut term = 1.0;
-    let mut sum = 1.0;
-    let mut k = 1;
-    while k < 20 {
-        term = term * val / to_float(k);
-        sum = sum + term;
-        k = k + 1;
-    }
-    let e1 = 2.718281828459045;
-    let mut factor = 1.0;
-    if n >= 0 {
-        let mut i = 0;
-        while i < n {
-            factor = factor * e1;
-            i = i + 1;
-        }
-    } else {
-        let mut i = 0;
-        let m = 0 - n;
-        while i < m {
-            factor = factor / e1;
-            i = i + 1;
-        }
-    }
-    return sum * factor;
+    return exp(x);
 }
 
 fn generation_config_greedy() -> GenerationConfig {

@@ -37,32 +37,7 @@ fn categorical(probs: List[Float]) -> Categorical {
 }
 
 fn log_approx(x: Float) -> Float {
-    let mut v = x;
-    if v < 0.0000000001 {
-        v = 0.0000000001;
-    }
-    let mut y = 0.0;
-    if v > 1.0 {
-        y = 1.0;
-    }
-    if v < 1.0 {
-        y = -1.0;
-    }
-    let mut i = 0;
-    while i < 30 {
-        // exp approx
-        let mut term = 1.0;
-        let mut sum = 1.0;
-        let mut n = 1;
-        while n < 30 {
-            term = term * y / to_float(n);
-            sum = sum + term;
-            n = n + 1;
-        }
-        y = y - (sum - v) / sum;
-        i = i + 1;
-    }
-    return y;
+    return ln(x);
 }
 
 fn normal_log_prob(d: &Normal, x: Float) -> Float {

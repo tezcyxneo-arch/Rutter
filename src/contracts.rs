@@ -34,7 +34,16 @@ fn predicate(expr: &Expr, params: &HashSet<String>, post: bool) -> Result<Expr, 
         Expr::Call { name, args, pos } => {
             if !matches!(
                 name.as_str(),
-                "len" | "str" | "abs" | "sqrt" | "to_int" | "to_float"
+                "len"
+                    | "str"
+                    | "abs"
+                    | "sqrt"
+                    | "exp"
+                    | "ln"
+                    | "sin"
+                    | "cos"
+                    | "to_int"
+                    | "to_float"
             ) {
                 return Err(Error::at(
                     "Contracts can only use side-effect-free built-in functions",

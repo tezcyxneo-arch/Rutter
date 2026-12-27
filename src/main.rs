@@ -83,7 +83,7 @@ fn load_mods(
             Some(p) => format!("{}:{}: {}", p.line, p.col, e.message),
             None => e.message.clone(),
         })?;
-        let mut sub = parser::parse(tokens).map_err(|e| match e.pos {
+        let sub = parser::parse(tokens).map_err(|e| match e.pos {
             Some(p) => format!("{}:{}: {}", p.line, p.col, e.message),
             None => e.message.clone(),
         })?;
@@ -91,9 +91,8 @@ fn load_mods(
         let sub_base = path.clone();
         // merge nested mods into queue (resolve relative to sub_base)
         // load nested modules now
-        let mut nested_seen = seen.clone();
         // handle nested by temporarily swapping
-        let mut nested_program = ast::Program {
+        let nested_program = ast::Program {
             fns: vec![],
             structs: vec![],
             enums: vec![],

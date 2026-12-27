@@ -70,29 +70,11 @@ fn tfidf_transformer_new() -> TfidfTransformer {
 }
 
 fn _ln(x: Float) -> Float {
-    if x <= 0.0 {
-        return -999999999.0;
-    }
-    let mut y = 0.0;
-    let mut k = 0;
-    while k < 50 {
-        let ey = _exp(y);
-        y = y - (ey - x) / ey;
-        k = k + 1;
-    }
-    return y;
+    return ln(x);
 }
 
 fn _exp(x: Float) -> Float {
-    let mut term = 1.0;
-    let mut sum = 1.0;
-    let mut i = 1;
-    while i < 50 {
-        term = term * x / to_float(i);
-        sum = sum + term;
-        i = i + 1;
-    }
-    return sum;
+    return exp(x);
 }
 
 fn tfidf_transformer_fit(model: TfidfTransformer, counts_flat: &List[Int], n_docs: Int, n_terms: Int) -> TfidfTransformer {
