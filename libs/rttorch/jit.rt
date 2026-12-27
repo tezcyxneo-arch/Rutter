@@ -5,30 +5,30 @@
 struct ScriptModule {
     name: Str
     optimized: Bool
-
 }
+
 fn script(name: Str) -> ScriptModule {
     // torch.jit.script stub
     return ScriptModule { name: name, optimized: false };
-
 }
+
 fn trace(name: Str) -> ScriptModule {
     // torch.jit.trace stub
     return ScriptModule { name: name, optimized: false };
-
 }
+
 fn freeze(m: &ScriptModule) -> ScriptModule {
     return ScriptModule { name: clone(m.name), optimized: true };
-
 }
+
 fn save(m: &ScriptModule) -> Str {
     return "jit::saved(" + m.name + ")";
-
 }
+
 fn load(name: Str) -> ScriptModule {
     return ScriptModule { name: name, optimized: true };
-
 }
+
 fn main() {
     print("== rttorch.jit demo ==");
     let m = script("model");
@@ -38,5 +38,4 @@ fn main() {
     print("save:", save(&f));
     let l = load("model");
     print("loaded:", l.name);
-
 }

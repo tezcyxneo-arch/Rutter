@@ -5,27 +5,27 @@
 struct AIMessageLike {
     content: Str
     model_name: Str
-
 }
+
 struct FakeListChatModel {
     model_name: Str
     responses: List[Str]
     cursor: Int
-
 }
+
 struct ChatPromptValue {
     text: Str
-
 }
+
 fn ai_message(content: Str, model_name: Str) -> AIMessageLike {
     return AIMessageLike { content: content, model_name: model_name };
-
 }
+
 fn fake_list_chat_model(model_name: Str, responses: List[Str]) -> FakeListChatModel {
     // Mirrors FakeListChatModel(responses=[...]) used in tests/examples.
     return FakeListChatModel { model_name: model_name, responses: responses, cursor: 0 };
-
 }
+
 fn fake_chat_invoke(model: &mut FakeListChatModel, prompt: Str) -> AIMessageLike {
     // Mirrors BaseChatModel.invoke(...) -> BaseMessage/AIMessage.
     // Cycles through preset responses; falls back to echo.
@@ -36,13 +36,13 @@ fn fake_chat_invoke(model: &mut FakeListChatModel, prompt: Str) -> AIMessageLike
     let text = model.responses[idx];
     model.cursor = model.cursor + 1;
     return ai_message(text, clone(model.model_name));
-
 }
+
 fn chat_model_invoke_text(model_name: Str, prompt: Str) -> AIMessageLike {
     // Simple deterministic stand-in for a real chat model.
     return ai_message("[" + model_name + "] " + prompt, model_name);
-
 }
+
 fn format_messages_as_prompt(roles: &List[Str], contents: &List[Str]) -> Str {
     // Mirrors simple prompt formatting from message list.
     let mut out = "";
@@ -55,17 +55,17 @@ fn format_messages_as_prompt(roles: &List[Str], contents: &List[Str]) -> Str {
         i = i + 1;
     }
     return out;
-
 }
+
 fn chat_prompt_value(text: Str) -> ChatPromptValue {
     return ChatPromptValue { text: text };
-
 }
+
 fn prompt_value_to_string(pv: &ChatPromptValue) -> Str {
     // Mirrors PromptValue.to_string()
     return clone(pv.text);
-
 }
+
 fn main() {
     print("== LangChain chat_models port ==");
 
@@ -90,5 +90,4 @@ fn main() {
     let r2 = fake_chat_invoke(&mut model, "Another question");
     print("ai2:");
     print(r2.content);
-
 }

@@ -11,8 +11,8 @@ struct TensorState {
     data: List[Float]
     rows: Int
     cols: Int
-
 }
+
 struct StateDict {
     names: List[Str]
     offsets: List[Int]
@@ -20,12 +20,12 @@ struct StateDict {
     rows: List[Int]
     cols: List[Int]
     data: List[Float]
-
 }
+
 fn tensor_state(name: Str, data: List[Float], rows: Int, cols: Int) -> TensorState {
     return TensorState { name: name, data: data, rows: rows, cols: cols };
-
 }
+
 fn state_dict_new() -> StateDict {
     let mut names: List[Str] = [];
     let mut offsets: List[Int] = [];
@@ -34,8 +34,8 @@ fn state_dict_new() -> StateDict {
     let mut cols: List[Int] = [];
     let mut data: List[Float] = [];
     return StateDict { names: names, offsets: offsets, lengths: lengths, rows: rows, cols: cols, data: data };
-
 }
+
 fn append_entry(names: &mut List[Str], offsets: &mut List[Int], lengths: &mut List[Int], rows: &mut List[Int], cols: &mut List[Int], data: &mut List[Float], entry: &TensorState) {
     push(names, clone(entry.name));
     push(offsets, len(data));
@@ -44,9 +44,9 @@ fn append_entry(names: &mut List[Str], offsets: &mut List[Int], lengths: &mut Li
     push(cols, entry.cols);
     for x in entry.data {
         push(data, x);
-
     }
 }
+
 fn state_dict_set(sd: &StateDict, entry: &TensorState) -> StateDict {
     let mut names: List[Str] = [];
     let mut offsets: List[Int] = [];
@@ -76,12 +76,12 @@ fn state_dict_set(sd: &StateDict, entry: &TensorState) -> StateDict {
         }
         i = i + 1;
     }
-    if ! replaced {
+    if !replaced {
         append_entry(&mut names, &mut offsets, &mut lengths, &mut rows, &mut cols, &mut data, entry);
     }
     return StateDict { names: names, offsets: offsets, lengths: lengths, rows: rows, cols: cols, data: data };
-
 }
+
 fn state_dict_get(sd: &StateDict, name: Str) -> TensorState {
     let mut i = 0;
     while i < len(sd.names) {
@@ -100,20 +100,20 @@ fn state_dict_get(sd: &StateDict, name: Str) -> TensorState {
     }
     let mut empty: List[Float] = [];
     return TensorState { name: name, data: empty, rows: 0, cols: 0 };
-
 }
+
 fn state_dict_keys(sd: &StateDict) -> List[Str] {
     let mut out: List[Str] = [];
     for name in sd.names {
         push(out, clone(name));
     }
     return out;
-
 }
+
 fn state_dict_size(sd: &StateDict) -> Int {
     return len(sd.names);
-
 }
+
 fn save_state_dict(sd: &StateDict) -> Str {
     // Mirrors torch.save semantics conceptually; returns a serialized string.
     let mut s = "state_dict{";
@@ -127,14 +127,14 @@ fn save_state_dict(sd: &StateDict) -> Str {
     }
     s = s + "}";
     return s;
-
 }
+
 fn load_state_dict_placeholder(serialized: Str) -> Str {
     // Placeholder for torch.load; real parsing not implemented.
     // Returns the string back to show round-trip intent.
     return serialized;
-
 }
+
 fn main() {
     print("== rttorch.serialization demo ==");
     let mut sd = state_dict_new();
@@ -149,5 +149,4 @@ fn main() {
     let blob = save_state_dict(&sd);
     print("saved:", blob);
     print("loaded:", load_state_dict_placeholder(blob));
-
 }

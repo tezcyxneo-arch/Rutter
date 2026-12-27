@@ -5,24 +5,24 @@
 struct FakeEmbeddings {
     name: Str
     size: Int
-
 }
+
 struct EmbeddingVector {
     values: List[Float]
-
 }
+
 fn fake_embeddings(size: Int) -> FakeEmbeddings {
     // Mirrors FakeEmbeddings(size=...) / DeterministicFakeEmbedding concept.
     return FakeEmbeddings { name: "FakeEmbeddings", size: size };
-
 }
+
 fn _hash_like(text: Str) -> Int {
     // Deterministic simple hash based on string length and a constant.
     // Rutter lacks char access; we use length as a stable proxy.
     let n = len(text);
     return (n * 31 + 7) % 1000;
-
 }
+
 fn int_to_float(n: Int) -> Float {
     let mut f = 0.0;
     let mut i = 0;
@@ -38,8 +38,8 @@ fn int_to_float(n: Int) -> Float {
         return 0.0 - f;
     }
     return f;
-
 }
+
 fn embed_query(emb: &FakeEmbeddings, text: Str) -> List[Float] {
     // Mirrors Embeddings.embed_query(text) -> list[float]
     let mut out: List[Float] = [];
@@ -53,8 +53,8 @@ fn embed_query(emb: &FakeEmbeddings, text: Str) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn embed_documents(emb: &FakeEmbeddings, texts: &List[Str]) -> List[Float] {
     // Mirrors Embeddings.embed_documents(texts) -> list[list[float]]
     // Rutter has no List[List[Float]]; return flattened vectors with fixed size.
@@ -70,8 +70,8 @@ fn embed_documents(emb: &FakeEmbeddings, texts: &List[Str]) -> List[Float] {
         i = i + 1;
     }
     return flat;
-
 }
+
 fn vector_to_string(vec: &List[Float]) -> Str {
     let mut out = "[";
     let mut i = 0;
@@ -83,8 +83,8 @@ fn vector_to_string(vec: &List[Float]) -> Str {
         i = i + 1;
     }
     return out + "]";
-
 }
+
 fn cosine_similarity(a: &List[Float], b: &List[Float]) -> Float {
     // Mirrors common similarity helper used with embeddings.
     let mut dotp = 0.0;
@@ -102,8 +102,8 @@ fn cosine_similarity(a: &List[Float], b: &List[Float]) -> Float {
         return 0.0;
     }
     return dotp / denom;
-
 }
+
 fn main() {
     print("== LangChain embeddings port ==");
     let emb = fake_embeddings(4);
@@ -122,5 +122,4 @@ fn main() {
     let flat = embed_documents(&emb, &docs);
     print("flat embeddings len:");
     print(len(flat));
-
 }

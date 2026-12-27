@@ -5,24 +5,24 @@
 struct RecordSettings {
     name: Str
     pretty: Bool
-
 }
+
 fn record_settings_new(name: Str) -> RecordSettings {
     return RecordSettings { name: name, pretty: false };
-
 }
+
 struct Record {
     name: Str
     keys: List[Str]
     values: List[Float]
-
 }
+
 fn record_new(name: Str) -> Record {
     let mut keys: List[Str] = [];
     let mut values: List[Float] = [];
     return Record { name: name, keys: keys, values: values };
-
 }
+
 fn record_put(r: &Record, key: Str, value: Float) -> Record {
     let mut keys: List[Str] = [];
     let mut values: List[Float] = [];
@@ -39,13 +39,13 @@ fn record_put(r: &Record, key: Str, value: Float) -> Record {
         }
         i = i + 1;
     }
-    if ! replaced {
+    if !replaced {
         push(keys, key);
         push(values, value);
     }
     return Record { name: clone(r.name), keys: keys, values: values };
-
 }
+
 fn record_get(r: &Record, key: Str) -> Float {
     let mut i = 0;
     while i < len(r.keys) {
@@ -55,16 +55,16 @@ fn record_get(r: &Record, key: Str) -> Float {
         i = i + 1;
     }
     return 0.0;
-
 }
+
 struct CompactRecorder {
     settings: RecordSettings
-
 }
+
 fn compact_recorder_new(name: Str) -> CompactRecorder {
     return CompactRecorder { settings: record_settings_new(name) };
-
 }
+
 fn compact_recorder_record(rec: &CompactRecorder, r: &Record) -> Str {
     // "Serialize" to a simple string (stand-in for msgpack file).
     let mut out = "record:" + clone(rec.settings.name) + "|";
@@ -77,21 +77,21 @@ fn compact_recorder_record(rec: &CompactRecorder, r: &Record) -> Str {
         i = i + 1;
     }
     return out;
-
 }
+
 struct NamedMpkFileRecorder {
     path: Str
-
 }
+
 fn named_mpk_file_recorder_new(path: Str) -> NamedMpkFileRecorder {
     return NamedMpkFileRecorder { path: path };
-
 }
+
 fn named_mpk_file_recorder_save(rec: &NamedMpkFileRecorder, payload: Str) -> Str {
     // Stand-in for saving; return the would-be location.
     return clone(rec.path) + ".mpk <- " + payload;
-
 }
+
 fn main() {
     let mut r = record_new("Linear");
     r = record_put(&r, "weight.0", 0.5);
@@ -106,5 +106,4 @@ fn main() {
 
     let file_rec = named_mpk_file_recorder_new("model");
     print(named_mpk_file_recorder_save(&file_rec, payload));
-
 }

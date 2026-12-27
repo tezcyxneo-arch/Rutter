@@ -187,6 +187,10 @@ pub enum BinOp {
     And,
     Or,
     BitAnd,
+    BitOr,
+    BitXor,
+    Shl,
+    Shr,
 }
 
 impl BinOp {
@@ -206,6 +210,10 @@ impl BinOp {
             BinOp::And => "and",
             BinOp::Or => "or",
             BinOp::BitAnd => "&",
+            BinOp::BitOr => "|",
+            BinOp::BitXor => "^",
+            BinOp::Shl => "<<",
+            BinOp::Shr => ">>",
         }
     }
 }
@@ -316,6 +324,12 @@ pub enum AssignOp {
     Sub,
     Mul,
     Div,
+    Mod,
+    BitAnd,
+    BitOr,
+    BitXor,
+    Shl,
+    Shr,
 }
 
 #[derive(Debug, Clone)]

@@ -11,16 +11,16 @@ fn max_abs(samples: &List[Float]) -> Float {
         }
     }
     return m;
-
 }
+
 fn rescale_audio(samples: &List[Float], scale: Float) -> List[Float] {
     let mut out: List[Float] = [];
     for s in samples {
         push(out, s * scale);
     }
     return out;
-
 }
+
 fn clip_audio(samples: &List[Float], min_v: Float, max_v: Float) -> List[Float] {
     let mut out: List[Float] = [];
     for s in samples {
@@ -34,8 +34,8 @@ fn clip_audio(samples: &List[Float], min_v: Float, max_v: Float) -> List[Float] 
         push(out, v);
     }
     return out;
-
 }
+
 fn zero_crossing_rate(samples: &List[Float]) -> Float {
     if len(samples) <= 1 {
         return 0.0;
@@ -51,13 +51,12 @@ fn zero_crossing_rate(samples: &List[Float]) -> Float {
         i = i + 1;
     }
     return to_float(count) / to_float(len(samples) - 1);
-
 }
+
 fn main() {
     let samples = [0.1, -0.2, 0.3, -0.1, 0.05];
     print("max_abs:", max_abs(&samples));
     print("zcr:", zero_crossing_rate(&samples));
     print("clipped:", clip_audio(&samples, -0.1, 0.1));
     print("rescaled:", rescale_audio(&samples, 2.0));
-
 }

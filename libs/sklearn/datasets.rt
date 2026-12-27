@@ -11,8 +11,8 @@ struct IrisData {
     n_features: Int
     feature_names: List[Str]
     target_names: List[Str]
-
 }
+
 fn load_iris() -> IrisData {
     // Small embedded subset inspired by sklearn.datasets.load_iris.
     // Features: sepal length, sepal width, petal length, petal width (row-major).
@@ -44,15 +44,15 @@ fn load_iris() -> IrisData {
         feature_names: feature_names,
         target_names: target_names
     }
-
 }
+
 struct RegressionData {
     X: List[Float]
     y: List[Float]
     n_samples: Int
     n_features: Int
-
 }
+
 fn make_regression(n_samples: Int, n_features: Int, noise: Float, seed: Int) -> RegressionData {
     // Deterministic linear generator inspired by sklearn.datasets.make_regression.
     // y = X * coef + bias + noise_term
@@ -61,7 +61,6 @@ fn make_regression(n_samples: Int, n_features: Int, noise: Float, seed: Int) -> 
     let mut state = seed;
     if state < 0 {
         state = 0 - state;
-
     }
     let mut j = 0;
     let mut coefs: List[Float] = [];
@@ -73,7 +72,6 @@ fn make_regression(n_samples: Int, n_features: Int, noise: Float, seed: Int) -> 
         }
         push(coefs, c);
         j = j + 1;
-
     }
     let mut i = 0;
     while i < n_samples {
@@ -91,18 +89,17 @@ fn make_regression(n_samples: Int, n_features: Int, noise: Float, seed: Int) -> 
         let noise_term = (to_float((state % 200) - 100) / 100.0) * noise;
         push(y, yi + 0.5 + noise_term);
         i = i + 1;
-
     }
     return RegressionData { X: X, y: y, n_samples: n_samples, n_features: n_features };
-
 }
+
 struct ClassificationData {
     X: List[Float]
     y: List[Int]
     n_samples: Int
     n_features: Int
-
 }
+
 fn make_classification(n_samples: Int, n_features: Int, seed: Int) -> ClassificationData {
     // Deterministic binary classification inspired by sklearn.datasets.make_classification.
     let mut X: List[Float] = [];
@@ -110,7 +107,6 @@ fn make_classification(n_samples: Int, n_features: Int, seed: Int) -> Classifica
     let mut state = seed;
     if state < 0 {
         state = 0 - state;
-
     }
     let mut weights: List[Float] = [];
     let mut j = 0;
@@ -121,7 +117,6 @@ fn make_classification(n_samples: Int, n_features: Int, seed: Int) -> Classifica
         }
         push(weights, w);
         j = j + 1;
-
     }
     let mut i = 0;
     while i < n_samples {
@@ -140,18 +135,17 @@ fn make_classification(n_samples: Int, n_features: Int, seed: Int) -> Classifica
         }
         push(y, label);
         i = i + 1;
-
     }
     return ClassificationData { X: X, y: y, n_samples: n_samples, n_features: n_features };
-
 }
+
 struct DiabetesData {
     data: List[Float]
     target: List[Float]
     n_samples: Int
     n_features: Int
-
 }
+
 fn load_diabetes() -> DiabetesData {
     // Tiny diabetes-like subset inspired by sklearn.datasets.load_diabetes.
     // 10 samples x 3 features (row-major) for a lightweight demo.
@@ -169,8 +163,8 @@ fn load_diabetes() -> DiabetesData {
     ];
     let target = [151.0, 75.0, 141.0, 206.0, 135.0, 97.0, 138.0, 63.0, 110.0, 310.0];
     return DiabetesData { data: data, target: target, n_samples: 10, n_features: 3 };
-
 }
+
 fn main() {
     print("=== sklearn.datasets demo ===");
     let iris = load_iris();
@@ -191,5 +185,4 @@ fn main() {
     let diabetes = load_diabetes();
     print("diabetes.n_samples=" + str(diabetes.n_samples));
     print("diabetes.target0=" + str(diabetes.target[0]));
-
 }

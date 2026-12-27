@@ -5,19 +5,19 @@
 struct LayerNormConfig {
     d_model: Int
     epsilon: Float
-
 }
+
 fn layer_norm_config_new(d_model: Int) -> LayerNormConfig {
     return LayerNormConfig { d_model: d_model, epsilon: 0.00001 };
-
 }
+
 struct LayerNorm {
     gamma: List[Float]
     beta: List[Float]
     epsilon: Float
     d_model: Int
-
 }
+
 fn layer_norm_init(config: &LayerNormConfig) -> LayerNorm {
     let mut gamma: List[Float] = [];
     let mut beta: List[Float] = [];
@@ -28,8 +28,8 @@ fn layer_norm_init(config: &LayerNormConfig) -> LayerNorm {
         i = i + 1;
     }
     return LayerNorm { gamma: gamma, beta: beta, epsilon: config.epsilon, d_model: config.d_model };
-
 }
+
 fn layer_norm_forward(ln: &LayerNorm, input: &List[Float]) -> List[Float] {
     // Single vector of size d_model.
     let mut mean = 0.0;
@@ -57,18 +57,18 @@ fn layer_norm_forward(ln: &LayerNorm, input: &List[Float]) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 struct BatchNormConfig {
     num_features: Int
     epsilon: Float
     momentum: Float
-
 }
+
 fn batch_norm_config_new(num_features: Int) -> BatchNormConfig {
     return BatchNormConfig { num_features: num_features, epsilon: 0.00001, momentum: 0.1 };
-
 }
+
 struct BatchNorm {
     gamma: List[Float]
     beta: List[Float]
@@ -77,8 +77,8 @@ struct BatchNorm {
     epsilon: Float
     momentum: Float
     num_features: Int
-
 }
+
 fn batch_norm_init(config: &BatchNormConfig) -> BatchNorm {
     let mut gamma: List[Float] = [];
     let mut beta: List[Float] = [];
@@ -93,8 +93,8 @@ fn batch_norm_init(config: &BatchNormConfig) -> BatchNorm {
         i = i + 1;
     }
     return BatchNorm { gamma: gamma, beta: beta, running_mean: running_mean, running_var: running_var, epsilon: config.epsilon, momentum: config.momentum, num_features: config.num_features };
-
 }
+
 fn batch_norm_forward_inference(bn: &BatchNorm, input: &List[Float]) -> List[Float] {
     // Single feature vector [num_features] using running stats.
     let mut out: List[Float] = [];
@@ -105,23 +105,23 @@ fn batch_norm_forward_inference(bn: &BatchNorm, input: &List[Float]) -> List[Flo
         i = i + 1;
     }
     return out;
-
 }
+
 struct RmsNormConfig {
     d_model: Int
     epsilon: Float
-
 }
+
 fn rms_norm_config_new(d_model: Int) -> RmsNormConfig {
     return RmsNormConfig { d_model: d_model, epsilon: 0.00001 };
-
 }
+
 struct RmsNorm {
     gamma: List[Float]
     epsilon: Float
     d_model: Int
-
 }
+
 fn rms_norm_init(config: &RmsNormConfig) -> RmsNorm {
     let mut gamma: List[Float] = [];
     let mut i = 0;
@@ -130,8 +130,8 @@ fn rms_norm_init(config: &RmsNormConfig) -> RmsNorm {
         i = i + 1;
     }
     return RmsNorm { gamma: gamma, epsilon: config.epsilon, d_model: config.d_model };
-
 }
+
 fn rms_norm_forward(rn: &RmsNorm, input: &List[Float]) -> List[Float] {
     let mut sum_sq = 0.0;
     let mut i = 0;
@@ -147,8 +147,8 @@ fn rms_norm_forward(rn: &RmsNorm, input: &List[Float]) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn main() {
     let ln_cfg = layer_norm_config_new(4);
     let ln = layer_norm_init(&ln_cfg);
@@ -166,5 +166,4 @@ fn main() {
     let rn = rms_norm_init(&rn_cfg);
     print("RmsNorm forward:");
     print(rms_norm_forward(&rn, &x));
-
 }

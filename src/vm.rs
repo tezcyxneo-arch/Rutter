@@ -325,7 +325,16 @@ fn compare_refs(op: BinOp, a: &Value, b: &Value) -> Result<bool, String> {
 fn is_arith(op: BinOp) -> bool {
     matches!(
         op,
-        BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Mod | BinOp::BitAnd
+        BinOp::Add
+            | BinOp::Sub
+            | BinOp::Mul
+            | BinOp::Div
+            | BinOp::Mod
+            | BinOp::BitAnd
+            | BinOp::BitOr
+            | BinOp::BitXor
+            | BinOp::Shl
+            | BinOp::Shr
     )
 }
 
@@ -348,6 +357,20 @@ fn checked_int_bin_fast(op: BinOp, x: i64, y: i64) -> Result<i64, &'static str> 
             x.checked_rem(y).ok_or("Integer overflow (%)")
         }
         BinOp::BitAnd => Ok(x & y),
+        BinOp::BitOr => Ok(x | y),
+        BinOp::BitXor => Ok(x ^ y),
+        BinOp::Shl => {
+            if !(0..64).contains(&y) {
+                return Err("Shift amount out of range (expected 0..63)");
+            }
+            Ok(x.wrapping_shl(y as u32))
+        }
+        BinOp::Shr => {
+            if !(0..64).contains(&y) {
+                return Err("Shift amount out of range (expected 0..63)");
+            }
+            Ok(x.wrapping_shr(y as u32))
+        }
         _ => Err("Internal error: invalid integer arithmetic op"),
     }
 }
@@ -422,6 +445,22 @@ fn apply_binop(op: BinOp, a: Value, b: Value) -> Result<Value, String> {
         },
         BinOp::BitAnd => match (a, b) {
             (Value::Int(x), Value::Int(y)) => Ok(Value::Int(x & y)),
+            _ => Err("Internal error: expected Int".to_string()),
+        },
+        BinOp::BitOr => match (a, b) {
+            (Value::Int(x), Value::Int(y)) => Ok(Value::Int(x | y)),
+            _ => Err("Internal error: expected Int".to_string()),
+        },
+        BinOp::BitXor => match (a, b) {
+            (Value::Int(x), Value::Int(y)) => Ok(Value::Int(x ^ y)),
+            _ => Err("Internal error: expected Int".to_string()),
+        },
+        BinOp::Shl => match (a, b) {
+            (Value::Int(x), Value::Int(y)) => checked_int_bin(BinOp::Shl, x, y).map(Value::Int),
+            _ => Err("Internal error: expected Int".to_string()),
+        },
+        BinOp::Shr => match (a, b) {
+            (Value::Int(x), Value::Int(y)) => checked_int_bin(BinOp::Shr, x, y).map(Value::Int),
             _ => Err("Internal error: expected Int".to_string()),
         },
         BinOp::Eq => Ok(Value::Bool(a == b)),
@@ -1001,7 +1040,11 @@ impl<'a> Vm<'a> {
                 | Op::Le
                 | Op::Gt
                 | Op::Ge
-                | Op::BitAnd => {
+                | Op::BitAnd
+                | Op::BitOr
+                | Op::BitXor
+                | Op::Shl
+                | Op::Shr => {
                     let op = match op {
                         Op::Add => BinOp::Add,
                         Op::Sub => BinOp::Sub,
@@ -1014,7 +1057,11 @@ impl<'a> Vm<'a> {
                         Op::Le => BinOp::Le,
                         Op::Gt => BinOp::Gt,
                         Op::Ge => BinOp::Ge,
-                        _ => BinOp::BitAnd,
+                        Op::BitAnd => BinOp::BitAnd,
+                        Op::BitOr => BinOp::BitOr,
+                        Op::BitXor => BinOp::BitXor,
+                        Op::Shl => BinOp::Shl,
+                        _ => BinOp::Shr,
                     };
                     let b = self.pop()?;
                     let a = self.pop()?;
@@ -1705,6 +1752,10 @@ impl<'a> Vm<'a> {
                                 | Builtin::ListContains
                                 | Builtin::ListIndexOf
                                 | Builtin::StrJoin
+                                | Builtin::StrRepeat
+                                | Builtin::StrChars
+                                | Builtin::MapValues
+                                | Builtin::MapGetOr
                                 | Builtin::CloneVal
                         )
                     {
@@ -2114,6 +2165,32 @@ impl<'a> Vm<'a> {
                     _ => Err("str_slice expects (Str, Int, Int)".into()),
                 }
             }
+            Builtin::StrRepeat => {
+                if args.len() != 2 {
+                    return Err("str_repeat expects 2 arguments".into());
+                }
+                let n = args.pop().unwrap();
+                let s = args.pop().unwrap();
+                match (s, n) {
+                    (Value::Str(s), Value::Int(n)) => {
+                        if n < 0 {
+                            return Err("str_repeat expects a non-negative count".into());
+                        }
+                        let n = usize::try_from(n)
+                            .map_err(|_| "str_repeat count is too large".to_string())?;
+                        Ok(Value::Str(Rc::new(s.repeat(n))))
+                    }
+                    _ => Err("str_repeat expects (Str, Int)".into()),
+                }
+            }
+            Builtin::StrChars => match args.pop() {
+                Some(Value::Str(s)) => Ok(Value::List(Rc::new(RefCell::new(
+                    s.chars()
+                        .map(|c| Value::Str(Rc::new(c.to_string())))
+                        .collect(),
+                )))),
+                _ => Err("str_chars expects Str".into()),
+            },
             Builtin::Panic => Err(args
                 .pop()
                 .map(|v| display_top(&v))
@@ -2580,6 +2657,56 @@ impl<'a> Vm<'a> {
                         ))))
                     }
                     _ => Err("map_keys expects HashMap".into()),
+                }
+            }
+            Builtin::MapValues => {
+                if args.len() != 1 {
+                    return Err("map_values expects 1 argument".into());
+                }
+                match args.pop().unwrap() {
+                    Value::Map(m) => {
+                        let m = m
+                            .try_borrow()
+                            .map_err(|_| "Internal error: conflicting map borrow".to_string())?;
+                        Ok(Value::List(Rc::new(RefCell::new(
+                            m.iter().map(|(_, v)| v.clone()).collect(),
+                        ))))
+                    }
+                    _ => Err("map_values expects HashMap".into()),
+                }
+            }
+            Builtin::MapClear => {
+                if args.len() != 1 {
+                    return Err("map_clear expects 1 argument".into());
+                }
+                match args.pop().unwrap() {
+                    Value::Map(m) => {
+                        m.try_borrow_mut()
+                            .map_err(|_| "Internal error: conflicting map borrow".to_string())?
+                            .clear();
+                        Ok(Value::Unit)
+                    }
+                    _ => Err("map_clear expects HashMap".into()),
+                }
+            }
+            Builtin::MapGetOr => {
+                if args.len() != 3 {
+                    return Err("map_get_or expects 3 arguments".into());
+                }
+                let default = args.pop().unwrap();
+                let key = args.pop().unwrap();
+                let map = args.pop().unwrap();
+                match map {
+                    Value::Map(m) => {
+                        let m = m
+                            .try_borrow()
+                            .map_err(|_| "Internal error: conflicting map borrow".to_string())?;
+                        Ok(m.iter()
+                            .find(|(k, _)| vm_key_eq(k, &key))
+                            .map(|(_, v)| v.clone())
+                            .unwrap_or(default))
+                    }
+                    _ => Err("map_get_or expects HashMap".into()),
                 }
             }
             Builtin::StrJoin => {

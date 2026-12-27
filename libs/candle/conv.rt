@@ -6,12 +6,12 @@ struct Conv1dConfig {
     stride: Int
     dilation: Int
     groups: Int
-
 }
+
 fn conv1d_config_default() -> Conv1dConfig {
     return Conv1dConfig { padding: 0, stride: 1, dilation: 1, groups: 1 };
-
 }
+
 struct Conv1d {
     weight: List[Float]
     bias: List[Float]
@@ -20,12 +20,12 @@ struct Conv1d {
     in_channels: Int
     kernel_size: Int
     config: Conv1dConfig
-
 }
+
 fn conv1d_new(weight: List[Float], bias: List[Float], has_bias: Bool, out_channels: Int, in_channels: Int, kernel_size: Int, config: Conv1dConfig) -> Conv1d {
     return Conv1d { weight: weight, bias: bias, has_bias: has_bias, out_channels: out_channels, in_channels: in_channels, kernel_size: kernel_size, config: config };
-
 }
+
 fn forward_1d(self: &Conv1d, x: &List[Float], in_len: Int) -> List[Float] {
     // x: [in_channels, in_len] flat. weight: [out_channels, in_channels, kernel_size]
     let out_len = (in_len + 2 * self.config.padding - self.config.dilation * (self.kernel_size - 1) - 1) / self.config.stride + 1;
@@ -58,19 +58,19 @@ fn forward_1d(self: &Conv1d, x: &List[Float], in_len: Int) -> List[Float] {
         oc = oc + 1;
     }
     return out;
-
 }
+
 struct Conv2dConfig {
     padding: Int
     stride: Int
     dilation: Int
     groups: Int
-
 }
+
 fn conv2d_config_default() -> Conv2dConfig {
     return Conv2dConfig { padding: 0, stride: 1, dilation: 1, groups: 1 };
-
 }
+
 struct Conv2d {
     weight: List[Float]
     bias: List[Float]
@@ -80,12 +80,12 @@ struct Conv2d {
     kernel_h: Int
     kernel_w: Int
     config: Conv2dConfig
-
 }
+
 fn conv2d_new(weight: List[Float], bias: List[Float], has_bias: Bool, out_channels: Int, in_channels: Int, kernel_h: Int, kernel_w: Int, config: Conv2dConfig) -> Conv2d {
     return Conv2d { weight: weight, bias: bias, has_bias: has_bias, out_channels: out_channels, in_channels: in_channels, kernel_h: kernel_h, kernel_w: kernel_w, config: config };
-
 }
+
 fn forward_2d(self: &Conv2d, x: &List[Float], in_h: Int, in_w: Int) -> List[Float] {
     // x: [in_channels, in_h, in_w]. weight: [out_c, in_c, k_h, k_w]
     let out_h = (in_h + 2 * self.config.padding - self.config.dilation * (self.kernel_h - 1) - 1) / self.config.stride + 1;
@@ -128,8 +128,8 @@ fn forward_2d(self: &Conv2d, x: &List[Float], in_h: Int, in_w: Int) -> List[Floa
         oc = oc + 1;
     }
     return out;
-
 }
+
 fn main() {
     print("== candle conv demo ==");
     // Conv1d: 1 in channel, 1 out channel, kernel 3, identity-ish
@@ -151,5 +151,4 @@ fn main() {
     let y2 = conv2.forward_2d(&x2, 3, 3);
     print("conv2d out:");
     print(y2);
-
 }

@@ -25,8 +25,8 @@ struct PretrainedConfig {
     output_attentions: Bool
     output_hidden_states: Bool
     return_dict: Bool
-
 }
+
 fn pretrained_config_base(model_type: Str) -> PretrainedConfig {
     return PretrainedConfig {
         model_type: model_type,
@@ -52,8 +52,8 @@ fn pretrained_config_base(model_type: Str) -> PretrainedConfig {
         output_hidden_states: false,
         return_dict: true,
     }
-
 }
+
 struct BertConfig {
     model_type: Str
     vocab_size: Int
@@ -69,8 +69,8 @@ struct BertConfig {
     pad_token_id: Int
     layer_norm_eps: Float
     is_decoder: Bool
-
 }
+
 fn bert_config() -> BertConfig {
     return BertConfig {
         model_type: "bert",
@@ -88,8 +88,8 @@ fn bert_config() -> BertConfig {
         layer_norm_eps: 0.000000000001,
         is_decoder: false,
     }
-
 }
+
 struct GPT2Config {
     model_type: Str
     vocab_size: Int
@@ -105,8 +105,8 @@ struct GPT2Config {
     layer_norm_epsilon: Float
     bos_token_id: Int
     eos_token_id: Int
-
 }
+
 fn gpt2_config() -> GPT2Config {
     return GPT2Config {
         model_type: "gpt2",
@@ -124,8 +124,8 @@ fn gpt2_config() -> GPT2Config {
         bos_token_id: 50256,
         eos_token_id: 50256,
     }
-
 }
+
 struct T5Config {
     model_type: Str
     vocab_size: Int
@@ -140,8 +140,8 @@ struct T5Config {
     is_encoder_decoder: Bool
     pad_token_id: Int
     eos_token_id: Int
-
 }
+
 fn t5_config() -> T5Config {
     return T5Config {
         model_type: "t5",
@@ -158,8 +158,8 @@ fn t5_config() -> T5Config {
         pad_token_id: 0,
         eos_token_id: 1,
     }
-
 }
+
 struct ViTConfig {
     model_type: Str
     hidden_size: Int
@@ -171,8 +171,8 @@ struct ViTConfig {
     patch_size: Int
     num_channels: Int
     layer_norm_eps: Float
-
 }
+
 fn vit_config() -> ViTConfig {
     return ViTConfig {
         model_type: "vit",
@@ -186,8 +186,8 @@ fn vit_config() -> ViTConfig {
         num_channels: 3,
         layer_norm_eps: 0.000000000001,
     }
-
 }
+
 struct LlamaConfig {
     model_type: Str
     vocab_size: Int
@@ -202,8 +202,8 @@ struct LlamaConfig {
     rope_theta: Float
     bos_token_id: Int
     eos_token_id: Int
-
 }
+
 fn llama_config() -> LlamaConfig {
     return LlamaConfig {
         model_type: "llama",
@@ -220,15 +220,15 @@ fn llama_config() -> LlamaConfig {
         bos_token_id: 1,
         eos_token_id: 2,
     }
-
 }
+
 fn head_dim(hidden_size: Int, num_attention_heads: Int) -> Int {
     if num_attention_heads <= 0 {
         return 0;
     }
     return hidden_size / num_attention_heads;
-
 }
+
 fn main() {
     let base = pretrained_config_base("bert");
     print("base.model_type:", base.model_type);
@@ -249,5 +249,4 @@ fn main() {
     let l = llama_config();
     print("llama:", l.model_type, "kv_heads:", l.num_key_value_heads, "rope_theta:", l.rope_theta);
     print("bert_head_dim:", head_dim(b.hidden_size, b.num_attention_heads));
-
 }

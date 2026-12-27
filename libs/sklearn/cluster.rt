@@ -9,13 +9,13 @@ struct KMeans {
     centers: List[Float]
     n_features: Int
     inertia_: Float
-
 }
+
 fn kmeans_new(n_clusters: Int, max_iter: Int) -> KMeans {
     // Mirrors KMeans(n_clusters=..., max_iter=...)
     return KMeans { n_clusters: n_clusters, max_iter: max_iter, centers: [], n_features: 0, inertia_: 0.0 };
-
 }
+
 fn _dist_sq(X_flat: &List[Float], row: Int, n_features: Int, centers: &List[Float], c: Int) -> Float {
     let mut total = 0.0;
     let mut j = 0;
@@ -25,8 +25,8 @@ fn _dist_sq(X_flat: &List[Float], row: Int, n_features: Int, centers: &List[Floa
         j = j + 1;
     }
     return total;
-
 }
+
 fn _nearest_center(X_flat: &List[Float], row: Int, n_features: Int, centers: &List[Float], n_clusters: Int) -> Int {
     let mut best = 0;
     let mut best_dist = _dist_sq(X_flat, row, n_features, centers, 0);
@@ -40,8 +40,8 @@ fn _nearest_center(X_flat: &List[Float], row: Int, n_features: Int, centers: &Li
         c = c + 1;
     }
     return best;
-
 }
+
 fn kmeans_fit(model: KMeans, X_flat: &List[Float], n_samples: Int, n_features: Int) -> KMeans {
     // Lloyd's algorithm inspired by sklearn.cluster.KMeans.fit.
     // Initialization: first n_clusters samples (deterministic, like init="deterministic" idea).
@@ -54,7 +54,6 @@ fn kmeans_fit(model: KMeans, X_flat: &List[Float], n_samples: Int, n_features: I
             j = j + 1;
         }
         c = c + 1;
-
     }
     let mut iter = 0;
     while iter < model.max_iter {
@@ -64,7 +63,6 @@ fn kmeans_fit(model: KMeans, X_flat: &List[Float], n_samples: Int, n_features: I
         while i < n_samples {
             push(labels, _nearest_center(X_flat, i, n_features, &centers, model.n_clusters));
             i = i + 1;
-
         }
         // update
         let mut new_centers: List[Float] = [];
@@ -76,14 +74,12 @@ fn kmeans_fit(model: KMeans, X_flat: &List[Float], n_samples: Int, n_features: I
                 j = j + 1;
             }
             c = c + 1;
-
         }
         let mut counts: List[Int] = [];
         c = 0;
         while c < model.n_clusters {
             push(counts, 0);
             c = c + 1;
-
         }
         i = 0;
         while i < n_samples {
@@ -95,7 +91,6 @@ fn kmeans_fit(model: KMeans, X_flat: &List[Float], n_samples: Int, n_features: I
                 j = j + 1;
             }
             i = i + 1;
-
         }
         c = 0;
         while c < model.n_clusters {
@@ -113,11 +108,9 @@ fn kmeans_fit(model: KMeans, X_flat: &List[Float], n_samples: Int, n_features: I
                 }
             }
             c = c + 1;
-
         }
         centers = new_centers;
         iter = iter + 1;
-
     }
     // inertia
     let mut inertia = 0.0;
@@ -126,11 +119,10 @@ fn kmeans_fit(model: KMeans, X_flat: &List[Float], n_samples: Int, n_features: I
         let label = _nearest_center(X_flat, i, n_features, &centers, model.n_clusters);
         inertia = inertia + _dist_sq(X_flat, i, n_features, &centers, label);
         i = i + 1;
-
     }
     return KMeans { n_clusters: model.n_clusters, max_iter: model.max_iter, centers: centers, n_features: n_features, inertia_: inertia };
-
 }
+
 fn kmeans_predict(model: &KMeans, X_flat: &List[Float], n_samples: Int, n_features: Int) -> List[Int] {
     let mut out: List[Int] = [];
     let mut i = 0;
@@ -163,13 +155,13 @@ fn kmeans_predict(model: &KMeans, X_flat: &List[Float], n_samples: Int, n_featur
         i = i + 1;
     }
     return out;
-
 }
+
 fn kmeans_fit_predict(model: KMeans, X_flat: &List[Float], n_samples: Int, n_features: Int) -> List[Int] {
     let fitted = kmeans_fit(model, X_flat, n_samples, n_features);
     return kmeans_predict(&fitted, X_flat, n_samples, n_features);
-
 }
+
 fn main() {
     print("=== cluster (KMeans) demo ===");
     // Two obvious clusters in 2D
@@ -189,7 +181,4 @@ fn main() {
     print("label4=" + str(labels[4]));
     print("inertia=" + str(km.inertia_));
     print("center0_0=" + str(km.centers[0]));
-
-
-
 }

@@ -114,6 +114,11 @@ fn load_file(
                     continue;
                 }
                 if skip_main {
+                    if indent == 0 && trimmed.starts_with('}') {
+                        // Closing brace of a Rust-style `fn main() { ... }`.
+                        skip_main = false;
+                        continue;
+                    }
                     if indent == 0 && !trimmed.is_empty() && !trimmed.starts_with('#') {
                         skip_main = false;
                     } else {

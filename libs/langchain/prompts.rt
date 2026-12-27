@@ -10,13 +10,13 @@ struct PromptTemplate {
     suffix: Str
     template_format: Str
     input_variables: List[Str]
-
 }
+
 struct MessagesPlaceholder {
     variable_name: Str
     optional: Bool
-
 }
+
 struct ChatPromptTemplate {
     roles: List[Str]
     prefixes: List[Str]
@@ -24,62 +24,62 @@ struct ChatPromptTemplate {
     placeholder_name: Str
     placeholder_optional: Bool
     has_placeholder: Bool
-
 }
+
 struct PromptValue {
     text: Str
-
 }
+
 fn prompt_template_new(prefix: Str, suffix: Str) -> PromptTemplate {
     // Mirrors PromptTemplate(template=..., template_format="f-string")
     let vars: List[Str] = [];
     return PromptTemplate { prefix: prefix, suffix: suffix, template_format: "f-string", input_variables: vars };
-
 }
+
 fn prompt_template_from_template(prefix: Str, suffix: Str) -> PromptTemplate {
     // Mirrors PromptTemplate.from_template(...)
     let mut vars: List[Str] = [];
     push(vars, "input");
     return PromptTemplate { prefix: prefix, suffix: suffix, template_format: "f-string", input_variables: vars };
-
 }
+
 fn format_prompt(template: &PromptTemplate, value: Str) -> Str {
     // Mirrors PromptTemplate.format(**kwargs) for a single variable.
     return template.prefix + value + template.suffix;
-
 }
+
 fn prompt_value(text: Str) -> PromptValue {
     return PromptValue { text: text };
-
 }
+
 fn format_prompt_value(template: &PromptTemplate, value: Str) -> PromptValue {
     return prompt_value(format_prompt(template, value));
-
 }
+
 fn messages_placeholder(variable_name: Str, optional: Bool) -> MessagesPlaceholder {
     // Mirrors MessagesPlaceholder(variable_name=..., optional=...)
     return MessagesPlaceholder { variable_name: variable_name, optional: optional };
-
 }
+
 fn chat_prompt_template_new() -> ChatPromptTemplate {
     let roles: List[Str] = [];
     let prefixes: List[Str] = [];
     let suffixes: List[Str] = [];
     return ChatPromptTemplate { roles: roles, prefixes: prefixes, suffixes: suffixes, placeholder_name: "", placeholder_optional: true, has_placeholder: false };
-
 }
+
 fn chat_prompt_add_message(prompt: &mut ChatPromptTemplate, role: Str, prefix: Str, suffix: Str) {
     push(prompt.roles, role);
     push(prompt.prefixes, prefix);
     push(prompt.suffixes, suffix);
-
 }
+
 fn chat_prompt_add_placeholder(prompt: &mut ChatPromptTemplate, variable_name: Str, optional: Bool) {
     prompt.placeholder_name = variable_name;
     prompt.placeholder_optional = optional;
     prompt.has_placeholder = true;
-
 }
+
 fn format_chat_messages(prompt: &ChatPromptTemplate, system_value: Str, human_value: Str) -> List[Str] {
     // Returns formatted "role: content" strings.
     // Mirrors ChatPromptTemplate.format_messages(...) in simplified form.
@@ -99,12 +99,12 @@ fn format_chat_messages(prompt: &ChatPromptTemplate, system_value: Str, human_va
         push(out, "placeholder: {" + prompt.placeholder_name + "}")
     }
     return out;
-
 }
+
 fn pretty_print_prompt(template: &PromptTemplate) -> Str {
     return "PromptTemplate(prefix=" + template.prefix + ", suffix=" + template.suffix + ", format=" + template.template_format + ")";
-
 }
+
 fn main() {
     print("== LangChain prompts port ==");
     let prompt = prompt_template_from_template("Say ", " in a friendly way.");
@@ -120,6 +120,5 @@ fn main() {
     while i < len(msgs) {
         print(msgs[i]);
         i = i + 1;
-
     }
 }

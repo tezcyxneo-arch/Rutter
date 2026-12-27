@@ -12,48 +12,48 @@
 struct Tensor {
     shape: List[Int]
     data: List[Float]
-
 }
+
 fn tensor_from_list(data: List[Float]) -> Tensor {
     return Tensor { shape: [len(data)], data: data };
-
 }
+
 // --- math_ops (from math_ops.py) ---
 fn add(x: Float, y: Float) -> Float {
     return x + y;
-
 }
+
 fn subtract(x: Float, y: Float) -> Float {
     return x - y;
-
 }
+
 fn multiply(x: Float, y: Float) -> Float {
     return x * y;
-
 }
+
 fn divide(x: Float, y: Float) -> Float {
     if y == 0.0 {
         return 0.0;
     }
     return x / y;
-
 }
+
 fn reduce_sum(input_tensor: &List[Float]) -> Float {
     let mut total = 0.0;
     for v in input_tensor {
         total = total + v;
     }
     return total;
-
 }
+
 fn reduce_mean(input_tensor: &List[Float]) -> Float {
     let n = len(input_tensor);
     if n == 0 {
         return 0.0;
     }
     return reduce_sum(input_tensor) / to_float(n);
-
 }
+
 fn reduce_max(input_tensor: &List[Float]) -> Float {
     if len(input_tensor) == 0 {
         return 0.0;
@@ -65,8 +65,8 @@ fn reduce_max(input_tensor: &List[Float]) -> Float {
         }
     }
     return m;
-
 }
+
 fn matmul(a: &List[Float], a_rows: Int, a_cols: Int, b: &List[Float], b_rows: Int, b_cols: Int) -> List[Float] {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -85,8 +85,8 @@ fn matmul(a: &List[Float], a_rows: Int, a_cols: Int, b: &List[Float], b_rows: In
         i = i + 1;
     }
     return out;
-
 }
+
 // --- nn ops (from nn_ops.py / nn_impl.py) ---
 fn relu_vec(features: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
@@ -94,8 +94,8 @@ fn relu_vec(features: &List[Float]) -> List[Float] {
         push(out, relu(x));
     }
     return out;
-
 }
+
 fn relu6(features: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     for x in features {
@@ -107,8 +107,8 @@ fn relu6(features: &List[Float]) -> List[Float] {
         }
     }
     return out;
-
 }
+
 fn leaky_relu(features: &List[Float], alpha: Float) -> List[Float] {
     let mut out: List[Float] = [];
     for x in features {
@@ -119,20 +119,20 @@ fn leaky_relu(features: &List[Float], alpha: Float) -> List[Float] {
         }
     }
     return out;
-
 }
+
 fn sigmoid_vec(features: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     for x in features {
         push(out, sigmoid(x));
     }
     return out;
-
 }
+
 fn softmax_vec(logits: &List[Float]) -> List[Float] {
     return softmax(logits);
-
 }
+
 // --- layers (from keras/layers/core.py Dense) ---
 struct Dense {
     units: Int
@@ -141,8 +141,8 @@ struct Dense {
     bias: List[Float]
     input_dim: Int
     built: Bool
-
 }
+
 fn dense_build(units: Int, use_bias: Bool, input_dim: Int) -> Dense {
     let mut k: List[Float] = [];
     let mut i = 0;
@@ -162,8 +162,8 @@ fn dense_build(units: Int, use_bias: Bool, input_dim: Int) -> Dense {
         j = j + 1;
     }
     return Dense { units: units, use_bias: use_bias, kernel: k, bias: b, input_dim: input_dim, built: true };
-
 }
+
 fn dense_call(layer: &Dense, inputs: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     let mut j = 0;
@@ -181,8 +181,8 @@ fn dense_call(layer: &Dense, inputs: &List[Float]) -> List[Float] {
         j = j + 1;
     }
     return out;
-
 }
+
 // --- losses (from losses/losses_impl.py) ---
 fn mean_squared_error(labels: &List[Float], predictions: &List[Float]) -> Float {
     let n = len(labels);
@@ -197,8 +197,8 @@ fn mean_squared_error(labels: &List[Float], predictions: &List[Float]) -> Float 
         i = i + 1;
     }
     return total / to_float(n);
-
 }
+
 fn log_approx(x: Float) -> Float {
     if x <= 0.0 {
         return -1000000.0;
@@ -223,8 +223,8 @@ fn log_approx(x: Float) -> Float {
         i = i + 1;
     }
     return y;
-
 }
+
 fn binary_crossentropy(labels: &List[Float], predictions: &List[Float]) -> Float {
     let n = len(labels);
     if n == 0 {
@@ -247,8 +247,8 @@ fn binary_crossentropy(labels: &List[Float], predictions: &List[Float]) -> Float
         i = i + 1;
     }
     return total / to_float(n);
-
 }
+
 fn main() {
     print("=== TensorFlow -> Rutter port demo ===");
 
@@ -295,5 +295,4 @@ fn main() {
     print(mean_squared_error(&labels, &preds));
     print("binary_crossentropy:");
     print(binary_crossentropy(&labels, &preds));
-
 }

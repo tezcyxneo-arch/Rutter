@@ -40,6 +40,17 @@ int64_t rtr_mod(int64_t a, int64_t b) {
     return a % b;
 }
 
+int64_t rtr_shl(int64_t a, int64_t b) {
+    if (b < 0 || b >= 64) rtr_fail("Shift amount out of range (expected 0..63)");
+    return (int64_t)((uint64_t)a << (unsigned)b);
+}
+
+int64_t rtr_shr(int64_t a, int64_t b) {
+    if (b < 0 || b >= 64) rtr_fail("Shift amount out of range (expected 0..63)");
+    if (a < 0) return (int64_t)~((~(uint64_t)a) >> (unsigned)b);
+    return (int64_t)((uint64_t)a >> (unsigned)b);
+}
+
 int64_t rtr_abs(int64_t value) {
     return value < 0 ? rtr_sub(0, value) : value;
 }

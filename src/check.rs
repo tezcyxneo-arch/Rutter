@@ -150,6 +150,9 @@ pub fn is_builtin(name: &str) -> bool {
             | "map_remove"
             | "map_len"
             | "map_keys"
+            | "map_values"
+            | "map_clear"
+            | "map_get_or"
             | "to_int"
             | "to_float"
             | "abs"
@@ -175,6 +178,8 @@ pub fn is_builtin(name: &str) -> bool {
             | "str_lower"
             | "str_upper"
             | "str_slice"
+            | "str_repeat"
+            | "str_chars"
             | "panic"
             | "assert"
             | "read_text"
@@ -272,6 +277,12 @@ fn assign_op_symbol(op: AssignOp) -> &'static str {
         AssignOp::Sub => "-=",
         AssignOp::Mul => "*=",
         AssignOp::Div => "/=",
+        AssignOp::Mod => "%=",
+        AssignOp::BitAnd => "&=",
+        AssignOp::BitOr => "|=",
+        AssignOp::BitXor => "^=",
+        AssignOp::Shl => "<<=",
+        AssignOp::Shr => ">>=",
     }
 }
 
@@ -280,6 +291,12 @@ fn check_compound(op: AssignOp, ty: &Type, pos: Pos, what: &str) -> Result<(), E
         AssignOp::Set => true,
         AssignOp::Add => matches!(ty, Type::Int | Type::Float | Type::Str),
         AssignOp::Sub | AssignOp::Mul | AssignOp::Div => matches!(ty, Type::Int | Type::Float),
+        AssignOp::Mod
+        | AssignOp::BitAnd
+        | AssignOp::BitOr
+        | AssignOp::BitXor
+        | AssignOp::Shl
+        | AssignOp::Shr => matches!(ty, Type::Int),
     };
     if ok {
         Ok(())
@@ -2127,14 +2144,16 @@ impl<'a> FnChecker<'a> {
                 }
                 Ok(Type::Bool)
             }
-            BinOp::BitAnd => {
+            BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor | BinOp::Shl | BinOp::Shr => {
                 let lt = self.check_expr(left, Some(&Type::Int))?;
                 let rt = self.check_expr(right, Some(&Type::Int))?;
                 if lt != Type::Int || rt != Type::Int {
                     return Err(Error::at(
                         format!(
-                            "Operator `&` expects Int operands, got `{}` and `{}`",
-                            lt, rt
+                            "Operator `{}` expects Int operands, got `{}` and `{}`",
+                            op.symbol(),
+                            lt,
+                            rt
                         ),
                         pos,
                     ));
@@ -3387,6 +3406,55 @@ impl<'a> FnChecker<'a> {
                 };
                 Ok(Type::List(Box::new(kty)))
             }
+            "map_values" => {
+                require_argc(name, args, 1, pos)?;
+                let mt = self.check_borrow_expr(&args[0], None)?;
+                let base = self.info.deref(&mt).clone();
+                let Some((_, vty)) = (match &base {
+                    Type::Named(n) => ProgramInfo::map_args(n),
+                    _ => None,
+                }) else {
+                    return Err(Error::at(
+                        format!("`map_values` expects HashMap[K,V], got `{}`", mt),
+                        args[0].pos(),
+                    ));
+                };
+                Ok(Type::List(Box::new(vty)))
+            }
+            "map_clear" => {
+                require_argc(name, args, 1, pos)?;
+                self.check_map_target_mut(&args[0], "map_clear")?;
+                Ok(Type::Unit)
+            }
+            "map_get_or" => {
+                require_argc(name, args, 3, pos)?;
+                let mt = self.check_borrow_expr(&args[0], None)?;
+                let base = self.info.deref(&mt).clone();
+                let Some((kty, vty)) = (match &base {
+                    Type::Named(n) => ProgramInfo::map_args(n),
+                    _ => None,
+                }) else {
+                    return Err(Error::at(
+                        format!("`map_get_or` expects HashMap[K,V], got `{}`", mt),
+                        args[0].pos(),
+                    ));
+                };
+                let kt = self.check_expr(&args[1], Some(&kty))?;
+                if kt != kty {
+                    return Err(Error::at(
+                        format!("`map_get_or` key expects `{}`, got `{}`", kty, kt),
+                        args[1].pos(),
+                    ));
+                }
+                let dt = self.check_expr(&args[2], Some(&vty))?;
+                if dt != vty {
+                    return Err(Error::at(
+                        format!("`map_get_or` default expects `{}`, got `{}`", vty, dt),
+                        args[2].pos(),
+                    ));
+                }
+                Ok(vty)
+            }
             "str_join" => {
                 require_argc(name, args, 2, pos)?;
                 let expected = Type::List(Box::new(Type::Str));
@@ -3597,6 +3665,32 @@ impl<'a> FnChecker<'a> {
                     return Err(Error::at("`str_slice` expects (Str, Int, Int)", pos));
                 }
                 Ok(Type::Str)
+            }
+            "str_repeat" => {
+                require_argc(name, args, 2, pos)?;
+                let s = self.check_expr(&args[0], Some(&Type::Str))?;
+                if self.info.deref(&s).clone() != Type::Str {
+                    return Err(Error::at(
+                        "`str_repeat` expects Str as first argument",
+                        args[0].pos(),
+                    ));
+                }
+                let n = self.check_expr(&args[1], Some(&Type::Int))?;
+                if self.info.deref(&n).clone() != Type::Int {
+                    return Err(Error::at(
+                        "`str_repeat` expects an Int repeat count as second argument",
+                        args[1].pos(),
+                    ));
+                }
+                Ok(Type::Str)
+            }
+            "str_chars" => {
+                require_argc(name, args, 1, pos)?;
+                let s = self.check_expr(&args[0], Some(&Type::Str))?;
+                if self.info.deref(&s).clone() != Type::Str {
+                    return Err(Error::at("`str_chars` expects Str", args[0].pos()));
+                }
+                Ok(Type::List(Box::new(Type::Str)))
             }
             "panic" => {
                 require_argc(name, args, 1, pos)?;

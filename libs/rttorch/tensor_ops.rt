@@ -4,22 +4,22 @@
 
 struct Tensor1D {
     data: List[Float]
-
 }
+
 struct Tensor2D {
     data: List[Float]
     rows: Int
     cols: Int
-
 }
+
 fn tensor1d(data: List[Float]) -> Tensor1D {
     return Tensor1D { data: data };
-
 }
+
 fn tensor2d(data: List[Float], rows: Int, cols: Int) -> Tensor2D {
     return Tensor2D { data: data, rows: rows, cols: cols };
-
 }
+
 fn zeros(n: Int) -> Tensor1D {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -28,8 +28,8 @@ fn zeros(n: Int) -> Tensor1D {
         i = i + 1;
     }
     return Tensor1D { data: out };
-
 }
+
 fn ones(n: Int) -> Tensor1D {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -38,8 +38,8 @@ fn ones(n: Int) -> Tensor1D {
         i = i + 1;
     }
     return Tensor1D { data: out };
-
 }
+
 fn full(n: Int, value: Float) -> Tensor1D {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -48,8 +48,8 @@ fn full(n: Int, value: Float) -> Tensor1D {
         i = i + 1;
     }
     return Tensor1D { data: out };
-
 }
+
 fn arange(start: Float, end: Float, step: Float) -> Tensor1D {
     // Mirrors torch.arange (end exclusive)
     let mut out: List[Float] = [];
@@ -59,8 +59,8 @@ fn arange(start: Float, end: Float, step: Float) -> Tensor1D {
         v = v + step;
     }
     return Tensor1D { data: out };
-
 }
+
 fn linspace(start: Float, end: Float, steps: Int) -> Tensor1D {
     // Mirrors torch.linspace
     let mut out: List[Float] = [];
@@ -75,8 +75,8 @@ fn linspace(start: Float, end: Float, steps: Int) -> Tensor1D {
         i = i + 1;
     }
     return Tensor1D { data: out };
-
 }
+
 fn clamp(t: &Tensor1D, minv: Float, maxv: Float) -> Tensor1D {
     let mut out: List[Float] = [];
     for x in t.data {
@@ -90,8 +90,8 @@ fn clamp(t: &Tensor1D, minv: Float, maxv: Float) -> Tensor1D {
         push(out, v);
     }
     return Tensor1D { data: out };
-
 }
+
 fn where_gt(t: &Tensor1D, threshold: Float, x: Float, y: Float) -> Tensor1D {
     // Simplified torch.where(condition, x, y)
     let mut out: List[Float] = [];
@@ -103,8 +103,8 @@ fn where_gt(t: &Tensor1D, threshold: Float, x: Float, y: Float) -> Tensor1D {
         }
     }
     return Tensor1D { data: out };
-
 }
+
 fn cat(a: &Tensor1D, b: &Tensor1D) -> Tensor1D {
     // torch.cat for 1D
     let mut out: List[Float] = [];
@@ -115,24 +115,24 @@ fn cat(a: &Tensor1D, b: &Tensor1D) -> Tensor1D {
         push(out, x);
     }
     return Tensor1D { data: out };
-
 }
+
 fn add_scalar(t: &Tensor1D, value: Float) -> Tensor1D {
     let mut out: List[Float] = [];
     for x in t.data {
         push(out, x + value);
     }
     return Tensor1D { data: out };
-
 }
+
 fn mul_scalar(t: &Tensor1D, value: Float) -> Tensor1D {
     let mut out: List[Float] = [];
     for x in t.data {
         push(out, x * value);
     }
     return Tensor1D { data: out };
-
 }
+
 fn pow_scalar(t: &Tensor1D, power: Float) -> Tensor1D {
     let mut out: List[Float] = [];
     for x in t.data {
@@ -181,23 +181,23 @@ fn pow_scalar(t: &Tensor1D, power: Float) -> Tensor1D {
         }
     }
     return Tensor1D { data: out };
-
 }
+
 fn sum_tensor(t: &Tensor1D) -> Float {
     let mut total = 0.0;
     for x in t.data {
         total = total + x;
     }
     return total;
-
 }
+
 fn mean_tensor(t: &Tensor1D) -> Float {
     if len(t.data) == 0 {
         return 0.0;
     }
     return sum_tensor(t) / to_float(len(t.data));
-
 }
+
 fn argmax_tensor(t: &Tensor1D) -> Int {
     let mut best_i = 0;
     let mut best_v = t.data[0];
@@ -210,8 +210,8 @@ fn argmax_tensor(t: &Tensor1D) -> Int {
         i = i + 1;
     }
     return best_i;
-
 }
+
 fn reshape_1d_to_2d(t: &Tensor1D, rows: Int, cols: Int) -> Tensor2D {
     // torch.reshape/view like helper
     let mut values: List[Float] = [];
@@ -219,16 +219,16 @@ fn reshape_1d_to_2d(t: &Tensor1D, rows: Int, cols: Int) -> Tensor2D {
         push(values, x);
     }
     return Tensor2D { data: values, rows: rows, cols: cols };
-
 }
+
 fn flatten_2d(t: &Tensor2D) -> Tensor1D {
     let mut values: List[Float] = [];
     for x in t.data {
         push(values, x);
     }
     return Tensor1D { data: values };
-
 }
+
 fn main() {
     print("== rttorch.tensor_ops demo ==");
     let out0 = zeros(4);
@@ -249,5 +249,4 @@ fn main() {
     let m = reshape_1d_to_2d(&a, 2, 2);
     print("reshape rows/cols:", m.rows, m.cols);
     print("flatten:", flatten_2d(&m).data);
-
 }

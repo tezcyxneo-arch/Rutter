@@ -8,8 +8,8 @@ enum GenerationMode {
     GreedySearch
     Sample
     BeamSearch
-
 }
+
 struct GenerationConfig {
     // Mirrors key fields from GenerationConfig
     max_length: Int
@@ -23,8 +23,8 @@ struct GenerationConfig {
     top_p: Float
     eos_token_id: Int
     pad_token_id: Int
-
 }
+
 fn exp_approx(x: Float) -> Float {
     if x > 20.0 {
         return 485165195.0;
@@ -67,8 +67,8 @@ fn exp_approx(x: Float) -> Float {
         }
     }
     return sum * factor;
-
 }
+
 fn generation_config_greedy() -> GenerationConfig {
     return GenerationConfig {
         max_length: 20,
@@ -83,8 +83,8 @@ fn generation_config_greedy() -> GenerationConfig {
         eos_token_id: 3,
         pad_token_id: 0,
     }
-
 }
+
 fn generation_mode(config: &GenerationConfig) -> GenerationMode {
     // Simplified from GenerationConfig.get_generation_mode logic.
     if config.do_sample == false && config.num_beams == 1 {
@@ -94,8 +94,8 @@ fn generation_mode(config: &GenerationConfig) -> GenerationMode {
         return GenerationMode.Sample;
     }
     return GenerationMode.BeamSearch;
-
 }
+
 // --- Logits processors / warpers (from logits_process.py) ---
 
 fn temperature_logits_warper(scores: &List[Float], temperature: Float) -> List[Float] {
@@ -111,8 +111,8 @@ fn temperature_logits_warper(scores: &List[Float], temperature: Float) -> List[F
         }
     }
     return out;
-
 }
+
 fn min_length_logits_processor(scores: &List[Float], input_len: Int, min_length: Int, eos_token_id: Int) -> List[Float] {
     // MinLengthLogitsProcessor: block EOS before min_length
     let mut out: List[Float] = [];
@@ -126,8 +126,8 @@ fn min_length_logits_processor(scores: &List[Float], input_len: Int, min_length:
         i = i + 1;
     }
     return out;
-
 }
+
 fn top_k_logits_warper(scores: &List[Float], top_k: Int) -> List[Float] {
     // Simplified TopKLogitsWarper: keep top_k, mask others to -inf.
     if top_k <= 0 || top_k >= len(scores) {
@@ -143,16 +143,16 @@ fn top_k_logits_warper(scores: &List[Float], top_k: Int) -> List[Float] {
         }
     }
     return out;
-
 }
+
 fn scores_copy(scores: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     for s in scores {
         push(out, s);
     }
     return out;
-
 }
+
 fn kth_largest(scores: &List[Float], k: Int) -> Float {
     // Find k-th largest value (1-based k) by simple selection.
     let mut used: List[Bool] = [];
@@ -182,8 +182,8 @@ fn kth_largest(scores: &List[Float], k: Int) -> Float {
         count = count + 1;
     }
     return current;
-
 }
+
 fn top_p_logits_warper(scores: &List[Float], top_p: Float) -> List[Float] {
     // Simplified TopPLogitsWarper (nucleus): sort by prob desc, keep smallest set with cumprob >= top_p.
     if top_p >= 1.0 {
@@ -217,7 +217,6 @@ fn top_p_logits_warper(scores: &List[Float], top_p: Float) -> List[Float] {
         push(sorted, best);
         used[best] = true;
         picked = picked + 1;
-
     }
     let mut cum = 0.0;
     let mut keep: List[Bool] = [];
@@ -236,7 +235,6 @@ fn top_p_logits_warper(scores: &List[Float], top_p: Float) -> List[Float] {
             done = true;
         }
         k = k + 1;
-
     }
     let mut out: List[Float] = [];
     i = 0;
@@ -249,8 +247,8 @@ fn top_p_logits_warper(scores: &List[Float], top_p: Float) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn apply_logits_processors(scores: &List[Float], input_len: Int, config: &GenerationConfig) -> List[Float] {
     let mut out = scores_copy(scores);
     out = min_length_logits_processor(&out, input_len, config.min_length, config.eos_token_id);
@@ -262,8 +260,8 @@ fn apply_logits_processors(scores: &List[Float], input_len: Int, config: &Genera
         out = top_p_logits_warper(&out, config.top_p);
     }
     return out;
-
 }
+
 // --- Generation (greedy_search) ---
 
 fn toy_next_token_logits(input_ids: &List[Int], vocab_size: Int) -> List[Float] {
@@ -287,14 +285,13 @@ fn toy_next_token_logits(input_ids: &List[Int], vocab_size: Int) -> List[Float] 
         i = i + 1;
     }
     return logits;
-
 }
+
 fn greedy_search(input_ids: &List[Int], config: &GenerationConfig, vocab_size: Int) -> List[Int] {
     // Mirrors GenerationMixin.greedy_search (simplified).
     let mut generated: List[Int] = [];
     for id in input_ids {
         push(generated, id);
-
     }
     let mut step = 0;
     let mut done = false;
@@ -309,8 +306,8 @@ fn greedy_search(input_ids: &List[Int], config: &GenerationConfig, vocab_size: I
         step = step + 1;
     }
     return generated;
-
 }
+
 fn generate(input_ids: &List[Int], config: &GenerationConfig, vocab_size: Int) -> List[Int] {
     let mode = generation_mode(config);
     match mode {
@@ -324,10 +321,10 @@ fn generate(input_ids: &List[Int], config: &GenerationConfig, vocab_size: Int) -
         GenerationMode.BeamSearch => {
             // Beam search not implemented; fall back to greedy for deterministic demo.
             return greedy_search(input_ids, config, vocab_size);
-
         }
     }
 }
+
 fn main() {
     let mut config = generation_config_greedy();
     config.max_new_tokens = 6;
@@ -342,9 +339,4 @@ fn main() {
     print("temp:", temperature_logits_warper(&scores, 0.8));
     print("top_k:", top_k_logits_warper(&scores, 2));
     print("top_p:", top_p_logits_warper(&scores, 0.9));
-
-
-
-
-
 }

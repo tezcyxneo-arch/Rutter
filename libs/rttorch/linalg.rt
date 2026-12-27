@@ -6,16 +6,16 @@ struct Matrix {
     data: List[Float]
     rows: Int
     cols: Int
-
 }
+
 fn matrix(data: List[Float], rows: Int, cols: Int) -> Matrix {
     return Matrix { data: data, rows: rows, cols: cols };
-
 }
+
 fn mat_get(m: &Matrix, r: Int, c: Int) -> Float {
     return m.data[r * m.cols + c];
-
 }
+
 fn mat_set(data: &List[Float], rows: Int, cols: Int, r: Int, c: Int, v: Float) -> List[Float] {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -25,8 +25,8 @@ fn mat_set(data: &List[Float], rows: Int, cols: Int, r: Int, c: Int, v: Float) -
     }
     out[r * cols + c] = v;
     return out;
-
 }
+
 fn matmul(a: &Matrix, b: &Matrix) -> Matrix {
     // (r x k) * (k x c) -> (r x c)
     let mut out: List[Float] = [];
@@ -46,8 +46,8 @@ fn matmul(a: &Matrix, b: &Matrix) -> Matrix {
         r = r + 1;
     }
     return Matrix { data: out, rows: a.rows, cols: b.cols };
-
 }
+
 fn transpose(m: &Matrix) -> Matrix {
     let mut out: List[Float] = [];
     let mut c = 0;
@@ -60,16 +60,16 @@ fn transpose(m: &Matrix) -> Matrix {
         c = c + 1;
     }
     return Matrix { data: out, rows: m.cols, cols: m.rows };
-
 }
+
 fn vector_norm(xs: &List[Float]) -> Float {
     let mut sumsq = 0.0;
     for x in xs {
         sumsq = sumsq + x * x;
     }
     return sqrt(sumsq);
-
 }
+
 fn normalize(xs: &List[Float]) -> List[Float] {
     let n = vector_norm(xs);
     let mut out: List[Float] = [];
@@ -83,8 +83,8 @@ fn normalize(xs: &List[Float]) -> List[Float] {
         push(out, x / n);
     }
     return out;
-
 }
+
 fn eye(n: Int) -> Matrix {
     let mut out: List[Float] = [];
     let mut r = 0;
@@ -101,8 +101,8 @@ fn eye(n: Int) -> Matrix {
         r = r + 1;
     }
     return Matrix { data: out, rows: n, cols: n };
-
 }
+
 fn trace(m: &Matrix) -> Float {
     let mut t = 0.0;
     let mut i = 0;
@@ -115,8 +115,8 @@ fn trace(m: &Matrix) -> Float {
         i = i + 1;
     }
     return t;
-
 }
+
 fn diag(m: &Matrix) -> List[Float] {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -129,8 +129,8 @@ fn diag(m: &Matrix) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn main() {
     print("== rttorch.linalg demo ==");
     let a = matrix([1.0, 2.0, 3.0, 4.0], 2, 2);
@@ -148,5 +148,4 @@ fn main() {
     print("eye:", id.data);
     print("trace:", trace(&a));
     print("diag:", diag(&a));
-
 }

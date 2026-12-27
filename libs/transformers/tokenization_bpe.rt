@@ -12,8 +12,8 @@ struct BPETokenizer {
     unk_token_id: Int
     bos_token_id: Int
     eos_token_id: Int
-
 }
+
 fn bpe_tokenizer_new() -> BPETokenizer {
     let vocab_tokens = ["<unk>", "<s>", "</s>", "h", "e", "l", "o", "w", "r", "d", "he", "ll", "hel", "hell", "hello", "wo", "wor", "worl", "world", "lo", "or", "ld"];
     let vocab_ids = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20, 21];
@@ -30,8 +30,8 @@ fn bpe_tokenizer_new() -> BPETokenizer {
         bos_token_id: 1,
         eos_token_id: 2,
     }
-
 }
+
 fn bpe_lookup(tok: &BPETokenizer, token: Str) -> Int {
     let mut i = 0;
     while i < len(tok.vocab_tokens) {
@@ -41,8 +41,8 @@ fn bpe_lookup(tok: &BPETokenizer, token: Str) -> Int {
         i = i + 1;
     }
     return tok.unk_token_id;
-
 }
+
 fn bpe_lookup_token(tok: &BPETokenizer, id: Int) -> Str {
     let mut i = 0;
     while i < len(tok.vocab_ids) {
@@ -52,8 +52,8 @@ fn bpe_lookup_token(tok: &BPETokenizer, id: Int) -> Str {
         i = i + 1;
     }
     return clone(tok.unk_token);
-
 }
+
 fn merge_once(symbols: &List[Str], a: Str, b: Str) -> List[Str] {
     let mut out: List[Str] = [];
     let mut i = 0;
@@ -67,8 +67,8 @@ fn merge_once(symbols: &List[Str], a: Str, b: Str) -> List[Str] {
         }
     }
     return out;
-
 }
+
 fn has_pair(symbols: &List[Str], a: Str, b: Str) -> Bool {
     let mut i = 0;
     while i + 1 < len(symbols) {
@@ -78,8 +78,8 @@ fn has_pair(symbols: &List[Str], a: Str, b: Str) -> Bool {
         i = i + 1;
     }
     return false;
-
 }
+
 fn bpe_tokenize_symbols(tok: &BPETokenizer, symbols_in: List[Str]) -> List[Str] {
     // Applies BPE merges in priority order to a symbol list.
     let mut symbols = symbols_in;
@@ -98,8 +98,8 @@ fn bpe_tokenize_symbols(tok: &BPETokenizer, symbols_in: List[Str]) -> List[Str] 
         m = m + 1;
     }
     return symbols;
-
 }
+
 fn word_to_symbols(word: Str) -> List[Str] {
     // Simplified char-split for known demo words (Rutter has no string indexing).
     let mut out: List[Str] = [];
@@ -122,8 +122,8 @@ fn word_to_symbols(word: Str) -> List[Str] {
         }
     }
     return out;
-
 }
+
 fn bpe_encode_words(tok: &BPETokenizer, words: &List[Str]) -> List[Int] {
     let mut ids: List[Int] = [];
     push(ids, tok.bos_token_id);
@@ -136,16 +136,16 @@ fn bpe_encode_words(tok: &BPETokenizer, words: &List[Str]) -> List[Int] {
     }
     push(ids, tok.eos_token_id);
     return ids;
-
 }
+
 fn bpe_decode(tok: &BPETokenizer, ids: &List[Int]) -> List[Str] {
     let mut out: List[Str] = [];
     for id in ids {
         push(out, bpe_lookup_token(tok, id));
     }
     return out;
-
 }
+
 fn main() {
     let tok = bpe_tokenizer_new();
     print("vocab_size:", len(tok.vocab_tokens));
@@ -158,5 +158,4 @@ fn main() {
     let hello_syms = word_to_symbols("hello");
     let pieces = bpe_tokenize_symbols(&tok, hello_syms);
     print("hello pieces:", pieces);
-
 }

@@ -9,6 +9,8 @@ int64_t rtr_sub(int64_t a, int64_t b);
 int64_t rtr_mul(int64_t a, int64_t b);
 int64_t rtr_div(int64_t a, int64_t b);
 int64_t rtr_mod(int64_t a, int64_t b);
+int64_t rtr_shl(int64_t a, int64_t b);
+int64_t rtr_shr(int64_t a, int64_t b);
 int64_t rtr_abs(int64_t value);
 int64_t rtr_length(const char *text);
 void rtr_print_int(int64_t value);

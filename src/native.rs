@@ -526,6 +526,32 @@ fn expr(ctx: &Context, e: &Expr) -> Result<String, String> {
                     let m = read_expr(ctx, &args[0])?;
                     return Ok(format!("{}.keys().cloned().collect::<Vec<_>>()", m));
                 }
+                "map_values" => {
+                    if args.len() != 1 {
+                        return Err("map_values expects 1 argument".into());
+                    }
+                    let m = read_expr(ctx, &args[0])?;
+                    return Ok(format!("{}.values().cloned().collect::<Vec<_>>()", m));
+                }
+                "map_clear" => {
+                    if args.len() != 1 {
+                        return Err("map_clear expects 1 argument".into());
+                    }
+                    let place = mutable_list_place(&args[0])?;
+                    return Ok(format!("{{ {}.clear(); }}", place));
+                }
+                "map_get_or" => {
+                    if args.len() != 3 {
+                        return Err("map_get_or expects 3 arguments".into());
+                    }
+                    let m = read_expr(ctx, &args[0])?;
+                    let k = expr(ctx, &args[1])?;
+                    let d = expr(ctx, &args[2])?;
+                    return Ok(format!(
+                        "{{ let __k = {}; {}.get(&__k).cloned().unwrap_or({}) }}",
+                        k, m, d
+                    ));
+                }
                 "str_join" => {
                     if args.len() != 2 {
                         return Err("str_join expects 2 arguments".into());
@@ -626,6 +652,8 @@ fn expr(ctx: &Context, e: &Expr) -> Result<String, String> {
                 "str_upper" => format!("({}).to_uppercase()", args[0]),
                 "str_split" => format!("{{ let s: String = {}; let sep: String = {}; if sep.is_empty() {{ s.chars().map(|c| c.to_string()).collect::<Vec<String>>() }} else {{ s.split(&sep).map(|p| p.to_string()).collect::<Vec<String>>() }} }}", args[0], args[1]),
                 "str_slice" => format!("{{ let s: String = {}; let mut a: i64 = {}; let mut b: i64 = {}; let chars: Vec<char> = s.chars().collect(); let len: i64 = chars.len() as i64; if a < 0 {{ a = len + a; }} if b < 0 {{ b = len + b; }} if a < 0 {{ a = 0; }} if b < 0 {{ b = 0; }} if a > len {{ a = len; }} if b > len {{ b = len; }} if b < a {{ b = a; }} chars[(a as usize)..(b as usize)].iter().collect::<String>() }}", args[0], args[1], args[2]),
+                "str_repeat" => format!("{{ let n: i64 = {}; assert!(n >= 0, \"str_repeat expects a non-negative count\"); ({}).repeat(n as usize) }}", args[1], args[0]),
+                "str_chars" => format!("({}).chars().map(|c| c.to_string()).collect::<Vec<String>>()", args[0]),
                 "panic" => format!("panic!(\"{{}}\", {})", args[0]),
                 _ => format!("f_{}({})", name, args.join(",")),
             }
@@ -671,6 +699,12 @@ fn stmts(ctx: &Context, body: &[Stmt], out: &mut String) -> Result<(), String> {
                         AssignOp::Sub => "-=",
                         AssignOp::Mul => "*=",
                         AssignOp::Div => "/=",
+                        AssignOp::Mod => "%=",
+                        AssignOp::BitAnd => "&=",
+                        AssignOp::BitOr => "|=",
+                        AssignOp::BitXor => "^=",
+                        AssignOp::Shl => "<<=",
+                        AssignOp::Shr => ">>=",
                         AssignOp::Add => unreachable!(),
                     };
                     out.push_str(&format!("v_{} {} {};\n", name, op, value));
@@ -698,7 +732,13 @@ fn stmts(ctx: &Context, body: &[Stmt], out: &mut String) -> Result<(), String> {
                         AssignOp::Sub => "-=",
                         AssignOp::Mul => "*=",
                         AssignOp::Div => "/=",
-                        _ => unreachable!(),
+                        AssignOp::Mod => "%=",
+                        AssignOp::BitAnd => "&=",
+                        AssignOp::BitOr => "|=",
+                        AssignOp::BitXor => "^=",
+                        AssignOp::Shl => "<<=",
+                        AssignOp::Shr => ">>=",
+                        AssignOp::Add => unreachable!(),
                     };
                     out.push_str(&format!("{path} {op} {value};\n"));
                 }
@@ -725,6 +765,12 @@ fn stmts(ctx: &Context, body: &[Stmt], out: &mut String) -> Result<(), String> {
                             AssignOp::Sub => "-=",
                             AssignOp::Mul => "*=",
                             AssignOp::Div => "/=",
+                            AssignOp::Mod => "%=",
+                            AssignOp::BitAnd => "&=",
+                            AssignOp::BitOr => "|=",
+                            AssignOp::BitXor => "^=",
+                            AssignOp::Shl => "<<=",
+                            AssignOp::Shr => ">>=",
                             _ => unreachable!(),
                         };
                         out.push_str(&format!("v_{}[idx] {} val;", name, op));

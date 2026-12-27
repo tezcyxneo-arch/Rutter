@@ -5,29 +5,29 @@ struct Embedding {
     embeddings: List[Float]
     hidden_size: Int
     vocab_size: Int
-
 }
+
 fn embedding_new(embeddings: List[Float], vocab_size: Int, hidden_size: Int) -> Embedding {
     return Embedding { embeddings: embeddings, hidden_size: hidden_size, vocab_size: vocab_size };
-
 }
+
 fn embeddings(self: &Embedding) -> List[Float] {
     let mut out: List[Float] = [];
     for x in self.embeddings {
         push(out, x);
     }
     return out;
-
 }
+
 fn hidden_size(self: &Embedding) -> Int {
     return self.hidden_size;
-
 }
+
 // candle_nn::embedding constructor name
 fn embedding(vocab_size: Int, hidden_size: Int, weights: List[Float]) -> Embedding {
     return embedding_new(weights, vocab_size, hidden_size);
-
 }
+
 fn forward(self: &Embedding, index: Int) -> List[Float] {
     let mut out: List[Float] = [];
     let start = index * self.hidden_size;
@@ -37,8 +37,8 @@ fn forward(self: &Embedding, index: Int) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn forward_indexes(self: &Embedding, indexes: &List[Int]) -> List[Float] {
     // Returns flattened [len(indexes) * hidden_size]
     let mut out: List[Float] = [];
@@ -51,8 +51,8 @@ fn forward_indexes(self: &Embedding, indexes: &List[Int]) -> List[Float] {
         }
     }
     return out;
-
 }
+
 fn main() {
     print("== candle embedding demo ==");
     // vocab_size=4, hidden_size=3
@@ -70,5 +70,4 @@ fn main() {
     let idxs = [0, 3, 1];
     print("embed indexes [0,3,1] flat:");
     print(emb.forward_indexes(&idxs));
-
 }

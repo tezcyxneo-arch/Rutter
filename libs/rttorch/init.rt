@@ -6,12 +6,12 @@ struct InitInfo {
     name: Str
     fan_in: Int
     fan_out: Int
-
 }
+
 fn init_info(name: Str, fan_in: Int, fan_out: Int) -> InitInfo {
     return InitInfo { name: name, fan_in: fan_in, fan_out: fan_out };
-
 }
+
 fn zeros(n: Int) -> List[Float] {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -20,8 +20,8 @@ fn zeros(n: Int) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn ones(n: Int) -> List[Float] {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -30,8 +30,8 @@ fn ones(n: Int) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn constant_(n: Int, value: Float) -> List[Float] {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -40,8 +40,8 @@ fn constant_(n: Int, value: Float) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn uniform_(n: Int, low: Float, high: Float) -> List[Float] {
     // Deterministic uniform spread (not random) for portability.
     let mut out: List[Float] = [];
@@ -56,8 +56,8 @@ fn uniform_(n: Int, low: Float, high: Float) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn calculate_gain(nonlinearity: Str) -> Float {
     // Mirrors torch.nn.init.calculate_gain (subset).
     if nonlinearity == "relu" {
@@ -73,15 +73,15 @@ fn calculate_gain(nonlinearity: Str) -> Float {
         return 1.0;
     }
     return 1.0;
-
 }
+
 fn kaiming_uniform_(fan_in: Int, fan_out: Int, n: Int, a: Float) -> List[Float] {
     // Mirrors kaiming_uniform_ bound: sqrt(6/((1+a^2)*fan_in))
     let denom = (1.0 + a * a) * to_float(fan_in);
     let bound = sqrt(6.0 / denom);
     return uniform_(n, -bound, bound);
-
 }
+
 fn kaiming_normal_(fan_in: Int, fan_out: Int, n: Int) -> List[Float] {
     // Simplified deterministic normal-like: small symmetric values scaled by std.
     let std = sqrt(2.0 / to_float(fan_in));
@@ -93,14 +93,14 @@ fn kaiming_normal_(fan_in: Int, fan_out: Int, n: Int) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn xavier_uniform_(fan_in: Int, fan_out: Int, n: Int) -> List[Float] {
     // Mirrors xavier_uniform_ bound: sqrt(6/(fan_in+fan_out))
     let bound = sqrt(6.0 / to_float(fan_in + fan_out));
     return uniform_(n, -bound, bound);
-
 }
+
 fn xavier_normal_(fan_in: Int, fan_out: Int, n: Int) -> List[Float] {
     let std = sqrt(2.0 / to_float(fan_in + fan_out));
     let mut out: List[Float] = [];
@@ -111,8 +111,8 @@ fn xavier_normal_(fan_in: Int, fan_out: Int, n: Int) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn normal_(n: Int, mean: Float, std: Float) -> List[Float] {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -122,8 +122,8 @@ fn normal_(n: Int, mean: Float, std: Float) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn main() {
     print("== rttorch.init demo ==");
     let out0 = zeros(5);
@@ -138,5 +138,4 @@ fn main() {
     print("kaiming_uniform:", kaiming_uniform_(4, 2, 8, 0.0));
     print("xavier_uniform:", xavier_uniform_(4, 2, 8));
     print("normal:", normal_(6, 0.0, 1.0));
-
 }

@@ -18,9 +18,8 @@ fn abs_float(x: Float) -> Float {
         return 0.0 - x;
     }
     return x;
-
-
 }
+
 fn exp(x: Float) -> Float {
     // Taylor series approximation for exp(x)
     let mut term = 1.0;
@@ -32,8 +31,8 @@ fn exp(x: Float) -> Float {
         i = i + 1;
     }
     return sum;
-
 }
+
 fn log(x: Float) -> Float {
     // Natural log via Newton steps on exp(y)-x = 0
     if x <= 0.0 {
@@ -56,59 +55,59 @@ fn log(x: Float) -> Float {
         k = k + 1;
     }
     return y;
-
 }
+
 // --- scalar primitives (mirror lax scalar semantics) ---
 
 fn add(x: Float, y: Float) -> Float {
     return x + y;
-
 }
+
 fn sub(x: Float, y: Float) -> Float {
     return x - y;
-
 }
+
 fn mul(x: Float, y: Float) -> Float {
     return x * y;
-
 }
+
 fn div(x: Float, y: Float) -> Float {
     return x / y;
-
 }
+
 fn neg(x: Float) -> Float {
     return 0.0 - x;
-
 }
+
 fn lax_abs(x: Float) -> Float {
     if x < 0.0 {
         return 0.0 - x;
     }
     return x;
-
 }
+
 fn lax_max(x: Float, y: Float) -> Float {
     if x > y {
         return x;
     }
     return y;
-
 }
+
 fn lax_min(x: Float, y: Float) -> Float {
     if x < y {
         return x;
     }
     return y;
-
 }
+
 fn lax_sqrt(x: Float) -> Float {
     return sqrt(x);
-
 }
+
 fn lax_tanh(x: Float) -> Float {
     return tanh(x);
-
 }
+
 fn lax_exp(x: Float) -> Float {
     // Taylor series approximation for exp(x), source concept: lax.exp
     let mut term = 1.0;
@@ -120,8 +119,8 @@ fn lax_exp(x: Float) -> Float {
         i = i + 1;
     }
     return sum;
-
 }
+
 fn lax_log(x: Float) -> Float {
     // Natural log via Newton steps on exp(y)-x = 0, source concept: lax.log
     if x <= 0.0 {
@@ -135,8 +134,8 @@ fn lax_log(x: Float) -> Float {
         k = k + 1;
     }
     return y;
-
 }
+
 fn lax_sin(x: Float) -> Float {
     // Taylor series, source concept: lax.sin
     let mut term = x;
@@ -149,8 +148,8 @@ fn lax_sin(x: Float) -> Float {
         i = i + 1;
     }
     return sum;
-
 }
+
 fn lax_cos(x: Float) -> Float {
     // Taylor series, source concept: lax.cos
     let mut term = 1.0;
@@ -163,30 +162,30 @@ fn lax_cos(x: Float) -> Float {
         i = i + 1;
     }
     return sum;
-
 }
+
 // --- comparison primitives (return Bool, like lax.eq/lt/gt) ---
 
 fn eq(x: Float, y: Float) -> Bool {
     return x == y;
-
 }
+
 fn lt(x: Float, y: Float) -> Bool {
     return x < y;
-
 }
+
 fn gt(x: Float, y: Float) -> Bool {
     return x > y;
-
 }
+
 fn le(x: Float, y: Float) -> Bool {
     return x <= y;
-
 }
+
 fn ge(x: Float, y: Float) -> Bool {
     return x >= y;
-
 }
+
 // --- array/list primitives (1D, mirroring lax array ops) ---
 
 fn add_array(xs: &List[Float], ys: &List[Float]) -> List[Float] {
@@ -197,8 +196,8 @@ fn add_array(xs: &List[Float], ys: &List[Float]) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn sub_array(xs: &List[Float], ys: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -207,8 +206,8 @@ fn sub_array(xs: &List[Float], ys: &List[Float]) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn mul_array(xs: &List[Float], ys: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -217,8 +216,8 @@ fn mul_array(xs: &List[Float], ys: &List[Float]) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn div_array(xs: &List[Float], ys: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -227,16 +226,16 @@ fn div_array(xs: &List[Float], ys: &List[Float]) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn neg_array(xs: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     for i in 0..len(xs) {
         push(&mut out, 0.0 - xs[i]);
     }
     return out;
-
 }
+
 fn abs_array(xs: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     for i in 0..len(xs) {
@@ -248,32 +247,32 @@ fn abs_array(xs: &List[Float]) -> List[Float] {
         }
     }
     return out;
-
 }
+
 fn sqrt_array(xs: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     for i in 0..len(xs) {
         push(&mut out, sqrt(xs[i]));
     }
     return out;
-
 }
+
 fn exp_array(xs: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     for i in 0..len(xs) {
         push(&mut out, lax_exp(xs[i]));
     }
     return out;
-
 }
+
 fn tanh_array(xs: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     for i in 0..len(xs) {
         push(&mut out, tanh(xs[i]));
     }
     return out;
-
 }
+
 fn reduce_sum(xs: &List[Float]) -> Float {
     // lax.reduce_sum
     let mut total = 0.0;
@@ -281,8 +280,8 @@ fn reduce_sum(xs: &List[Float]) -> Float {
         total = total + xs[i];
     }
     return total;
-
 }
+
 fn reduce_max(xs: &List[Float]) -> Float {
     // lax.reduce_max
     if len(xs) == 0 {
@@ -295,21 +294,21 @@ fn reduce_max(xs: &List[Float]) -> Float {
         }
     }
     return best;
-
 }
+
 fn dot_general(lhs: &List[Float], rhs: &List[Float]) -> Float {
     // lax.dot_general (1D vector dot case)
     return dot(lhs, rhs);
-
 }
+
 fn select(pred: Bool, on_true: Float, on_false: Float) -> Float {
     // lax.select
     if pred {
         return on_true;
     }
     return on_false;
-
 }
+
 fn broadcast_in_dim(value: Float, n: Int) -> List[Float] {
     // lax.broadcast_in_dim (scalar -> 1D)
     let mut out: List[Float] = [];
@@ -317,8 +316,8 @@ fn broadcast_in_dim(value: Float, n: Int) -> List[Float] {
         push(&mut out, value);
     }
     return out;
-
 }
+
 fn slice_array(xs: &List[Float], start: Int, limit: Int) -> List[Float] {
     // lax.slice (1D)
     let mut out: List[Float] = [];
@@ -328,8 +327,8 @@ fn slice_array(xs: &List[Float], start: Int, limit: Int) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn concatenate(xs: &List[Float], ys: &List[Float]) -> List[Float] {
     // lax.concatenate (1D)
     let mut out: List[Float] = [];
@@ -340,8 +339,8 @@ fn concatenate(xs: &List[Float], ys: &List[Float]) -> List[Float] {
         push(&mut out, ys[i]);
     }
     return out;
-
 }
+
 fn pad_array(xs: &List[Float], pad_before: Int, pad_after: Int, value: Float) -> List[Float] {
     // lax.pad (1D)
     let mut out: List[Float] = [];
@@ -355,9 +354,8 @@ fn pad_array(xs: &List[Float], pad_before: Int, pad_after: Int, value: Float) ->
         push(&mut out, value);
     }
     return out;
-
-
 }
+
 // --- extra lax primitives (iota, cumsum, cumprod, reverse, where) ---
 
 fn iota(n: Int) -> List[Float] {
@@ -369,8 +367,8 @@ fn iota(n: Int) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn cumsum(xs: &List[Float]) -> List[Float] {
     // lax.cumsum
     let mut out: List[Float] = [];
@@ -382,8 +380,8 @@ fn cumsum(xs: &List[Float]) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn cumprod(xs: &List[Float]) -> List[Float] {
     // lax.cumprod
     let mut out: List[Float] = [];
@@ -395,8 +393,8 @@ fn cumprod(xs: &List[Float]) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn reduce_prod(xs: &List[Float]) -> Float {
     // lax.reduce_prod
     let mut p = 1.0;
@@ -406,8 +404,8 @@ fn reduce_prod(xs: &List[Float]) -> Float {
         i = i + 1;
     }
     return p;
-
 }
+
 fn reverse(xs: &List[Float]) -> List[Float] {
     // lax.rev
     let mut out: List[Float] = [];
@@ -417,8 +415,8 @@ fn reverse(xs: &List[Float]) -> List[Float] {
         i = i - 1;
     }
     return out;
-
 }
+
 fn where_select(mask: &List[Bool], on_true: &List[Float], on_false: &List[Float]) -> List[Float] {
     // lax.select_n / jnp.where
     let mut out: List[Float] = [];
@@ -432,8 +430,8 @@ fn where_select(mask: &List[Bool], on_true: &List[Float], on_false: &List[Float]
         i = i + 1;
     }
     return out;
-
 }
+
 fn integer_pow(x: Float, n: Int) -> Float {
     // lax.integer_pow
     let mut result = 1.0;
@@ -443,41 +441,39 @@ fn integer_pow(x: Float, n: Int) -> Float {
         i = i + 1;
     }
     return result;
-
-
-
 }
+
 // --- PRNG key helpers (jax.random.key / PRNGKey / key_data / wrap_key_data) ---
 
 struct PRNGKey {
     state: Int
-
 }
+
 fn PRNGKey(seed: Int) -> PRNGKey {
     // Legacy-style constructor name preserved
     return PRNGKey { state: seed };
-
 }
+
 fn key(seed: Int) -> PRNGKey {
     // jax.random.key(seed)
     return PRNGKey { state: seed };
-
 }
+
 fn key_data(k: &PRNGKey) -> Int {
     // jax.random.key_data
     return k.state;
-
 }
+
 fn wrap_key_data(x: Int) -> PRNGKey {
     // jax.random.wrap_key_data
     return PRNGKey { state: x };
-
 }
+
 fn clone_key(k: &PRNGKey) -> PRNGKey {
     // jax.random.clone
     return PRNGKey { state: k.state };
-
 }
+
 // --- integer hash / mixing (stands in for Threefry/Philox mixing) ---
 
 fn abs_int(x: Int) -> Int {
@@ -485,8 +481,8 @@ fn abs_int(x: Int) -> Int {
         return 0 - x;
     }
     return x;
-
 }
+
 fn mix32(x: Int) -> Int {
     // Simple deterministic mixer (LCG-like), keeps values in signed range.
     let mut z = (x % 2147483647);
@@ -502,8 +498,8 @@ fn mix32(x: Int) -> Int {
         z = 0 - z;
     }
     return z;
-
 }
+
 // --- fold_in / split (jax.random.fold_in / split) ---
 
 fn fold_in(k: &PRNGKey, data: Int) -> PRNGKey {
@@ -515,20 +511,20 @@ fn fold_in(k: &PRNGKey, data: Int) -> PRNGKey {
     }
     let s = mix32(k.state + d + 1);
     return PRNGKey { state: s };
-
 }
+
 struct KeyPair {
     first: PRNGKey
     second: PRNGKey
-
 }
+
 fn split2(k: &PRNGKey) -> KeyPair {
     // jax.random.split(key, 2)
     let s1 = mix32(k.state + 1);
     let s2 = mix32(k.state + 2);
     return KeyPair { first: PRNGKey { state: s1 }, second: PRNGKey { state: s2 } };
-
 }
+
 fn split(k: &PRNGKey, n: Int) -> List[Int] {
     // jax.random.split(key, n) -> list of key states (Rutter-friendly)
     let mut out: List[Int] = [];
@@ -538,33 +534,33 @@ fn split(k: &PRNGKey, n: Int) -> List[Int] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn key_from_int(x: Int) -> PRNGKey {
     return PRNGKey { state: x };
-
 }
+
 // --- bits (jax.random.bits) ---
 
 fn bits(k: &PRNGKey) -> Int {
     // jax.random.bits (returns non-negative integer bits)
     return mix32(k.state);
-
 }
+
 // --- uniform (jax.random.uniform) ---
 
 fn uniform01(k: &PRNGKey) -> Float {
     // uniform in [0,1)
     let b = mix32(k.state);
     return to_float(b % 1000000) / 1000000.0;
-
 }
+
 fn uniform(k: &PRNGKey, minval: Float, maxval: Float) -> Float {
     // jax.random.uniform(key, minval=..., maxval=...)
     let u = uniform01(k);
     return minval + u * (maxval - minval);
-
 }
+
 fn uniform_list(k: &PRNGKey, n: Int, minval: Float, maxval: Float) -> List[Float] {
     let keys = split(k, n);
     let mut out: List[Float] = [];
@@ -575,8 +571,8 @@ fn uniform_list(k: &PRNGKey, n: Int, minval: Float, maxval: Float) -> List[Float
         i = i + 1;
     }
     return out;
-
 }
+
 // --- normal (jax.random.normal) ---
 
 fn normal(k: &PRNGKey) -> Float {
@@ -592,8 +588,8 @@ fn normal(k: &PRNGKey) -> Float {
     let theta = two_pi * u2;
     // cos(theta) approximation via lax cos
     return r * lax_cos(theta);
-
 }
+
 fn normal_list(k: &PRNGKey, n: Int) -> List[Float] {
     let keys = split(k, n);
     let mut out: List[Float] = [];
@@ -604,8 +600,8 @@ fn normal_list(k: &PRNGKey, n: Int) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 // --- randint (jax.random.randint) ---
 
 fn randint(k: &PRNGKey, minval: Int, maxval: Int) -> Int {
@@ -616,8 +612,8 @@ fn randint(k: &PRNGKey, minval: Int, maxval: Int) -> Int {
     }
     let b = mix32(k.state);
     return minval + (b % span);
-
 }
+
 fn randint_list(k: &PRNGKey, n: Int, minval: Int, maxval: Int) -> List[Int] {
     let keys = split(k, n);
     let mut out: List[Int] = [];
@@ -628,8 +624,8 @@ fn randint_list(k: &PRNGKey, n: Int, minval: Int, maxval: Int) -> List[Int] {
         i = i + 1;
     }
     return out;
-
 }
+
 // --- bernoulli (jax.random.bernoulli) ---
 
 fn bernoulli(k: &PRNGKey, p: Float) -> Int {
@@ -639,8 +635,8 @@ fn bernoulli(k: &PRNGKey, p: Float) -> Int {
         return 1;
     }
     return 0;
-
 }
+
 fn bernoulli_list(k: &PRNGKey, n: Int, p: Float) -> List[Int] {
     let keys = split(k, n);
     let mut out: List[Int] = [];
@@ -651,8 +647,8 @@ fn bernoulli_list(k: &PRNGKey, n: Int, p: Float) -> List[Int] {
         i = i + 1;
     }
     return out;
-
 }
+
 // --- categorical / choice (jax.random.categorical / choice) ---
 
 fn categorical(k: &PRNGKey, logits: &List[Float]) -> Int {
@@ -672,13 +668,13 @@ fn categorical(k: &PRNGKey, logits: &List[Float]) -> Int {
         return 0;
     }
     return len(probs) - 1;
-
 }
+
 fn choice(k: &PRNGKey, n: Int) -> Int {
     // jax.random.choice(key, n) uniform categorical over 0..n
     return randint(k, 0, n);
-
 }
+
 // --- permutation (jax.random.permutation) ---
 
 fn permutation(k: &PRNGKey, n: Int) -> List[Int] {
@@ -700,8 +696,8 @@ fn permutation(k: &PRNGKey, n: Int) -> List[Int] {
         idx = idx - 1;
     }
     return arr;
-
 }
+
 // --- gumbel (jax.random.gumbel) ---
 
 fn gumbel(k: &PRNGKey) -> Float {
@@ -714,8 +710,8 @@ fn gumbel(k: &PRNGKey) -> Float {
         u = 0.999999;
     }
     return 0.0 - log(0.0 - log(u));
-
 }
+
 // --- exponential (jax.random.exponential) ---
 
 fn exponential(k: &PRNGKey) -> Float {
@@ -725,8 +721,8 @@ fn exponential(k: &PRNGKey) -> Float {
         u = 0.000001;
     }
     return 0.0 - log(u);
-
 }
+
 // --- rademacher / laplace / poisson (small extras, names from jax.random) ---
 
 fn rademacher(k: &PRNGKey) -> Int {
@@ -736,8 +732,8 @@ fn rademacher(k: &PRNGKey) -> Int {
         return 1;
     }
     return 0 - 1;
-
 }
+
 fn laplace(k: &PRNGKey) -> Float {
     // jax.random.laplace
     let mut u = uniform(k, 0.0 - 0.5, 0.5);
@@ -756,8 +752,8 @@ fn laplace(k: &PRNGKey) -> Float {
         v = 0.000001;
     }
     return 0.0 - s * log(v);
-
 }
+
 fn poisson(k: &PRNGKey, lam: Float) -> Int {
     // jax.random.poisson (Knuth)
     let l = exp(0.0 - lam);
@@ -775,8 +771,8 @@ fn poisson(k: &PRNGKey, lam: Float) -> Int {
         i = i + 1;
     }
     return count;
-
 }
+
 fn main() {
     print("=== jax.random (Rutter port) ===");
     let k = key(0);
@@ -810,5 +806,4 @@ fn main() {
     let ns = normal_list(&k, 4);
     print("normal_list(k,4) =", ns);
     print("=== done ===");
-
 }

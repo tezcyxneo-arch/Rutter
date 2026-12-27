@@ -13,8 +13,8 @@ struct SGD {
     weight_decay: Float
     nesterov: Bool
     maximize: Bool
-
 }
+
 struct Adam {
     lr: Float
     beta1: Float
@@ -22,19 +22,19 @@ struct Adam {
     eps: Float
     weight_decay: Float
     step_t: Int
-
 }
+
 struct AdamState {
     m: List[Float]
     v: List[Float]
     step_t: Int
-
 }
+
 fn sgd_create(lr: Float, momentum: Float, dampening: Float, weight_decay: Float) -> SGD {
     // Mirrors torch.optim.SGD defaults (nesterov/maximize false in this simplified port)
     return SGD { lr: lr, momentum: momentum, dampening: dampening, weight_decay: weight_decay, nesterov: false, maximize: false };
-
 }
+
 fn sgd_step(params: &List[Float], grads: &List[Float], opt: &SGD) -> List[Float] {
     // Core SGD update from torch/optim/sgd.py
 
@@ -59,8 +59,8 @@ fn sgd_step(params: &List[Float], grads: &List[Float], opt: &SGD) -> List[Float]
         i = i + 1;
     }
     return out;
-
 }
+
 fn sgd_step_with_momentum(params: &List[Float], grads: &List[Float], velocity: &List[Float], opt: &SGD) -> List[Float] {
     // Returns updated params; caller can update velocity separately via sgd_velocity_update.
     let mut out: List[Float] = [];
@@ -85,8 +85,8 @@ fn sgd_step_with_momentum(params: &List[Float], grads: &List[Float], velocity: &
         i = i + 1;
     }
     return out;
-
 }
+
 fn sgd_velocity_update(grads: &List[Float], params: &List[Float], velocity: &List[Float], opt: &SGD) -> List[Float] {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -101,13 +101,13 @@ fn sgd_velocity_update(grads: &List[Float], params: &List[Float], velocity: &Lis
         i = i + 1;
     }
     return out;
-
 }
+
 fn adam_create(lr: Float, beta1: Float, beta2: Float, eps: Float, weight_decay: Float) -> Adam {
     // Mirrors torch.optim.Adam defaults
     return Adam { lr: lr, beta1: beta1, beta2: beta2, eps: eps, weight_decay: weight_decay, step_t: 0 };
-
 }
+
 fn adam_state_create(n: Int) -> AdamState {
     let mut m: List[Float] = [];
     let mut v: List[Float] = [];
@@ -118,8 +118,8 @@ fn adam_state_create(n: Int) -> AdamState {
         i = i + 1;
     }
     return AdamState { m: m, v: v, step_t: 0 };
-
 }
+
 fn adam_step(params: &List[Float], grads: &List[Float], state: &AdamState, opt: &Adam) -> List[Float] {
     // Mirrors Adam algorithm (decoupled_weight_decay=False)
 
@@ -155,8 +155,8 @@ fn adam_step(params: &List[Float], grads: &List[Float], state: &AdamState, opt: 
         i = i + 1;
     }
     return out;
-
 }
+
 fn adam_step_state(grads: &List[Float], params: &List[Float], state: &AdamState, opt: &Adam) -> AdamState {
     let t = state.step_t + 1;
     let mut m_out: List[Float] = [];
@@ -175,8 +175,8 @@ fn adam_step_state(grads: &List[Float], params: &List[Float], state: &AdamState,
         i = i + 1;
     }
     return AdamState { m: m_out, v: v_out, step_t: t };
-
 }
+
 fn main() {
     let params = [1.0, 2.0, 3.0];
     let grads = [0.1, 0.2, 0.3];
@@ -190,5 +190,4 @@ fn main() {
     print("adam step1:", p1);
     let p2 = adam_step(&p1, &grads, &st1, &adam);
     print("adam step2:", p2);
-
 }

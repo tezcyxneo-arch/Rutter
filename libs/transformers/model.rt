@@ -8,40 +8,40 @@ struct BaseModelOutput {
     last_hidden_state: List[Float]
     hidden_states: List[Float]
     attentions: List[Float]
-
 }
+
 struct BaseModelOutputWithPooling {
     // Mirrors BaseModelOutputWithPooling
     last_hidden_state: List[Float]
     pooler_output: List[Float]
     hidden_states: List[Float]
     attentions: List[Float]
-
 }
+
 struct CausalLMOutput {
     // Mirrors CausalLMOutput / CausalLMOutputWithPast (simplified)
     loss: Float
     logits: List[Float]
     hidden_states: List[Float]
     attentions: List[Float]
-
 }
+
 struct MaskedLMOutput {
     // Mirrors MaskedLMOutput
     loss: Float
     logits: List[Float]
     hidden_states: List[Float]
     attentions: List[Float]
-
 }
+
 struct SequenceClassifierOutput {
     // Mirrors SequenceClassifierOutput
     loss: Float
     logits: List[Float]
     hidden_states: List[Float]
     attentions: List[Float]
-
 }
+
 struct BertConfig {
     // Simplified BertConfig (from models/bert/configuration_bert.py concept)
     vocab_size: Int
@@ -53,8 +53,8 @@ struct BertConfig {
     attention_probs_dropout_prob: Float
     max_position_embeddings: Int
     type_vocab_size: Int
-
 }
+
 fn exp_approx(x: Float) -> Float {
     if x > 20.0 {
         return 485165195.0;
@@ -97,8 +97,8 @@ fn exp_approx(x: Float) -> Float {
         }
     }
     return sum * factor;
-
 }
+
 fn bert_config_base() -> BertConfig {
     return BertConfig {
         vocab_size: 30522,
@@ -111,22 +111,22 @@ fn bert_config_base() -> BertConfig {
         max_position_embeddings: 512,
         type_vocab_size: 2,
     }
-
 }
+
 struct BertEmbeddings {
     // Simplified embedding table as flat weights.
     token_weights: List[Float]
     position_weights: List[Float]
     hidden_size: Int
-
 }
+
 fn bert_embeddings_new(hidden_size: Int) -> BertEmbeddings {
     // deterministic tiny weights
     let token_weights = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.2, 0.1, 0.0, -0.1, -0.2, -0.1, 0.0, 0.1];
     let position_weights = [0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08, 0.01, 0.02, 0.03, 0.04, 0.05, 0.06, 0.07, 0.08];
     return BertEmbeddings { token_weights: token_weights, position_weights: position_weights, hidden_size: hidden_size };
-
 }
+
 fn embed_token(self: &BertEmbeddings, token_id: Int, position: Int) -> List[Float] {
     // Produce a hidden vector (length hidden_size) from simple deterministic lookup.
     let mut out: List[Float] = [];
@@ -138,8 +138,8 @@ fn embed_token(self: &BertEmbeddings, token_id: Int, position: Int) -> List[Floa
         i = i + 1;
     }
     return out;
-
 }
+
 fn mean_pool(hidden: &List[Float], seq_len: Int, hidden_size: Int) -> List[Float] {
     // Simple pooler over sequence (proxy for CLS/pooler).
     let mut out: List[Float] = [];
@@ -156,16 +156,16 @@ fn mean_pool(hidden: &List[Float], seq_len: Int, hidden_size: Int) -> List[Float
         j = j + 1;
     }
     return out;
-
 }
+
 fn tanh_list(xs: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     for x in xs {
         push(out, tanh(x));
     }
     return out;
-
 }
+
 fn bert_forward(config: &BertConfig, input_ids: &List[Int]) -> BaseModelOutputWithPooling {
     // Simplified BertModel forward: embeddings -> "encoder" identity+nonlinearity -> pooler.
     let emb = bert_embeddings_new(config.hidden_size);
@@ -177,7 +177,6 @@ fn bert_forward(config: &BertConfig, input_ids: &List[Int]) -> BaseModelOutputWi
             push(hidden, v);
         }
         pos = pos + 1;
-
     }
     let pooled_vec = mean_pool(&hidden, len(input_ids), config.hidden_size);
     let pooled = tanh_list(&pooled_vec);
@@ -193,8 +192,8 @@ fn bert_forward(config: &BertConfig, input_ids: &List[Int]) -> BaseModelOutputWi
         hidden_states: hidden_copy,
         attentions: [],
     }
-
 }
+
 fn lm_head(hidden_last: &List[Float], vocab_size: Int) -> List[Float] {
     // Tiny projection to logits (deterministic).
     let mut logits: List[Float] = [];
@@ -211,8 +210,8 @@ fn lm_head(hidden_last: &List[Float], vocab_size: Int) -> List[Float] {
         i = i + 1;
     }
     return logits;
-
 }
+
 fn causal_lm_forward(config: &BertConfig, input_ids: &List[Int]) -> CausalLMOutput {
     let base = bert_forward(config, input_ids);
     // use last token hidden state as proxy
@@ -225,8 +224,8 @@ fn causal_lm_forward(config: &BertConfig, input_ids: &List[Int]) -> CausalLMOutp
     }
     let logits = lm_head(&last, 16);
     return CausalLMOutput { loss: 0.0, logits: logits, hidden_states: base.hidden_states, attentions: base.attentions };
-
 }
+
 fn main() {
     let config = bert_config_base();
     let input_ids = [2, 5, 6, 7, 3];
@@ -236,8 +235,4 @@ fn main() {
     let lm = causal_lm_forward(&config, &input_ids);
     print("logits_len:", len(lm.logits));
     print("next_token:", argmax(lm.logits));
-
-
-
-
 }

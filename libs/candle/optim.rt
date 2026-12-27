@@ -3,20 +3,20 @@
 
 struct SGD {
     learning_rate: Float
-
 }
+
 fn sgd_new(learning_rate: Float) -> SGD {
     return SGD { learning_rate: learning_rate };
-
 }
+
 fn learning_rate(self: &SGD) -> Float {
     return self.learning_rate;
-
 }
+
 fn set_learning_rate(self: &SGD, lr: Float) -> SGD {
     return SGD { learning_rate: lr };
-
 }
+
 // Performs a single SGD step: w = w - lr * grad
 fn step(self: &SGD, weights: &List[Float], grads: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
@@ -26,31 +26,31 @@ fn step(self: &SGD, weights: &List[Float], grads: &List[Float]) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 struct ParamsAdamW {
     lr: Float
     beta1: Float
     beta2: Float
     eps: Float
     weight_decay: Float
-
 }
+
 fn adamw_params_default() -> ParamsAdamW {
     return ParamsAdamW { lr: 0.001, beta1: 0.9, beta2: 0.999, eps: 0.00000001, weight_decay: 0.01 };
-
 }
+
 fn adamw_params_new(lr: Float) -> ParamsAdamW {
     return ParamsAdamW { lr: lr, beta1: 0.9, beta2: 0.999, eps: 0.00000001, weight_decay: 0.01 };
-
 }
+
 struct AdamW {
     params: ParamsAdamW
     step_t: Int
     first_moment: List[Float]
     second_moment: List[Float]
-
 }
+
 fn adamw_new(size: Int, params: ParamsAdamW) -> AdamW {
     let mut m: List[Float] = [];
     let mut v: List[Float] = [];
@@ -61,8 +61,8 @@ fn adamw_new(size: Int, params: ParamsAdamW) -> AdamW {
         i = i + 1;
     }
     return AdamW { params: params, step_t: 0, first_moment: m, second_moment: v };
-
 }
+
 // Performs a single AdamW step on a flat parameter vector.
 // Simplified (scalar bias-correction powers approximated by repeated multiply).
 fn adamw_step(opt: AdamW, weights: &List[Float], grads: &List[Float]) -> AdamW {
@@ -103,8 +103,8 @@ fn adamw_step(opt: AdamW, weights: &List[Float], grads: &List[Float]) -> AdamW {
         i = i + 1;
     }
     return AdamW { params: opt.params, step_t: step_t, first_moment: new_m, second_moment: new_v };
-
 }
+
 fn adamw_apply(opt: &AdamW, weights: &List[Float], grads: &List[Float]) -> List[Float] {
     // stateless apply matching current step_t+1 (for demo)
     let step_t = opt.step_t + 1;
@@ -136,8 +136,8 @@ fn adamw_apply(opt: &AdamW, weights: &List[Float], grads: &List[Float]) -> List[
         i = i + 1;
     }
     return out;
-
 }
+
 fn main() {
     print("== candle optim demo ==");
     let w = [1.0, 2.0, 3.0];
@@ -157,5 +157,4 @@ fn main() {
     let aw2 = adamw_step(aw, &w, &g);
     print("AdamW step_t:");
     print(aw2.step_t);
-
 }

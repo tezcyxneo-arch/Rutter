@@ -188,7 +188,9 @@ fn infer_expr_type(
             | BinOp::Ge
             | BinOp::And
             | BinOp::Or => Some(Type::Bool),
-            BinOp::BitAnd => Some(Type::Int),
+            BinOp::BitAnd | BinOp::BitOr | BinOp::BitXor | BinOp::Shl | BinOp::Shr => {
+                Some(Type::Int)
+            }
             BinOp::Add | BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Mod => {
                 infer_expr_type(left, env, instances)
                     .or_else(|| infer_expr_type(right, env, instances))
@@ -210,6 +212,16 @@ fn infer_expr_type(
                 "abs" => args
                     .first()
                     .and_then(|a| infer_expr_type(a, env, instances)),
+                "map_values" => args
+                    .first()
+                    .and_then(|a| infer_expr_type(a, env, instances))
+                    .and_then(|t| map_kv_type(&t))
+                    .map(|(_, v)| Type::List(Box::new(v))),
+                "map_get_or" => args
+                    .first()
+                    .and_then(|a| infer_expr_type(a, env, instances))
+                    .and_then(|t| map_kv_type(&t))
+                    .map(|(_, v)| v),
                 _ => None,
             }
         }
@@ -568,6 +580,12 @@ impl Instances {
             "map_get" | "map_has" | "map_remove" if out.len() > 1 => {
                 if let Some((k, _)) = first.as_ref().and_then(map_kv_type) {
                     out[1] = Some(k);
+                }
+            }
+            "map_get_or" if out.len() > 2 => {
+                if let Some((k, v)) = first.as_ref().and_then(map_kv_type) {
+                    out[1] = Some(k);
+                    out[2] = Some(v);
                 }
             }
             "box_new" if !out.is_empty() => {

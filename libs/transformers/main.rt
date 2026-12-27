@@ -37,18 +37,18 @@
 fn gelu_new(x: Float) -> Float {
     let c = 0.7978845608028654;
     return 0.5 * x * (1.0 + tanh(c * (x + 0.044715 * x * x * x)));
-
 }
+
 fn silu(x: Float) -> Float {
     return x * sigmoid(x);
-
 }
+
 struct BatchEncoding {
     input_ids: List[Int]
     attention_mask: List[Int]
     token_type_ids: List[Int]
-
 }
+
 struct BertTokenizer {
     vocab_tokens: List[Str]
     vocab_ids: List[Int]
@@ -56,14 +56,14 @@ struct BertTokenizer {
     cls_token_id: Int
     sep_token_id: Int
     pad_token_id: Int
-
 }
+
 fn bert_tokenizer_new() -> BertTokenizer {
     let vocab_tokens = ["[PAD]", "[UNK]", "[CLS]", "[SEP]", "[MASK]", "the", "cat", "sat", "on", "mat", "hello", "world"];
     let vocab_ids = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
     return BertTokenizer { vocab_tokens: vocab_tokens, vocab_ids: vocab_ids, unk_token_id: 1, cls_token_id: 2, sep_token_id: 3, pad_token_id: 0 };
-
 }
+
 fn vocab_lookup(self: &BertTokenizer, token: Str) -> Int {
     let mut i = 0;
     while i < len(self.vocab_tokens) {
@@ -73,8 +73,8 @@ fn vocab_lookup(self: &BertTokenizer, token: Str) -> Int {
         i = i + 1;
     }
     return self.unk_token_id;
-
 }
+
 fn encode_tokens(self: &BertTokenizer, tokens: &List[Str]) -> BatchEncoding {
     let mut ids: List[Int] = [];
     push(ids, self.cls_token_id);
@@ -89,12 +89,12 @@ fn encode_tokens(self: &BertTokenizer, tokens: &List[Str]) -> BatchEncoding {
         push(types, 0);
     }
     return BatchEncoding { input_ids: ids, attention_mask: mask, token_type_ids: types };
-
 }
+
 fn scaled_dot_product(query: &List[Float], key: &List[Float], scale: Float) -> Float {
     return dot(query, key) * scale;
-
 }
+
 fn attend(query: &List[Float], keys_flat: &List[Float], values_flat: &List[Float], seq_len: Int, dim: Int) -> List[Float] {
     let mut scores: List[Float] = [];
     let mut i = 0;
@@ -122,13 +122,13 @@ fn attend(query: &List[Float], keys_flat: &List[Float], values_flat: &List[Float
         d = d + 1;
     }
     return out;
-
 }
+
 struct GenerationConfig {
     max_new_tokens: Int
     eos_token_id: Int
-
 }
+
 fn greedy_search(prompt: &List[Int], config: &GenerationConfig, vocab_size: Int) -> List[Int] {
     let mut generated: List[Int] = [];
     for id in prompt {
@@ -156,8 +156,8 @@ fn greedy_search(prompt: &List[Int], config: &GenerationConfig, vocab_size: Int)
         step = step + 1;
     }
     return generated;
-
 }
+
 fn main() {
     print("== transformers (Rutter port) ==");
     print("modules: activations, tokenizer/bpe/wordpiece, configs, outputs, attention, generation(strategies/logits), pipelines, trainer, processors, image/audio utils, auto-classes, model stubs");
@@ -190,5 +190,4 @@ fn main() {
     print("== auto/pipeline names ==");
     print("models: bert,gpt2,t5,vit,clip,whisper,llama,roberta");
     print("tasks: text-classification, fill-mask, text-generation, asr, image-classification ...");
-
 }

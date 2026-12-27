@@ -5,40 +5,40 @@ struct Tool {
     name: Str
     description: Str
     return_direct: Bool
-
 }
+
 struct ToolCall {
     name: Str
     args: Str
     id: Str
-
 }
+
 struct ToolMessage {
     name: Str
     content: Str
     tool_call_id: Str
     status: Str
-
 }
+
 fn tool(name: Str, description: Str) -> Tool {
     // Mirrors @tool / Tool(name=..., description=...)
     return Tool { name: name, description: description, return_direct: false };
-
 }
+
 fn tool_call(name: Str, args: Str, id: Str) -> ToolCall {
     // Mirrors ToolCall dict
     return ToolCall { name: name, args: args, id: id };
-
 }
+
 fn tool_message(name: Str, content: Str, tool_call_id: Str) -> ToolMessage {
     // Mirrors ToolMessage(content=..., tool_call_id=...)
     return ToolMessage { name: name, content: content, tool_call_id: tool_call_id, status: "success" };
-
 }
+
 fn tool_error_message(name: Str, content: Str, tool_call_id: Str) -> ToolMessage {
     return ToolMessage { name: name, content: content, tool_call_id: tool_call_id, status: "error" };
-
 }
+
 fn invoke_tool(tool_def: &Tool, input: Str) -> Str {
     // Mirrors BaseTool.invoke / _run dispatch (simplified).
     if tool_def.name == "search" {
@@ -51,8 +51,8 @@ fn invoke_tool(tool_def: &Tool, input: Str) -> Str {
         return "weather for " + input + ": sunny";
     }
     return tool_def.name + " got: " + input;
-
 }
+
 fn run_tool_call(tool_def: &Tool, call: &ToolCall) -> ToolMessage {
     // Mirrors ToolNode/tool invocation producing ToolMessage.
     if call.name != tool_def.name {
@@ -60,12 +60,12 @@ fn run_tool_call(tool_def: &Tool, call: &ToolCall) -> ToolMessage {
     }
     let out = invoke_tool(tool_def, clone(call.args));
     return tool_message(clone(tool_def.name), out, clone(call.id));
-
 }
+
 fn tool_repr(tool_def: &Tool) -> Str {
     return "Tool(name=" + tool_def.name + ", description=" + tool_def.description + ")";
-
 }
+
 fn main() {
     print("== LangChain tools port ==");
 
@@ -83,5 +83,4 @@ fn main() {
     let err = run_tool_call(&weather, &bad);
     print("error:");
     print(err.status + ": " + err.content);
-
 }

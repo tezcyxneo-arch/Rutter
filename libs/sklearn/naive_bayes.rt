@@ -8,12 +8,12 @@ fn _abs(x: Float) -> Float {
         return 0.0 - x;
     }
     return x;
-
 }
+
 fn _pi() -> Float {
     return 3.141592653589793;
-
 }
+
 fn _ln(x: Float) -> Float {
     // Natural log approximation (Newton on exp(y)=x)
     if x <= 0.0 {
@@ -27,8 +27,8 @@ fn _ln(x: Float) -> Float {
         k = k + 1;
     }
     return y;
-
 }
+
 fn _exp(x: Float) -> Float {
     let mut term = 1.0;
     let mut sum = 1.0;
@@ -39,8 +39,8 @@ fn _exp(x: Float) -> Float {
         i = i + 1;
     }
     return sum;
-
 }
+
 struct GaussianNB {
     class_count_: List[Int]
     class_prior_: List[Float]
@@ -48,13 +48,13 @@ struct GaussianNB {
     var_: List[Float]
     classes_: List[Int]
     n_features: Int
-
 }
+
 fn gaussian_nb_new() -> GaussianNB {
     // Mirrors GaussianNB()
     return GaussianNB { class_count_: [], class_prior_: [], theta_: [], var_: [], classes_: [], n_features: 0 };
-
 }
+
 fn gaussian_nb_fit(model: GaussianNB, X_flat: &List[Float], y: &List[Int], n_samples: Int, n_features: Int) -> GaussianNB {
     // GaussianNB.fit: per-class mean/variance.
     // Source: sklearn/naive_bayes.py GaussianNB
@@ -90,7 +90,6 @@ fn gaussian_nb_fit(model: GaussianNB, X_flat: &List[Float], y: &List[Int], n_sam
             j = j + 1;
         }
         c = c + 1;
-
     }
     // means
     i = 0;
@@ -119,7 +118,6 @@ fn gaussian_nb_fit(model: GaussianNB, X_flat: &List[Float], y: &List[Int], n_sam
             j = j + 1;
         }
         c = c + 1;
-
     }
     // variances
     i = 0;
@@ -148,18 +146,16 @@ fn gaussian_nb_fit(model: GaussianNB, X_flat: &List[Float], y: &List[Int], n_sam
             j = j + 1;
         }
         c = c + 1;
-
     }
     let mut priors: List[Float] = [];
     c = 0;
     while c < n_classes {
         push(priors, to_float(class_count[c]) / to_float(n_samples));
         c = c + 1;
-
     }
     return GaussianNB { class_count_: class_count, class_prior_: priors, theta_: theta, var_: varr, classes_: classes, n_features: n_features };
-
 }
+
 fn gaussian_nb_predict_one(model: &GaussianNB, x_row: &List[Float]) -> Int {
     let n_classes = len(model.classes_);
     let mut best_class = model.classes_[0];
@@ -182,8 +178,8 @@ fn gaussian_nb_predict_one(model: &GaussianNB, x_row: &List[Float]) -> Int {
         c = c + 1;
     }
     return best_class;
-
 }
+
 fn gaussian_nb_predict(model: &GaussianNB, X_flat: &List[Float], n_samples: Int) -> List[Int] {
     let mut out: List[Int] = [];
     let mut i = 0;
@@ -198,21 +194,21 @@ fn gaussian_nb_predict(model: &GaussianNB, X_flat: &List[Float], n_samples: Int)
         i = i + 1;
     }
     return out;
-
 }
+
 struct MultinomialNB {
     class_log_prior_: List[Float]
     feature_log_prob_: List[Float]
     classes_: List[Int]
     n_features: Int
     alpha: Float
-
 }
+
 fn multinomial_nb_new(alpha: Float) -> MultinomialNB {
     // Mirrors MultinomialNB(alpha=...)
     return MultinomialNB { class_log_prior_: [], feature_log_prob_: [], classes_: [], n_features: 0, alpha: alpha };
-
 }
+
 fn multinomial_nb_fit(model: MultinomialNB, X_flat: &List[Float], y: &List[Int], n_samples: Int, n_features: Int) -> MultinomialNB {
     // MultinomialNB.fit: count features per class + Laplace smoothing.
     // Source: sklearn/naive_bayes.py MultinomialNB
@@ -245,7 +241,6 @@ fn multinomial_nb_fit(model: MultinomialNB, X_flat: &List[Float], y: &List[Int],
             j = j + 1;
         }
         c = c + 1;
-
     }
     i = 0;
     while i < n_samples {
@@ -264,7 +259,6 @@ fn multinomial_nb_fit(model: MultinomialNB, X_flat: &List[Float], y: &List[Int],
             j = j + 1;
         }
         i = i + 1;
-
     }
     let mut feat_log_prob: List[Float] = [];
     c = 0;
@@ -281,18 +275,16 @@ fn multinomial_nb_fit(model: MultinomialNB, X_flat: &List[Float], y: &List[Int],
             j = j + 1;
         }
         c = c + 1;
-
     }
     let mut class_log_prior: List[Float] = [];
     c = 0;
     while c < n_classes {
         push(class_log_prior, _ln(to_float(class_count[c]) / to_float(n_samples)));
         c = c + 1;
-
     }
     return MultinomialNB { class_log_prior_: class_log_prior, feature_log_prob_: feat_log_prob, classes_: classes, n_features: n_features, alpha: model.alpha };
-
 }
+
 fn multinomial_nb_predict_one(model: &MultinomialNB, x_row: &List[Float]) -> Int {
     let n_classes = len(model.classes_);
     let mut best_class = model.classes_[0];
@@ -312,8 +304,8 @@ fn multinomial_nb_predict_one(model: &MultinomialNB, x_row: &List[Float]) -> Int
         c = c + 1;
     }
     return best_class;
-
 }
+
 fn multinomial_nb_predict(model: &MultinomialNB, X_flat: &List[Float], n_samples: Int) -> List[Int] {
     let mut out: List[Int] = [];
     let mut i = 0;
@@ -328,8 +320,8 @@ fn multinomial_nb_predict(model: &MultinomialNB, X_flat: &List[Float], n_samples
         i = i + 1;
     }
     return out;
-
 }
+
 fn main() {
     print("=== naive_bayes demo ===");
     // GaussianNB
@@ -347,5 +339,4 @@ fn main() {
     let p2 = multinomial_nb_predict(&mnb, &Xc, 4);
     print("mnb_pred0=" + str(p2[0]));
     print("mnb_pred3=" + str(p2[3]));
-
 }

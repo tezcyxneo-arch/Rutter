@@ -5,18 +5,18 @@
 struct Waveform {
     samples: List[Float]
     sample_rate: Int
-
 }
+
 struct MelSpec {
     data: List[Float]
     n_mels: Int
     frames: Int
-
 }
+
 fn waveform(samples: List[Float], sample_rate: Int) -> Waveform {
     return Waveform { samples: samples, sample_rate: sample_rate };
-
 }
+
 fn resample_naive(w: &Waveform, new_sample_rate: Int) -> Waveform {
     // Stub: keep a copy of the samples with new metadata (real resampling is not implemented).
     let mut samples: List[Float] = [];
@@ -24,8 +24,8 @@ fn resample_naive(w: &Waveform, new_sample_rate: Int) -> Waveform {
         push(samples, s);
     }
     return Waveform { samples: samples, sample_rate: new_sample_rate };
-
 }
+
 fn amplitude_to_db(samples: &List[Float]) -> List[Float] {
     // Simplified dB scale: 20*log10(abs(x)+eps)
     let mut out: List[Float] = [];
@@ -60,8 +60,8 @@ fn amplitude_to_db(samples: &List[Float]) -> List[Float] {
         push(out, db);
     }
     return out;
-
 }
+
 fn mel_spectrogram_stub(w: &Waveform, n_mels: Int, frames: Int) -> MelSpec {
     // Stubbed mel spectrogram: produces a fixed-size energy map from signal mean.
     let mut total = 0.0;
@@ -84,8 +84,8 @@ fn mel_spectrogram_stub(w: &Waveform, n_mels: Int, frames: Int) -> MelSpec {
         i = i + 1;
     }
     return MelSpec { data: data, n_mels: n_mels, frames: frames };
-
 }
+
 fn trim_silence_1d(samples: &List[Float], threshold: Float) -> List[Float] {
     let mut out: List[Float] = [];
     for s in samples {
@@ -98,8 +98,8 @@ fn trim_silence_1d(samples: &List[Float], threshold: Float) -> List[Float] {
         }
     }
     return out;
-
 }
+
 fn main() {
     print("== rttorch.audio demo ==");
     let w = waveform([0.0, 0.1, -0.2, 0.3, 0.0], 16000);
@@ -111,5 +111,4 @@ fn main() {
     print("mel shape:", mel.n_mels, mel.frames, "len:", len(mel.data));
     let trimmed = [0.001, 0.02, -0.5, 0.0001, 0.3];
     print("trim:", trim_silence_1d(&trimmed, 0.01));
-
 }

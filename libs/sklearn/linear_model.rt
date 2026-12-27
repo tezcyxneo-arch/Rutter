@@ -12,8 +12,8 @@ fn _abs(x: Float) -> Float {
         return 0.0 - x;
     }
     return x;
-
 }
+
 fn _sign(x: Float) -> Float {
     if x > 0.0 {
         return 1.0;
@@ -22,19 +22,19 @@ fn _sign(x: Float) -> Float {
         return 0.0 - 1.0;
     }
     return 0.0;
-
 }
+
 struct LinearRegression {
     coef_: List[Float]
     intercept_: Float
     fit_intercept: Bool
-
 }
+
 fn linear_regression_new(fit_intercept: Bool) -> LinearRegression {
     // Mirrors LinearRegression(fit_intercept=...)
     return LinearRegression { coef_: [], intercept_: 0.0, fit_intercept: fit_intercept };
-
 }
+
 fn linear_regression_fit_1d(model: LinearRegression, X: &List[Float], y: &List[Float]) -> LinearRegression {
     // Ordinary least squares for a single feature (sklearn LinearRegression.fit).
     let n = len(X);
@@ -58,7 +58,6 @@ fn linear_regression_fit_1d(model: LinearRegression, X: &List[Float], y: &List[F
         num = num + dx * dy;
         den = den + dx * dx;
         i = i + 1;
-
     }
     let mut w = 0.0;
     if den != 0.0 {
@@ -81,13 +80,12 @@ fn linear_regression_fit_1d(model: LinearRegression, X: &List[Float], y: &List[F
             w = num0 / den0;
         }
         b = 0.0;
-
     }
     let mut coefs: List[Float] = [];
     push(coefs, w);
     return LinearRegression { coef_: coefs, intercept_: b, fit_intercept: model.fit_intercept };
-
 }
+
 fn linear_regression_predict_1d(model: &LinearRegression, X: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     let w = model.coef_[0];
@@ -97,8 +95,8 @@ fn linear_regression_predict_1d(model: &LinearRegression, X: &List[Float]) -> Li
         i = i + 1;
     }
     return out;
-
 }
+
 fn _row_dot(X_flat: &List[Float], row: Int, n_features: Int, coef: &List[Float]) -> Float {
     let mut total = 0.0;
     let mut j = 0;
@@ -107,8 +105,8 @@ fn _row_dot(X_flat: &List[Float], row: Int, n_features: Int, coef: &List[Float])
         j = j + 1;
     }
     return total;
-
 }
+
 fn linear_regression_fit_gd(model: LinearRegression, X_flat: &List[Float], n_features: Int, y: &List[Float], learning_rate: Float, epochs: Int) -> LinearRegression {
     // Multi-feature fit using batch gradient descent.
     // sklearn uses lstsq/solver backends; this keeps same model shape.
@@ -142,7 +140,6 @@ fn linear_regression_fit_gd(model: LinearRegression, X_flat: &List[Float], n_fea
             }
             grad_b = grad_b + (2.0 * err) / to_float(n_samples);
             i = i + 1;
-
         }
         j = 0;
         while j < n_features {
@@ -155,11 +152,10 @@ fn linear_regression_fit_gd(model: LinearRegression, X_flat: &List[Float], n_fea
             b = 0.0;
         }
         epoch = epoch + 1;
-
     }
     return LinearRegression { coef_: coefs, intercept_: b, fit_intercept: model.fit_intercept };
-
 }
+
 fn linear_regression_predict(model: &LinearRegression, X_flat: &List[Float], n_features: Int) -> List[Float] {
     let n_samples = len(X_flat) / n_features;
     let mut out: List[Float] = [];
@@ -175,19 +171,19 @@ fn linear_regression_predict(model: &LinearRegression, X_flat: &List[Float], n_f
         i = i + 1;
     }
     return out;
-
 }
+
 struct Ridge {
     coef_: List[Float]
     intercept_: Float
     alpha: Float
-
 }
+
 fn ridge_new(alpha: Float) -> Ridge {
     // Mirrors Ridge(alpha=...)
     return Ridge { coef_: [], intercept_: 0.0, alpha: alpha };
-
 }
+
 fn ridge_fit_1d(model: Ridge, X: &List[Float], y: &List[Float]) -> Ridge {
     // Closed-form 1D ridge: w = (x^T x + alpha)^(-1) x^T y on centered data.
     // Source: sklearn/linear_model/_ridge.py (ridge regression with L2 penalty).
@@ -222,8 +218,8 @@ fn ridge_fit_1d(model: Ridge, X: &List[Float], y: &List[Float]) -> Ridge {
     let mut coefs: List[Float] = [];
     push(coefs, w);
     return Ridge { coef_: coefs, intercept_: b, alpha: model.alpha };
-
 }
+
 fn ridge_fit_gd(model: Ridge, X_flat: &List[Float], n_features: Int, y: &List[Float], learning_rate: Float, epochs: Int) -> Ridge {
     // Batch GD with L2 penalty: grad += 2*alpha*w
     let n_samples = len(y);
@@ -255,7 +251,6 @@ fn ridge_fit_gd(model: Ridge, X_flat: &List[Float], n_features: Int, y: &List[Fl
             }
             grad_b = grad_b + (2.0 * err) / to_float(n_samples);
             i = i + 1;
-
         }
         j = 0;
         while j < n_features {
@@ -267,8 +262,8 @@ fn ridge_fit_gd(model: Ridge, X_flat: &List[Float], n_features: Int, y: &List[Fl
         epoch = epoch + 1;
     }
     return Ridge { coef_: coefs, intercept_: b, alpha: model.alpha };
-
 }
+
 fn ridge_predict(model: &Ridge, X_flat: &List[Float], n_features: Int) -> List[Float] {
     let n_samples = len(X_flat) / n_features;
     let mut out: List[Float] = [];
@@ -284,20 +279,20 @@ fn ridge_predict(model: &Ridge, X_flat: &List[Float], n_features: Int) -> List[F
         i = i + 1;
     }
     return out;
-
 }
+
 struct Lasso {
     coef_: List[Float]
     intercept_: Float
     alpha: Float
     max_iter: Int
-
 }
+
 fn lasso_new(alpha: Float, max_iter: Int) -> Lasso {
     // Mirrors Lasso(alpha=..., max_iter=...)
     return Lasso { coef_: [], intercept_: 0.0, alpha: alpha, max_iter: max_iter };
-
 }
+
 fn _soft_threshold(x: Float, gamma: Float) -> Float {
     if x > gamma {
         return x - gamma;
@@ -306,8 +301,8 @@ fn _soft_threshold(x: Float, gamma: Float) -> Float {
         return x + gamma;
     }
     return 0.0;
-
 }
+
 fn lasso_fit_1d(model: Lasso, X: &List[Float], y: &List[Float]) -> Lasso {
     // Coordinate-descent style 1D lasso on centered data.
     // Source inspiration: sklearn/linear_model/_coordinate_descent.py (Lasso).
@@ -341,8 +336,8 @@ fn lasso_fit_1d(model: Lasso, X: &List[Float], y: &List[Float]) -> Lasso {
     let mut coefs: List[Float] = [];
     push(coefs, w);
     return Lasso { coef_: coefs, intercept_: b, alpha: model.alpha, max_iter: model.max_iter };
-
 }
+
 fn lasso_fit_gd(model: Lasso, X_flat: &List[Float], n_features: Int, y: &List[Float], learning_rate: Float) -> Lasso {
     // Simple proximal-gradient style update for L1.
     let n_samples = len(y);
@@ -385,8 +380,8 @@ fn lasso_fit_gd(model: Lasso, X_flat: &List[Float], n_features: Int, y: &List[Fl
         iter = iter + 1;
     }
     return Lasso { coef_: coefs, intercept_: b, alpha: model.alpha, max_iter: model.max_iter };
-
 }
+
 fn lasso_predict(model: &Lasso, X_flat: &List[Float], n_features: Int) -> List[Float] {
     let n_samples = len(X_flat) / n_features;
     let mut out: List[Float] = [];
@@ -402,20 +397,20 @@ fn lasso_predict(model: &Lasso, X_flat: &List[Float], n_features: Int) -> List[F
         i = i + 1;
     }
     return out;
-
 }
+
 struct LogisticRegression {
     coef_: List[Float]
     intercept_: Float
     learning_rate: Float
     max_iter: Int
-
 }
+
 fn logistic_regression_new(learning_rate: Float, max_iter: Int) -> LogisticRegression {
     // Mirrors LogisticRegression(...) (simplified binary classifier)
     return LogisticRegression { coef_: [], intercept_: 0.0, learning_rate: learning_rate, max_iter: max_iter };
-
 }
+
 fn logistic_regression_fit(model: LogisticRegression, X_flat: &List[Float], n_features: Int, y: &List[Int]) -> LogisticRegression {
     // Binary logistic regression via batch gradient descent.
     // Source inspiration: sklearn/linear_model/_logistic.py
@@ -451,7 +446,6 @@ fn logistic_regression_fit(model: LogisticRegression, X_flat: &List[Float], n_fe
             }
             grad_b = grad_b + err / to_float(n_samples);
             i = i + 1;
-
         }
         j = 0;
         while j < n_features {
@@ -460,11 +454,10 @@ fn logistic_regression_fit(model: LogisticRegression, X_flat: &List[Float], n_fe
         }
         b = b - model.learning_rate * grad_b;
         iter = iter + 1;
-
     }
     return LogisticRegression { coef_: coefs, intercept_: b, learning_rate: model.learning_rate, max_iter: model.max_iter };
-
 }
+
 fn logistic_regression_predict_proba_row(model: &LogisticRegression, x_row: &List[Float]) -> Float {
     let mut z = model.intercept_;
     let mut j = 0;
@@ -473,8 +466,8 @@ fn logistic_regression_predict_proba_row(model: &LogisticRegression, x_row: &Lis
         j = j + 1;
     }
     return sigmoid(z);
-
 }
+
 fn logistic_regression_predict(model: &LogisticRegression, X_flat: &List[Float], n_features: Int, threshold: Float) -> List[Int] {
     let n_samples = len(X_flat) / n_features;
     let mut out: List[Int] = [];
@@ -495,22 +488,22 @@ fn logistic_regression_predict(model: &LogisticRegression, X_flat: &List[Float],
         i = i + 1;
     }
     return out;
-
 }
+
 struct SGDRegressor {
     coef_: List[Float]
     intercept_: Float
     learning_rate: Float
     max_iter: Int
     alpha: Float
-
 }
+
 fn sgd_regressor_new(learning_rate: Float, max_iter: Int, alpha: Float) -> SGDRegressor {
     // Mirrors SGDRegressor(loss="squared_error", penalty="l2", ...) conceptually.
     // Source: sklearn/linear_model/_stochastic_gradient.py
     return SGDRegressor { coef_: [], intercept_: 0.0, learning_rate: learning_rate, max_iter: max_iter, alpha: alpha };
-
 }
+
 fn sgd_regressor_fit(model: SGDRegressor, X_flat: &List[Float], n_features: Int, y: &List[Float]) -> SGDRegressor {
     let n_samples = len(y);
     let mut coefs: List[Float] = [];
@@ -538,8 +531,8 @@ fn sgd_regressor_fit(model: SGDRegressor, X_flat: &List[Float], n_features: Int,
         epoch = epoch + 1;
     }
     return SGDRegressor { coef_: coefs, intercept_: b, learning_rate: model.learning_rate, max_iter: model.max_iter, alpha: model.alpha };
-
 }
+
 fn sgd_regressor_predict(model: &SGDRegressor, X_flat: &List[Float], n_features: Int) -> List[Float] {
     let n_samples = len(X_flat) / n_features;
     let mut out: List[Float] = [];
@@ -555,21 +548,21 @@ fn sgd_regressor_predict(model: &SGDRegressor, X_flat: &List[Float], n_features:
         i = i + 1;
     }
     return out;
-
 }
+
 struct SGDClassifier {
     coef_: List[Float]
     intercept_: Float
     learning_rate: Float
     max_iter: Int
     alpha: Float
-
 }
+
 fn sgd_classifier_new(learning_rate: Float, max_iter: Int, alpha: Float) -> SGDClassifier {
     // Mirrors SGDClassifier(loss="hinge"/"log_loss" simplified) conceptually.
     return SGDClassifier { coef_: [], intercept_: 0.0, learning_rate: learning_rate, max_iter: max_iter, alpha: alpha };
-
 }
+
 fn sgd_classifier_fit(model: SGDClassifier, X_flat: &List[Float], n_features: Int, y: &List[Int]) -> SGDClassifier {
     // Hinge-loss SGD (linear SVM) inspired by sklearn/linear_model/_stochastic_gradient.py
     let n_samples = len(y);
@@ -610,8 +603,8 @@ fn sgd_classifier_fit(model: SGDClassifier, X_flat: &List[Float], n_features: In
         epoch = epoch + 1;
     }
     return SGDClassifier { coef_: coefs, intercept_: b, learning_rate: model.learning_rate, max_iter: model.max_iter, alpha: model.alpha };
-
 }
+
 fn sgd_classifier_decision_function(model: &SGDClassifier, X_flat: &List[Float], n_features: Int) -> List[Float] {
     let n_samples = len(X_flat) / n_features;
     let mut out: List[Float] = [];
@@ -627,8 +620,8 @@ fn sgd_classifier_decision_function(model: &SGDClassifier, X_flat: &List[Float],
         i = i + 1;
     }
     return out;
-
 }
+
 fn sgd_classifier_predict(model: &SGDClassifier, X_flat: &List[Float], n_features: Int) -> List[Int] {
     let scores = sgd_classifier_decision_function(model, X_flat, n_features);
     let mut out: List[Int] = [];
@@ -642,8 +635,8 @@ fn sgd_classifier_predict(model: &SGDClassifier, X_flat: &List[Float], n_feature
         i = i + 1;
     }
     return out;
-
 }
+
 fn main() {
     print("=== linear_model demo ===");
 
@@ -680,9 +673,4 @@ fn main() {
     let sgdc_preds = sgd_classifier_predict(&sgdc, &X_rows, 2);
     print("SGDClassifier.pred0=" + str(sgdc_preds[0]));
     print("SGDClassifier.pred5=" + str(sgdc_preds[5]));
-
-
-
-
-
 }

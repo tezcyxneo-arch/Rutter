@@ -7,15 +7,15 @@ struct InMemoryVectorStore {
     ids: List[Str]
     embeddings_flat: List[Float]
     dim: Int
-
 }
+
 struct VectorSearchResult {
     id: Str
     text: Str
     metadata: Str
     score: Float
-
 }
+
 fn in_memory_vector_store(dim: Int) -> InMemoryVectorStore {
     // Mirrors InMemoryVectorStore(...)
     let texts: List[Str] = [];
@@ -23,8 +23,8 @@ fn in_memory_vector_store(dim: Int) -> InMemoryVectorStore {
     let ids: List[Str] = [];
     let embs: List[Float] = [];
     return InMemoryVectorStore { texts: texts, metadatas: metas, ids: ids, embeddings_flat: embs, dim: dim };
-
 }
+
 fn vectorstore_add(store: &mut InMemoryVectorStore, id: Str, text: Str, metadata: Str, embedding: List[Float]) {
     // Mirrors VectorStore.add_texts/add_documents
     push(store.ids, id);
@@ -39,9 +39,9 @@ fn vectorstore_add(store: &mut InMemoryVectorStore, id: Str, text: Str, metadata
     while i < store.dim {
         push(store.embeddings_flat, 0.0);
         i = i + 1;
-
     }
 }
+
 fn _embedding_at(store: &InMemoryVectorStore, index: Int) -> List[Float] {
     let mut out: List[Float] = [];
     let start = index * store.dim;
@@ -51,8 +51,8 @@ fn _embedding_at(store: &InMemoryVectorStore, index: Int) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn _cosine_similarity(a: &List[Float], b: &List[Float]) -> Float {
     let mut dotp = 0.0;
     let mut na = 0.0;
@@ -69,13 +69,13 @@ fn _cosine_similarity(a: &List[Float], b: &List[Float]) -> Float {
         return 0.0;
     }
     return dotp / denom;
-
 }
+
 fn similarity_score(store: &InMemoryVectorStore, query_embedding: &List[Float], index: Int) -> Float {
     let emb = _embedding_at(store, index);
     return _cosine_similarity(query_embedding, &emb);
-
 }
+
 fn similarity_search_top1(store: &InMemoryVectorStore, query_embedding: &List[Float]) -> Int {
     // Mirrors VectorStore.similarity_search returning top result (simplified).
     let n = len(store.texts);
@@ -94,8 +94,8 @@ fn similarity_search_top1(store: &InMemoryVectorStore, query_embedding: &List[Fl
         i = i + 1;
     }
     return best_i;
-
 }
+
 fn similarity_search(store: &InMemoryVectorStore, query_embedding: &List[Float], k: Int) -> List[Int] {
     // Returns indices of top-k docs (simple selection, k small).
     let mut result: List[Int] = [];
@@ -129,12 +129,12 @@ fn similarity_search(store: &InMemoryVectorStore, query_embedding: &List[Float],
         }
     }
     return result;
-
 }
+
 fn get_text(store: &InMemoryVectorStore, index: Int) -> Str {
     return store.texts[index];
-
 }
+
 fn main() {
     print("== LangChain vectorstores port ==");
     let mut store = in_memory_vector_store(3);
@@ -154,6 +154,5 @@ fn main() {
         let idx = idxs[i];
         print(store.ids[idx] + ": " + store.texts[idx]);
         i = i + 1;
-
     }
 }

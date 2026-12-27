@@ -18,8 +18,8 @@ fn exp(x: Float) -> Float {
         n = n + 1;
     }
     return sum;
-
 }
+
 fn log(x: Float) -> Float {
     let mut v = x;
     if v < 0.0000000001 {
@@ -39,16 +39,16 @@ fn log(x: Float) -> Float {
         i = i + 1;
     }
     return y;
-
 }
+
 fn softplus(x: Float) -> Float {
     // log(1+exp(x))
     if x > 20.0 {
         return x;
     }
     return log(1.0 + exp(x));
-
 }
+
 fn erf_approx(x: Float) -> Float {
     // Abramowitz and Stegun approximation
     let a1 = 0.254829592;
@@ -66,14 +66,14 @@ fn erf_approx(x: Float) -> Float {
     let t = 1.0 / (1.0 + p * ax);
     let y = 1.0 - (((((a5 * t + a4) * t) + a3) * t + a2) * t + a1) * t * exp(-ax * ax);
     return sign * y;
-
 }
+
 fn gelu(x: Float) -> Float {
     // 0.5*x*(1+erf(x/sqrt(2)))
     let inv_sqrt2 = 0.7071067811865476;
     return 0.5 * x * (1.0 + erf_approx(x * inv_sqrt2));
-
 }
+
 fn logit(p: Float) -> Float {
     let mut x = p;
     if x < 0.0000001 {
@@ -83,8 +83,8 @@ fn logit(p: Float) -> Float {
         x = 0.9999999;
     }
     return log(x / (1.0 - x));
-
 }
+
 fn main() {
     print("== rttorch.special demo ==");
     print("exp(1):", exp(1.0));
@@ -94,5 +94,4 @@ fn main() {
     print("erf(1):", erf_approx(1.0));
     print("gelu(1):", gelu(1.0));
     print("logit(0.8):", logit(0.8));
-
 }

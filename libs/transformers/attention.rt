@@ -8,8 +8,8 @@ struct BertSelfAttentionConfig {
     num_attention_heads: Int
     attention_head_size: Int
     scaling: Float
-
 }
+
 fn exp_approx(x: Float) -> Float {
     if x > 20.0 {
         return 485165195.0;
@@ -52,8 +52,8 @@ fn exp_approx(x: Float) -> Float {
         }
     }
     return sum * factor;
-
 }
+
 fn bert_self_attention_config(hidden_size: Int, num_attention_heads: Int) -> BertSelfAttentionConfig {
     let head_size = hidden_size / num_attention_heads;
     let mut x = 1.0;
@@ -69,21 +69,21 @@ fn bert_self_attention_config(hidden_size: Int, num_attention_heads: Int) -> Ber
         attention_head_size: head_size,
         scaling: scale,
     }
-
 }
+
 fn dot_product(a: &List[Float], b: &List[Float]) -> Float {
     return dot(a, b);
-
 }
+
 fn scaled_dot_product_score(query: &List[Float], key: &List[Float], scale: Float) -> Float {
     // Mirrors attention_scores = torch.matmul(query, key.transpose) * scaling
     return dot_product(query, key) * scale;
-
 }
+
 fn attention_softmax(scores: &List[Float]) -> List[Float] {
     return softmax(scores);
-
 }
+
 fn get_row(flat: &List[Float], row: Int, dim: Int) -> List[Float] {
     let mut out: List[Float] = [];
     let start = row * dim;
@@ -93,8 +93,8 @@ fn get_row(flat: &List[Float], row: Int, dim: Int) -> List[Float] {
         j = j + 1;
     }
     return out;
-
 }
+
 fn attention_weighted_sum(weights: &List[Float], values_flat: &List[Float], seq_len: Int, dim: Int) -> List[Float] {
     // values_flat: seq_len * dim
     let mut out: List[Float] = [];
@@ -111,13 +111,13 @@ fn attention_weighted_sum(weights: &List[Float], values_flat: &List[Float], seq_
         j = j + 1;
     }
     return out;
-
 }
+
 struct BertSelfAttentionOutput {
     context: List[Float]
     attention_probs: List[Float]
-
 }
+
 fn bert_self_attention(query: &List[Float], keys_flat: &List[Float], values_flat: &List[Float], seq_len: Int, dim: Int, config: &BertSelfAttentionConfig) -> BertSelfAttentionOutput {
     // Simplified BertSelfAttention forward for one position.
     let mut scores: List[Float] = [];
@@ -130,8 +130,8 @@ fn bert_self_attention(query: &List[Float], keys_flat: &List[Float], values_flat
     let probs = attention_softmax(&scores);
     let ctx = attention_weighted_sum(&probs, values_flat, seq_len, dim);
     return BertSelfAttentionOutput { context: ctx, attention_probs: probs };
-
 }
+
 fn main() {
     let config = bert_self_attention_config(4, 2);
     let query = [1.0, 0.0, 0.5, -0.5];
@@ -142,8 +142,4 @@ fn main() {
     print("attention_probs:", out.attention_probs);
     print("context:", out.context);
     print("argmax_attn:", argmax(out.attention_probs));
-
-
-
-
 }

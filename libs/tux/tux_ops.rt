@@ -1,0 +1,301 @@
+// Tux interpreter: a tiny stack language for AI model programs.
+//
+// A Tux model is not compiled. It is stored as TuxLang source text (see
+// libs/tux/tux_model.rt) and executed line by line by `tux_run`. Every value on
+// the stack is a List[Float], so scalars are one-element vectors and tensors are
+// longer vectors. This keeps the interpreter small enough to read in one sitting
+// while still supporting dot products, activations, softmax, and argmax.
+
+fn tux_concat(a: &List[Float], b: &List[Float]) -> List[Float] {
+    let mut out: List[Float] = [];
+    for x in a {
+        push(out, x);
+    }
+    for x in b {
+        push(out, x);
+    }
+    return out;
+}
+
+fn tux_vec_bin(a: &List[Float], b: &List[Float], op: Int) -> List[Float] {
+    let la = len(a);
+    let lb = len(b);
+    let n = max(la, lb);
+    if la != lb && la != 1 && lb != 1 {
+        panic("tux: vector sizes do not match");
+    }
+    let mut out: List[Float] = [];
+    let mut i = 0;
+    while i < n {
+        let mut x = a[0];
+        let mut y = b[0];
+        if la > 1 {
+            x = a[i];
+        }
+        if lb > 1 {
+            y = b[i];
+        }
+        let mut v = 0.0;
+        if op == 0 {
+            v = x + y;
+        } else if op == 1 {
+            v = x - y;
+        } else if op == 2 {
+            v = x * y;
+        } else {
+            v = x / y;
+        }
+        push(out, v);
+        i += 1;
+    }
+    return out;
+}
+
+fn tux_exp(x: Float) -> Float {
+    // Range reduction to [-0.5, 0.5] followed by a short Taylor series.
+    let mut v = x;
+    if v > 20.0 {
+        v = 20.0;
+    }
+    if v < -20.0 {
+        v = -20.0;
+    }
+    let mut k = 0;
+    let mut r = v;
+    while r > 0.5 {
+        r = r - 0.6931471805599453;
+        k += 1;
+    }
+    while r < -0.5 {
+        r = r + 0.6931471805599453;
+        k -= 1;
+    }
+    let mut term = 1.0;
+    let mut total = 1.0;
+    let mut i = 1;
+    while i < 16 {
+        term = term * r / to_float(i);
+        total = total + term;
+        i += 1;
+    }
+    let mut scale = 1.0;
+    let mut j = 0;
+    if k > 0 {
+        while j < k {
+            scale = scale * 2.0;
+            j += 1;
+        }
+    } else {
+        while j > k {
+            scale = scale * 0.5;
+            j -= 1;
+        }
+    }
+    return total * scale;
+}
+
+fn tux_vec_unary(a: &List[Float], kind: Int) -> List[Float] {
+    let mut out: List[Float] = [];
+    let mut i = 0;
+    while i < len(a) {
+        let x = a[i];
+        if kind == 0 {
+            push(out, relu(x));
+        } else if kind == 1 {
+            push(out, tanh(x));
+        } else if kind == 2 {
+            push(out, sigmoid(x));
+        } else {
+            push(out, tux_exp(x));
+        }
+        i += 1;
+    }
+    return out;
+}
+
+fn tux_dot_f(a: &List[Float], b: &List[Float]) -> Float {
+    if len(a) != len(b) {
+        panic("tux: dot expects equal lengths");
+    }
+    return dot(a, b);
+}
+
+fn tux_softmax_f(a: &List[Float]) -> List[Float] {
+    let mut i = 0;
+    let mut top = a[0];
+    while i < len(a) {
+        let v = a[i];
+        if v > top {
+            top = v;
+        }
+        i += 1;
+    }
+    let mut exps: List[Float] = [];
+    let mut total = 0.0;
+    i = 0;
+    while i < len(a) {
+        let e = tux_exp(a[i] - top);
+        push(exps, e);
+        total = total + e;
+        i += 1;
+    }
+    let mut out: List[Float] = [];
+    i = 0;
+    while i < len(exps) {
+        push(out, exps[i] / total);
+        i += 1;
+    }
+    return out;
+}
+
+fn tux_argmax_f(a: &List[Float]) -> Int {
+    let mut best = 0;
+    let mut i = 1;
+    while i < len(a) {
+        let v = a[i];
+        let b = a[best];
+        if v > b {
+            best = i;
+        }
+        i += 1;
+    }
+    return best;
+}
+
+fn tux_parse_floats(parts: &List[Str], start: Int) -> List[Float] {
+    let mut out: List[Float] = [];
+    let mut i = start;
+    while i < len(parts) {
+        push(out, to_float(clone(parts[i])));
+        i += 1;
+    }
+    return out;
+}
+
+fn tux_exec_line(line: Str, stack: &mut List[List[Float]], memory: &mut HashMap[Str, List[Float]]) {
+    let parts = str_split(line, " ");
+    let op = clone(parts[0]);
+    if op == "push" {
+        let v = to_float(clone(parts[1]));
+        let item: List[Float] = [v];
+        push(stack, item);
+    } else if op == "vec" {
+        let item = tux_parse_floats(&parts, 1);
+        push(stack, item);
+    } else if op == "add" || op == "sub" || op == "mul" || op == "div" {
+        let b = pop(stack);
+        let a = pop(stack);
+        let mut kind = 0;
+        if op == "sub" {
+            kind = 1;
+        } else if op == "mul" {
+            kind = 2;
+        } else if op == "div" {
+            kind = 3;
+        }
+        let r = tux_vec_bin(&a, &b, kind);
+        push(stack, r);
+    } else if op == "neg" {
+        let a = pop(stack);
+        let zeros: List[Float] = [0.0];
+        let r = tux_vec_bin(&zeros, &a, 1);
+        push(stack, r);
+    } else if op == "relu" || op == "tanh" || op == "sigmoid" || op == "exp" {
+        let a = pop(stack);
+        let mut kind = 0;
+        if op == "tanh" {
+            kind = 1;
+        } else if op == "sigmoid" {
+            kind = 2;
+        } else if op == "exp" {
+            kind = 3;
+        }
+        let r = tux_vec_unary(&a, kind);
+        push(stack, r);
+    } else if op == "dot" {
+        let b = pop(stack);
+        let a = pop(stack);
+        let item: List[Float] = [tux_dot_f(&a, &b)];
+        push(stack, item);
+    } else if op == "softmax" {
+        let a = pop(stack);
+        let r = tux_softmax_f(&a);
+        push(stack, r);
+    } else if op == "argmax" {
+        let a = pop(stack);
+        let item: List[Float] = [to_float(tux_argmax_f(&a))];
+        push(stack, item);
+    } else if op == "concat" {
+        let b = pop(stack);
+        let a = pop(stack);
+        let r = tux_concat(&a, &b);
+        push(stack, r);
+    } else if op == "dup" {
+        let top = stack[len(stack) - 1];
+        push(stack, top);
+    } else if op == "swap" {
+        let b = pop(stack);
+        let a = pop(stack);
+        push(stack, b);
+        push(stack, a);
+    } else if op == "drop" {
+        pop(stack);
+    } else if op == "save" {
+        let name = clone(parts[1]);
+        let v = pop(stack);
+        map_put(memory, name, v);
+    } else if op == "load" {
+        let name = clone(parts[1]);
+        let empty: List[Float] = [];
+        let v = map_get_or(memory, name, empty);
+        push(stack, v);
+    } else if op == "print" {
+        let top = stack[len(stack) - 1];
+        println(top);
+    } else {
+        panic("tux: unknown instruction");
+    }
+}
+
+fn tux_run(source: Str) -> List[List[Float]] {
+    let mut stack: List[List[Float]] = [];
+    let mut memory: HashMap[Str, List[Float]] = map_new();
+    let lines = str_split(source, "\n");
+    for raw in lines {
+        let line = str_trim(clone(raw));
+        if len(line) == 0 {
+            continue;
+        }
+        if str_starts_with(clone(line), "#") {
+            continue;
+        }
+        tux_exec_line(line, &mut stack, &mut memory);
+    }
+    return stack;
+}
+
+fn tux_ops_demo_source() -> Str {
+    let lines = [
+        "# TuxLang demo: interpreted, never compiled",
+        "vec 1.0 2.0 3.0",
+        "save x",
+        "vec 0.5 0.0 -1.0",
+        "load x",
+        "add",
+        "print",
+        "vec 2.0 1.0",
+        "vec 1.0 3.0",
+        "dot",
+        "save score",
+        "load score",
+        "push 1.0",
+        "add",
+        "print",
+    ];
+    return str_join(lines, "\n");
+}
+
+fn main() {
+    let out = tux_run(tux_ops_demo_source());
+    println("stack depth:", len(out));
+}

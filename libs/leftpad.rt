@@ -8,8 +8,8 @@ fn left_pad(text: Str, width: Int, ch: Str) -> Str {
         i = i + len(ch);
     }
     return out;
-
 }
+
 fn right_pad(text: Str, width: Int, ch: Str) -> Str {
     let mut out = text;
     let mut i = len(out);
@@ -18,8 +18,8 @@ fn right_pad(text: Str, width: Int, ch: Str) -> Str {
         i = i + len(ch);
     }
     return out;
-
 }
+
 fn repeat(text: Str, count: Int) -> Str {
     let mut out = "";
     let mut i = 0;
@@ -28,11 +28,10 @@ fn repeat(text: Str, count: Int) -> Str {
         i = i + 1;
     }
     return out;
-
 }
+
 fn main() {
     print(left_pad("42", 5, "0"));
     print(right_pad("hi", 5, "."));
     print(repeat("ab", 3));
-
 }

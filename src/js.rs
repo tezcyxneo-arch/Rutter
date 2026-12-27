@@ -64,7 +64,15 @@ fn expr(e: &Expr) -> Result<String, String> {
             let b = expr(right)?;
             match op {
                 BinOp::Add => format!("add({}, {})", a, b),
-                BinOp::Sub | BinOp::Mul | BinOp::Div | BinOp::Mod => {
+                BinOp::Sub
+                | BinOp::Mul
+                | BinOp::Div
+                | BinOp::Mod
+                | BinOp::BitAnd
+                | BinOp::BitOr
+                | BinOp::BitXor
+                | BinOp::Shl
+                | BinOp::Shr => {
                     format!("i(({}) {} ({}))", a, op.symbol(), b)
                 }
                 _ => {
@@ -130,6 +138,12 @@ fn block(body: &[Stmt], out: &mut String) -> Result<(), String> {
                                     AssignOp::Sub => "-",
                                     AssignOp::Mul => "*",
                                     AssignOp::Div => "/",
+                                    AssignOp::Mod => "%",
+                                    AssignOp::BitAnd => "&",
+                                    AssignOp::BitOr => "|",
+                                    AssignOp::BitXor => "^",
+                                    AssignOp::Shl => "<<",
+                                    AssignOp::Shr => ">>",
                                     AssignOp::Set => unreachable!(),
                                 };
                                 format!("i(v_{} {} ({}))", name, symbol, value)

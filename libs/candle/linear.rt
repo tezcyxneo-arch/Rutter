@@ -7,41 +7,41 @@ struct Linear {
     in_dim: Int
     out_dim: Int
     has_bias: Bool
-
 }
+
 fn linear_new(weight: List[Float], in_dim: Int, out_dim: Int) -> Linear {
     return Linear { weight: weight, bias: [], in_dim: in_dim, out_dim: out_dim, has_bias: false };
-
 }
+
 fn linear_with_bias(weight: List[Float], bias: List[Float], in_dim: Int, out_dim: Int) -> Linear {
     return Linear { weight: weight, bias: bias, in_dim: in_dim, out_dim: out_dim, has_bias: true };
-
 }
+
 // candle_nn::linear / linear_no_bias naming
 fn linear(in_dim: Int, out_dim: Int, weight: List[Float], bias: List[Float]) -> Linear {
     return linear_with_bias(weight, bias, in_dim, out_dim);
-
 }
+
 fn linear_no_bias(in_dim: Int, out_dim: Int, weight: List[Float]) -> Linear {
     return linear_new(weight, in_dim, out_dim);
-
 }
+
 fn weight(self: &Linear) -> List[Float] {
     let mut out: List[Float] = [];
     for x in self.weight {
         push(out, x);
     }
     return out;
-
 }
+
 fn bias(self: &Linear) -> List[Float] {
     let mut out: List[Float] = [];
     for x in self.bias {
         push(out, x);
     }
     return out;
-
 }
+
 fn forward(self: &Linear, x: &List[Float]) -> List[Float] {
     // weight shape: [out_dim, in_dim], x shape: [in_dim]
     let mut out: List[Float] = [];
@@ -60,8 +60,8 @@ fn forward(self: &Linear, x: &List[Float]) -> List[Float] {
         o = o + 1;
     }
     return out;
-
 }
+
 fn forward_batch(self: &Linear, xs: &List[Float], batch: Int) -> List[Float] {
     // xs is flat [batch, in_dim]
     let mut out: List[Float] = [];
@@ -84,8 +84,8 @@ fn forward_batch(self: &Linear, xs: &List[Float], batch: Int) -> List[Float] {
         b = b + 1;
     }
     return out;
-
 }
+
 fn main() {
     print("== candle linear demo ==");
     let w = [0.2, 0.1, -0.3, 0.5, 0.0, 0.1];
@@ -110,5 +110,4 @@ fn main() {
     let yb = layer.forward_batch(&batch_x, 2);
     print("batch forward (2x3):");
     print(yb);
-
 }

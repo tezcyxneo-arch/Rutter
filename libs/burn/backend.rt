@@ -8,14 +8,14 @@ enum BackendKind {
     Cuda
     Cpu
     Tch
-
 }
+
 struct BackendInfo {
     name: Str
     kind: BackendKind
     autodiff: Bool
-
 }
+
 fn backend_info(kind: BackendKind) -> BackendInfo {
     match kind {
         BackendKind.NdArray => {
@@ -32,23 +32,23 @@ fn backend_info(kind: BackendKind) -> BackendInfo {
         }
         BackendKind.Tch => {
             return BackendInfo { name: "Tch", kind: BackendKind.Tch, autodiff: false };
-
         }
     }
 }
+
 fn backend_with_autodiff(info: &BackendInfo) -> BackendInfo {
     return BackendInfo { name: "Autodiff<" + clone(info.name) + ">", kind: info.kind, autodiff: true };
-
 }
+
 fn backend_name(info: &BackendInfo) -> Str {
     return clone(info.name);
-
 }
+
 // Stub "devices" (real Burn has Device associated types).
 struct Device {
     name: Str
-
 }
+
 fn device_default(kind: BackendKind) -> Device {
     match kind {
         BackendKind.NdArray => {
@@ -65,10 +65,10 @@ fn device_default(kind: BackendKind) -> Device {
         }
         BackendKind.Tch => {
             return Device { name: "TchDevice(Cpu)" };
-
         }
     }
 }
+
 fn main() {
     let nd = backend_info(BackendKind.NdArray);
     let wgpu = backend_info(BackendKind.Wgpu);
@@ -82,5 +82,4 @@ fn main() {
 
     print(backend_name(&cuda));
     print(device_default(BackendKind.Cuda).name);
-
 }

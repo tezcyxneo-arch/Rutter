@@ -5,28 +5,28 @@ struct CudnnBackend {
     enabled: Bool
     benchmark: Bool
     deterministic: Bool
-
 }
+
 struct MkldnnBackend {
     enabled: Bool
-
 }
+
 fn cudnn_create() -> CudnnBackend {
     return CudnnBackend { enabled: false, benchmark: false, deterministic: false };
-
 }
+
 fn cudnn_set_enabled(b: &CudnnBackend, enabled: Bool) -> CudnnBackend {
     return CudnnBackend { enabled: enabled, benchmark: b.benchmark, deterministic: b.deterministic };
-
 }
+
 fn cudnn_set_benchmark(b: &CudnnBackend, benchmark: Bool) -> CudnnBackend {
     return CudnnBackend { enabled: b.enabled, benchmark: benchmark, deterministic: b.deterministic };
-
 }
+
 fn mkldnn_create() -> MkldnnBackend {
     return MkldnnBackend { enabled: false };
-
 }
+
 fn is_available(name: Str) -> Bool {
     if name == "cuda" {
         return false;
@@ -38,8 +38,8 @@ fn is_available(name: Str) -> Bool {
         return false;
     }
     return false;
-
 }
+
 fn main() {
     print("== rttorch.backends demo ==");
     let cudnn = cudnn_create();
@@ -49,5 +49,4 @@ fn main() {
     let mk = mkldnn_create();
     print("mkldnn enabled:", mk.enabled);
     print("cuda available:", is_available("cuda"));
-
 }

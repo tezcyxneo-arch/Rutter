@@ -1,0 +1,99 @@
+﻿// Tux demo model: a tiny MLP written in TuxLang and executed by the interpreter
+// in libs/tux/tux_ops.rt. The model source is data handed to the interpreter at
+// runtime. There is no compile step, no generated binary, and no codegen pass:
+// changing a weight means editing a line of model text, just like editing code.
+
+use tux_ops
+
+fn tux_model_source() -> Str {
+    let lines = [
+        "# Tiny next-token MLP: previous token is \"tiny\" -> next token.",
+        "# Input x is a 3-wide feature vector; only the last feature is active.",
+        "vec 0.0 0.0 1.0",
+        "save x",
+        "# Hidden layer: h = relu(W1 * x + b1), four hidden units.",
+        "load x",
+        "vec 0.1 -0.2 1.5",
+        "dot",
+        "push 0.05",
+        "add",
+        "relu",
+        "save h0",
+        "load x",
+        "vec 0.0 0.3 -1.0",
+        "dot",
+        "push -0.05",
+        "add",
+        "relu",
+        "save h1",
+        "load x",
+        "vec -0.4 0.2 0.8",
+        "dot",
+        "push 0.0",
+        "add",
+        "relu",
+        "save h2",
+        "load x",
+        "vec 0.5 0.1 0.2",
+        "dot",
+        "push 0.1",
+        "add",
+        "relu",
+        "save h3",
+        "# Pack hidden activations into one 4-wide vector.",
+        "load h0",
+        "load h1",
+        "concat",
+        "load h2",
+        "concat",
+        "load h3",
+        "concat",
+        "save h",
+        "# Output layer: logits over [model, runs, from].",
+        "load h",
+        "vec -0.5 0.2 -0.3 0.1",
+        "dot",
+        "push -0.1",
+        "add",
+        "save l_model",
+        "load h",
+        "vec 0.6 -0.4 0.5 0.3",
+        "dot",
+        "push 0.2",
+        "add",
+        "save l_runs",
+        "load h",
+        "vec -0.2 0.5 -0.1 0.4",
+        "dot",
+        "push 0.0",
+        "add",
+        "save l_from",
+        "load l_model",
+        "load l_runs",
+        "concat",
+        "load l_from",
+        "concat",
+        "softmax",
+        "save probs",
+        "load probs",
+        "print",
+        "dup",
+        "argmax",
+    ];
+    return str_join(lines, "\n");
+}
+
+fn tux_model_demo() {
+    let out = tux_run(tux_model_source());
+    let probs = out[len(out) - 2];
+    let next = out[len(out) - 1];
+    let next_id = to_int(next[0]);
+    let labels = ["model", "runs", "from"];
+    println("next token id:", next_id);
+    println("next token:", labels[next_id]);
+    println("confidence:", probs[next_id]);
+}
+
+fn main() {
+    tux_model_demo();
+}

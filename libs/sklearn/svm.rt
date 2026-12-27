@@ -11,14 +11,14 @@ struct LinearSVC {
     learning_rate: Float
     max_iter: Int
     c: Float
-
 }
+
 fn linear_svc_new(learning_rate: Float, max_iter: Int, c: Float) -> LinearSVC {
     // Mirrors LinearSVC(...) (linear SVM classifier). In sklearn this wraps liblinear;
     // this port uses hinge-loss SGD similar to SGDClassifier(loss="hinge").
     return LinearSVC { coef_: [], intercept_: 0.0, learning_rate: learning_rate, max_iter: max_iter, c: c };
-
 }
+
 fn _dot_row(X_flat: &List[Float], row: Int, n_features: Int, coef: &List[Float]) -> Float {
     let mut total = 0.0;
     let mut j = 0;
@@ -27,8 +27,8 @@ fn _dot_row(X_flat: &List[Float], row: Int, n_features: Int, coef: &List[Float])
         j = j + 1;
     }
     return total;
-
 }
+
 fn linear_svc_fit(model: LinearSVC, X_flat: &List[Float], n_features: Int, y: &List[Int]) -> LinearSVC {
     // Hinge loss SGD. y expected as 0/1; mapped to -1/+1.
     let n_samples = len(y);
@@ -69,8 +69,8 @@ fn linear_svc_fit(model: LinearSVC, X_flat: &List[Float], n_features: Int, y: &L
         epoch = epoch + 1;
     }
     return LinearSVC { coef_: coefs, intercept_: b, learning_rate: model.learning_rate, max_iter: model.max_iter, c: model.c };
-
 }
+
 fn linear_svc_decision_function(model: &LinearSVC, X_flat: &List[Float], n_features: Int) -> List[Float] {
     let n_samples = len(X_flat) / n_features;
     let mut out: List[Float] = [];
@@ -86,8 +86,8 @@ fn linear_svc_decision_function(model: &LinearSVC, X_flat: &List[Float], n_featu
         i = i + 1;
     }
     return out;
-
 }
+
 fn linear_svc_predict(model: &LinearSVC, X_flat: &List[Float], n_features: Int) -> List[Int] {
     let scores = linear_svc_decision_function(model, X_flat, n_features);
     let mut out: List[Int] = [];
@@ -101,8 +101,8 @@ fn linear_svc_predict(model: &LinearSVC, X_flat: &List[Float], n_features: Int) 
         i = i + 1;
     }
     return out;
-
 }
+
 struct LinearSVR {
     coef_: List[Float]
     intercept_: Float
@@ -110,13 +110,13 @@ struct LinearSVR {
     max_iter: Int
     epsilon: Float
     c: Float
-
 }
+
 fn linear_svr_new(learning_rate: Float, max_iter: Int, epsilon: Float, c: Float) -> LinearSVR {
     // Mirrors LinearSVR(epsilon=..., C=...) conceptually.
     return LinearSVR { coef_: [], intercept_: 0.0, learning_rate: learning_rate, max_iter: max_iter, epsilon: epsilon, c: c };
-
 }
+
 fn linear_svr_fit(model: LinearSVR, X_flat: &List[Float], n_features: Int, y: &List[Float]) -> LinearSVR {
     // Epsilon-insensitive loss SGD (sklearn SVR/LinearSVR concept).
     let n_samples = len(y);
@@ -160,8 +160,8 @@ fn linear_svr_fit(model: LinearSVR, X_flat: &List[Float], n_features: Int, y: &L
         epoch = epoch + 1;
     }
     return LinearSVR { coef_: coefs, intercept_: b, learning_rate: model.learning_rate, max_iter: model.max_iter, epsilon: model.epsilon, c: model.c };
-
 }
+
 fn linear_svr_predict(model: &LinearSVR, X_flat: &List[Float], n_features: Int) -> List[Float] {
     let n_samples = len(X_flat) / n_features;
     let mut out: List[Float] = [];
@@ -177,8 +177,8 @@ fn linear_svr_predict(model: &LinearSVR, X_flat: &List[Float], n_features: Int) 
         i = i + 1;
     }
     return out;
-
 }
+
 fn main() {
     print("=== svm (linear) demo ===");
     let X = [1.0, 1.0, 1.0, 2.0, 2.0, 1.0, 4.0, 5.0, 5.0, 4.0, 5.0, 5.0];
@@ -194,5 +194,4 @@ fn main() {
     let rp = linear_svr_predict(&svr, &Xr, 1);
     print("svr_pred0=" + str(rp[0]));
     print("svr_pred4=" + str(rp[4]));
-
 }

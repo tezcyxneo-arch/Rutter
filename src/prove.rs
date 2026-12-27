@@ -376,6 +376,12 @@ fn exec_stmt(stmt: &Stmt, mut st: State, out: &mut Vec<State>) -> Result<(), Str
                 AssignOp::Sub => Some(BinOp::Sub),
                 AssignOp::Mul => Some(BinOp::Mul),
                 AssignOp::Div => Some(BinOp::Div),
+                AssignOp::Mod => Some(BinOp::Mod),
+                _ => {
+                    return err(
+                        "compound bitwise assignment is not supported in symbolic verification",
+                    )
+                }
             };
             st.add_safety(rhs.safety, "assignment expression");
             let new_val = match bin {

@@ -9,16 +9,16 @@
 // tf.nn.relu(features) -> max(features, 0)
 fn relu_scalar(x: Float) -> Float {
     return relu(x);
-
 }
+
 fn relu_vec(features: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     for x in features {
         push(out, relu(x));
     }
     return out;
-
 }
+
 // tf.nn.relu6(features) -> min(max(features, 0), 6)
 fn relu6_scalar(x: Float) -> Float {
     let r = relu(x);
@@ -26,32 +26,32 @@ fn relu6_scalar(x: Float) -> Float {
         return 6.0;
     }
     return r;
-
 }
+
 fn relu6(features: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     for x in features {
         push(out, relu6_scalar(x));
     }
     return out;
-
 }
+
 // tf.nn.leaky_relu(features, alpha=0.2)
 fn leaky_relu_scalar(x: Float, alpha: Float) -> Float {
     if x >= 0.0 {
         return x;
     }
     return alpha * x;
-
 }
+
 fn leaky_relu(features: &List[Float], alpha: Float) -> List[Float] {
     let mut out: List[Float] = [];
     for x in features {
         push(out, leaky_relu_scalar(x, alpha));
     }
     return out;
-
 }
+
 // tf.nn.elu (simplified for x>=0 / x<0; uses approx for exp via limited series)
 fn approx_exp(x: Float) -> Float {
     // Taylor series around 0, reasonable for small |x|
@@ -64,54 +64,54 @@ fn approx_exp(x: Float) -> Float {
         n = n + 1;
     }
     return sum;
-
 }
+
 fn elu_scalar(x: Float, alpha: Float) -> Float {
     if x >= 0.0 {
         return x;
     }
     return alpha * (approx_exp(x) - 1.0);
-
 }
+
 fn elu(features: &List[Float], alpha: Float) -> List[Float] {
     let mut out: List[Float] = [];
     for x in features {
         push(out, elu_scalar(x, alpha));
     }
     return out;
-
 }
+
 // tf.nn.sigmoid
 fn sigmoid_scalar(x: Float) -> Float {
     return sigmoid(x);
-
 }
+
 fn sigmoid_vec(features: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     for x in features {
         push(out, sigmoid(x));
     }
     return out;
-
 }
+
 // tf.nn.tanh
 fn tanh_scalar(x: Float) -> Float {
     return tanh(x);
-
 }
+
 fn tanh_vec(features: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     for x in features {
         push(out, tanh(x));
     }
     return out;
-
 }
+
 // tf.nn.softmax(logits, axis=-1)
 fn softmax_vec(logits: &List[Float]) -> List[Float] {
     return softmax(logits);
-
 }
+
 // tf.nn.log_softmax
 fn log_scalar(x: Float) -> Float {
     // natural log approximation via Newton's method
@@ -132,8 +132,8 @@ fn log_scalar(x: Float) -> Float {
         i = i + 1;
     }
     return y;
-
 }
+
 fn log_softmax(logits: &List[Float]) -> List[Float] {
     let sm = softmax(logits);
     let mut out: List[Float] = [];
@@ -141,8 +141,8 @@ fn log_softmax(logits: &List[Float]) -> List[Float] {
         push(out, log_scalar(p));
     }
     return out;
-
 }
+
 // tf.nn.softplus: log(exp(features) + 1)
 fn softplus_scalar(x: Float) -> Float {
     // stable form
@@ -150,16 +150,16 @@ fn softplus_scalar(x: Float) -> Float {
         return x;
     }
     return log_scalar(approx_exp(x) + 1.0);
-
 }
+
 fn softplus(features: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     for x in features {
         push(out, softplus_scalar(x));
     }
     return out;
-
 }
+
 // tf.nn.l2_normalize(x, axis=None)
 fn l2_normalize(x: &List[Float], epsilon: Float) -> List[Float] {
     let mut sum_sq = 0.0;
@@ -175,8 +175,8 @@ fn l2_normalize(x: &List[Float], epsilon: Float) -> List[Float] {
         push(out, v / denom);
     }
     return out;
-
 }
+
 // tf.nn.bias_add(value, bias)
 fn bias_add(value: &List[Float], bias: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
@@ -186,8 +186,8 @@ fn bias_add(value: &List[Float], bias: &List[Float]) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 // tf.nn.dropout (inference-style passthrough; training dropout is stochastic in TF)
 fn dropout(x: &List[Float], rate: Float) -> List[Float] {
     // deterministic passthrough port: keep values (rate ignored in this simple port)
@@ -196,14 +196,14 @@ fn dropout(x: &List[Float], rate: Float) -> List[Float] {
         push(out, v);
     }
     return out;
-
 }
+
 // tf.nn.relu_layer(x, weights, biases) style helper (1D)
 fn relu_layer(x: &List[Float], weights: &List[Float], bias: Float) -> Float {
     let z = dot(x, weights) + bias;
     return relu(z);
-
 }
+
 fn main() {
     let xs = [-2.0, -1.0, 0.0, 1.0, 2.0];
     print("relu:");
@@ -231,6 +231,4 @@ fn main() {
     let ba = [1.0, 2.0, 3.0];
     let bb = [0.1, 0.2, 0.3];
     print(bias_add(&ba, &bb));
-
-
 }

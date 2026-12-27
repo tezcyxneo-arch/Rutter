@@ -6,12 +6,12 @@
 struct Tensor {
     shape: List[Int]
     data: List[Float]
-
 }
+
 fn tensor(shape: List[Int], data: List[Float]) -> Tensor {
     return Tensor { shape: shape, data: data };
-
 }
+
 fn tensor_zeros(n: Int) -> Tensor {
     let mut data: List[Float] = [];
     let mut i = 0;
@@ -20,8 +20,8 @@ fn tensor_zeros(n: Int) -> Tensor {
         i = i + 1;
     }
     return Tensor { shape: [n], data: data };
-
 }
+
 fn tensor_ones(n: Int) -> Tensor {
     let mut data: List[Float] = [];
     let mut i = 0;
@@ -30,69 +30,69 @@ fn tensor_ones(n: Int) -> Tensor {
         i = i + 1;
     }
     return Tensor { shape: [n], data: data };
-
 }
+
 fn tensor_from_list(data: List[Float]) -> Tensor {
     return Tensor { shape: [len(data)], data: data };
-
 }
+
 // tf.math.add / math_ops.add
 fn add(x: Float, y: Float) -> Float {
     return x + y;
-
 }
+
 fn add_n(inputs: &List[Float]) -> Float {
     let mut total = 0.0;
     for v in inputs {
         total = total + v;
     }
     return total;
-
 }
+
 // tf.math.subtract
 fn subtract(x: Float, y: Float) -> Float {
     return x - y;
-
 }
+
 // tf.math.multiply
 fn multiply(x: Float, y: Float) -> Float {
     return x * y;
-
 }
+
 // tf.math.divide
 fn divide(x: Float, y: Float) -> Float {
     if y == 0.0 {
         return 0.0;
     }
     return x / y;
-
 }
+
 // tf.math.floordiv / mod (integer-like)
 fn floordiv(x: Float, y: Float) -> Float {
     if y == 0.0 {
         return 0.0;
     }
     return to_float(to_int(x / y));
-
 }
+
 fn mod(x: Float, y: Float) -> Float {
     if y == 0.0 {
         return 0.0;
     }
     let q = floordiv(x, y);
     return x - q * y;
-
 }
+
 // tf.math.negative
 fn negative(x: Float) -> Float {
     return 0.0 - x;
-
 }
+
 // tf.math.abs
 fn abs_val(x: Float) -> Float {
     return abs(x);
-
 }
+
 // tf.math.sign
 fn sign(x: Float) -> Float {
     if x > 0.0 {
@@ -102,26 +102,26 @@ fn sign(x: Float) -> Float {
         return 0.0 - 1.0;
     }
     return 0.0;
-
 }
+
 // tf.math.square
 fn square(x: Float) -> Float {
     return x * x;
-
 }
+
 // tf.math.sqrt
 fn sqrt_val(x: Float) -> Float {
     return sqrt(x);
-
 }
+
 // tf.math.rsqrt
 fn rsqrt(x: Float) -> Float {
     if x <= 0.0 {
         return 0.0;
     }
     return 1.0 / sqrt(x);
-
 }
+
 // tf.math.pow
 fn pow_val(x: Float, y: Float) -> Float {
     if y == 0.0 {
@@ -157,23 +157,23 @@ fn pow_val(x: Float, y: Float) -> Float {
         return 1.0 / acc2;
     }
     return x;
-
 }
+
 // tf.math.maximum / minimum
 fn maximum(x: Float, y: Float) -> Float {
     if x > y {
         return x;
     }
     return y;
-
 }
+
 fn minimum(x: Float, y: Float) -> Float {
     if x < y {
         return x;
     }
     return y;
-
 }
+
 // tf.clip_by_value
 fn clip_by_value(x: Float, clip_min: Float, clip_max: Float) -> Float {
     if x < clip_min {
@@ -183,16 +183,16 @@ fn clip_by_value(x: Float, clip_min: Float, clip_max: Float) -> Float {
         return clip_max;
     }
     return x;
-
 }
+
 fn clip_list(values: &List[Float], clip_min: Float, clip_max: Float) -> List[Float] {
     let mut out: List[Float] = [];
     for v in values {
         push(out, clip_by_value(v, clip_min, clip_max));
     }
     return out;
-
 }
+
 // elementwise list ops (broadcast-less, same length)
 fn add_lists(a: &List[Float], b: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
@@ -202,8 +202,8 @@ fn add_lists(a: &List[Float], b: &List[Float]) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn subtract_lists(a: &List[Float], b: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -212,8 +212,8 @@ fn subtract_lists(a: &List[Float], b: &List[Float]) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn multiply_lists(a: &List[Float], b: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -222,8 +222,8 @@ fn multiply_lists(a: &List[Float], b: &List[Float]) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn divide_lists(a: &List[Float], b: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -232,24 +232,24 @@ fn divide_lists(a: &List[Float], b: &List[Float]) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn scalar_mul(a: &List[Float], s: Float) -> List[Float] {
     let mut out: List[Float] = [];
     for v in a {
         push(out, v * s);
     }
     return out;
-
 }
+
 fn scalar_add(a: &List[Float], s: Float) -> List[Float] {
     let mut out: List[Float] = [];
     for v in a {
         push(out, v + s);
     }
     return out;
-
 }
+
 // tf.math.reduce_sum
 fn reduce_sum(input_tensor: &List[Float]) -> Float {
     let mut total = 0.0;
@@ -257,8 +257,8 @@ fn reduce_sum(input_tensor: &List[Float]) -> Float {
         total = total + v;
     }
     return total;
-
 }
+
 // tf.math.reduce_mean
 fn reduce_mean(input_tensor: &List[Float]) -> Float {
     let n = len(input_tensor);
@@ -266,8 +266,8 @@ fn reduce_mean(input_tensor: &List[Float]) -> Float {
         return 0.0;
     }
     return reduce_sum(input_tensor) / to_float(n);
-
 }
+
 // tf.math.reduce_max
 fn reduce_max(input_tensor: &List[Float]) -> Float {
     if len(input_tensor) == 0 {
@@ -280,8 +280,8 @@ fn reduce_max(input_tensor: &List[Float]) -> Float {
         }
     }
     return m;
-
 }
+
 // tf.math.reduce_min
 fn reduce_min(input_tensor: &List[Float]) -> Float {
     if len(input_tensor) == 0 {
@@ -294,8 +294,8 @@ fn reduce_min(input_tensor: &List[Float]) -> Float {
         }
     }
     return m;
-
 }
+
 // tf.math.reduce_prod
 fn reduce_prod(input_tensor: &List[Float]) -> Float {
     let mut p = 1.0;
@@ -303,13 +303,13 @@ fn reduce_prod(input_tensor: &List[Float]) -> Float {
         p = p * v;
     }
     return p;
-
 }
+
 // tf.math.argmax
 fn argmax_val(input_tensor: &List[Float]) -> Int {
     return argmax(input_tensor);
-
 }
+
 // tf.math.argmin
 fn argmin_val(input_tensor: &List[Float]) -> Int {
     if len(input_tensor) == 0 {
@@ -324,8 +324,8 @@ fn argmin_val(input_tensor: &List[Float]) -> Int {
         i = i + 1;
     }
     return best;
-
 }
+
 // tf.math.cumsum
 fn cumsum(values: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
@@ -335,8 +335,8 @@ fn cumsum(values: &List[Float]) -> List[Float] {
         push(out, total);
     }
     return out;
-
 }
+
 // tf.math.cumprod
 fn cumprod(values: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
@@ -346,8 +346,8 @@ fn cumprod(values: &List[Float]) -> List[Float] {
         push(out, p);
     }
     return out;
-
 }
+
 // tf.range
 fn range_f(start: Int, limit: Int, delta: Int) -> List[Float] {
     let mut out: List[Float] = [];
@@ -368,8 +368,8 @@ fn range_f(start: Int, limit: Int, delta: Int) -> List[Float] {
         }
     }
     return out;
-
 }
+
 // tf.linspace
 fn linspace(start: Float, stop: Float, num: Int) -> List[Float] {
     if num <= 0 {
@@ -389,8 +389,8 @@ fn linspace(start: Float, stop: Float, num: Int) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 // tf.matmul (2D matrices flattened row-major)
 fn matmul(a: &List[Float], a_rows: Int, a_cols: Int, b: &List[Float], b_rows: Int, b_cols: Int) -> List[Float] {
     let mut out: List[Float] = [];
@@ -412,26 +412,26 @@ fn matmul(a: &List[Float], a_rows: Int, a_cols: Int, b: &List[Float], b_rows: In
         i = i + 1;
     }
     return out;
-
 }
+
 // tf.tensordot (1D case -> dot product)
 fn tensordot(a: &List[Float], b: &List[Float]) -> Float {
     return dot(a, b);
-
 }
+
 // tf.math.equal / greater / less (return 1.0/0.0 masks)
 fn equal(x: Float, y: Float) -> Bool {
     return x == y;
-
 }
+
 fn greater(x: Float, y: Float) -> Bool {
     return x > y;
-
 }
+
 fn less(x: Float, y: Float) -> Bool {
     return x < y;
-
 }
+
 fn where_mask(mask: &List[Bool], x: &List[Float], y: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -444,17 +444,17 @@ fn where_mask(mask: &List[Bool], x: &List[Float], y: &List[Float]) -> List[Float
         i = i + 1;
     }
     return out;
-
 }
+
 // tf.cast (float->int / int->float represented)
 fn cast_to_int(x: Float) -> Int {
     return to_int(x);
-
 }
+
 fn cast_to_float(x: Int) -> Float {
     return to_float(x);
-
 }
+
 fn main() {
     let a = [1.0, -2.0, 3.0, 4.0];
     let b = [0.5, 2.0, 1.0, 0.0];
@@ -488,7 +488,4 @@ fn main() {
     print("clip [-1,2,5] to [0,3]:");
     let cv = [0.0 - 1.0, 2.0, 5.0];
     print(clip_list(&cv, 0.0, 3.0));
-
-
-
 }

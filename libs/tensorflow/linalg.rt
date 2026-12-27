@@ -9,12 +9,12 @@ struct Matrix {
     rows: Int
     cols: Int
     data: List[Float]
-
 }
+
 fn matrix(rows: Int, cols: Int, data: List[Float]) -> Matrix {
     return Matrix { rows: rows, cols: cols, data: data };
-
 }
+
 fn matrix_zeros(rows: Int, cols: Int) -> Matrix {
     let mut data: List[Float] = [];
     let mut i = 0;
@@ -24,12 +24,12 @@ fn matrix_zeros(rows: Int, cols: Int) -> Matrix {
         i = i + 1;
     }
     return Matrix { rows: rows, cols: cols, data: data };
-
 }
+
 fn matrix_get(m: &Matrix, r: Int, c: Int) -> Float {
     return m.data[r * m.cols + c];
-
 }
+
 fn matrix_set(data: &List[Float], cols: Int, r: Int, c: Int, value: Float) -> List[Float] {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -42,8 +42,8 @@ fn matrix_set(data: &List[Float], cols: Int, r: Int, c: Int, value: Float) -> Li
         i = i + 1;
     }
     return out;
-
 }
+
 // tf.linalg.eye
 fn eye(n: Int) -> Matrix {
     let mut data: List[Float] = [];
@@ -61,8 +61,8 @@ fn eye(n: Int) -> Matrix {
         r = r + 1;
     }
     return Matrix { rows: n, cols: n, data: data };
-
 }
+
 // tf.linalg.diag (1D -> 2D diag matrix)
 fn diag(values: &List[Float]) -> Matrix {
     let n = len(values);
@@ -81,8 +81,8 @@ fn diag(values: &List[Float]) -> Matrix {
         r = r + 1;
     }
     return Matrix { rows: n, cols: n, data: data };
-
 }
+
 // tf.transpose
 fn transpose(m: &Matrix) -> Matrix {
     let mut data: List[Float] = [];
@@ -96,8 +96,8 @@ fn transpose(m: &Matrix) -> Matrix {
         c = c + 1;
     }
     return Matrix { rows: m.cols, cols: m.rows, data: data };
-
 }
+
 // tf.matmul
 fn matmul(a: &Matrix, b: &Matrix) -> Matrix {
     let mut out: List[Float] = [];
@@ -117,8 +117,8 @@ fn matmul(a: &Matrix, b: &Matrix) -> Matrix {
         i = i + 1;
     }
     return Matrix { rows: a.rows, cols: b.cols, data: out };
-
 }
+
 // matrix-vector multiply
 fn matvec(a: &Matrix, x: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
@@ -134,8 +134,8 @@ fn matvec(a: &Matrix, x: &List[Float]) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 // tf.linalg.norm (vector L2)
 fn norm_l2(x: &List[Float]) -> Float {
     let mut sum_sq = 0.0;
@@ -143,8 +143,8 @@ fn norm_l2(x: &List[Float]) -> Float {
         sum_sq = sum_sq + v * v;
     }
     return sqrt(sum_sq);
-
 }
+
 // tf.linalg.norm (vector L1)
 fn norm_l1(x: &List[Float]) -> Float {
     let mut total = 0.0;
@@ -152,8 +152,8 @@ fn norm_l1(x: &List[Float]) -> Float {
         total = total + abs(v);
     }
     return total;
-
 }
+
 // tf.linalg.trace
 fn trace(m: &Matrix) -> Float {
     let mut total = 0.0;
@@ -163,8 +163,8 @@ fn trace(m: &Matrix) -> Float {
         i = i + 1;
     }
     return total;
-
 }
+
 // tf.linalg.det for 2x2
 fn det2(m: &Matrix) -> Float {
     if m.rows != 2 || m.cols != 2 {
@@ -175,8 +175,8 @@ fn det2(m: &Matrix) -> Float {
     let c = matrix_get(m, 1, 0);
     let d = matrix_get(m, 1, 1);
     return a * d - b * c;
-
 }
+
 // tf.linalg.inv for 2x2
 fn inv2(m: &Matrix) -> Matrix {
     let d = det2(m);
@@ -189,13 +189,13 @@ fn inv2(m: &Matrix) -> Matrix {
     let dd = matrix_get(m, 1, 1);
     let data = [dd / d, (0.0 - b) / d, (0.0 - c) / d, a / d];
     return Matrix { rows: 2, cols: 2, data: data };
-
 }
+
 fn print_matrix(m: &Matrix) {
     print("Matrix(" + str(m.rows) + "x" + str(m.cols) + ")");
     print(m.data);
-
 }
+
 fn main() {
     let a = matrix(2, 3, [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]);
     let b = matrix(3, 2, [7.0, 8.0, 9.0, 10.0, 11.0, 12.0]);
@@ -227,7 +227,4 @@ fn main() {
     let inv = inv2(&m2);
     print_matrix(&inv);
     print("trace(eye(3))=" + str(trace(&i3)));
-
-
-
 }

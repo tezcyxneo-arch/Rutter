@@ -427,6 +427,19 @@ fn fold_int(a: i64, op: BinOp, k: Const) -> Option<Op> {
         BinOp::Gt => Op::ConstBool(a > b),
         BinOp::Ge => Op::ConstBool(a >= b),
         BinOp::BitAnd => Op::ConstInt(a & b),
+        BinOp::BitOr => Op::ConstInt(a | b),
+        BinOp::BitXor => Op::ConstInt(a ^ b),
+        BinOp::Shl | BinOp::Shr => {
+            if !(0..64).contains(&b) {
+                return None;
+            }
+            let v = if op == BinOp::Shl {
+                a.wrapping_shl(b as u32)
+            } else {
+                a.wrapping_shr(b as u32)
+            };
+            Op::ConstInt(v)
+        }
         BinOp::And | BinOp::Or => return None,
     };
     Some(value)
@@ -452,7 +465,14 @@ fn fold_float(a: f64, op: BinOp, k: Const) -> Option<Op> {
         BinOp::Le => Op::ConstBool(a <= b),
         BinOp::Gt => Op::ConstBool(a > b),
         BinOp::Ge => Op::ConstBool(a >= b),
-        BinOp::Mod | BinOp::BitAnd | BinOp::And | BinOp::Or => return None,
+        BinOp::Mod
+        | BinOp::BitAnd
+        | BinOp::BitOr
+        | BinOp::BitXor
+        | BinOp::Shl
+        | BinOp::Shr
+        | BinOp::And
+        | BinOp::Or => return None,
     };
     Some(value)
 }

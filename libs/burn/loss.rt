@@ -7,8 +7,8 @@ enum Reduction {
     Sum
     BatchMean
     Auto
-
 }
+
 fn approx_ln(x: Float) -> Float {
     // Natural log approximation using Newton steps on exp(y)=x.
     // Assumes x > 0.
@@ -30,8 +30,8 @@ fn approx_ln(x: Float) -> Float {
     let z = v - 1.0;
     y = y + z - (z * z) / 2.0 + (z * z * z) / 3.0 - (z * z * z * z) / 4.0;
     return y;
-
 }
+
 fn approx_exp(x: Float) -> Float {
     let mut term = 1.0;
     let mut sum = 1.0;
@@ -42,17 +42,17 @@ fn approx_exp(x: Float) -> Float {
         i = i + 1;
     }
     return sum;
-
 }
+
 // Mean squared error loss (mirrors burn-nn MseLoss).
 struct MseLoss {
     _dummy: Int
-
 }
+
 fn mse_loss_new() -> MseLoss {
     return MseLoss { _dummy: 0 };
-
 }
+
 fn mse_forward_no_reduction(loss: &MseLoss, logits: &List[Float], targets: &List[Float]) -> List[Float] {
     let _ = loss._dummy;
     let mut out: List[Float] = [];
@@ -63,8 +63,8 @@ fn mse_forward_no_reduction(loss: &MseLoss, logits: &List[Float], targets: &List
         i = i + 1;
     }
     return out;
-
 }
+
 fn mse_forward(loss: &MseLoss, logits: &List[Float], targets: &List[Float], reduction: Reduction) -> Float {
     let vals = mse_forward_no_reduction(loss, logits, targets);
     let mut total = 0.0;
@@ -94,40 +94,40 @@ fn mse_forward(loss: &MseLoss, logits: &List[Float], targets: &List[Float], redu
                 return 0.0;
             }
             return total / to_float(len(vals));
-
         }
     }
 }
+
 // Cross-entropy loss (mirrors burn-nn CrossEntropyLoss) for 1D logits/target batches.
 // logits: flat [batch_size * num_classes], targets: [batch_size] class indices.
 struct CrossEntropyLoss {
     pad_index: Int
     has_pad_index: Bool
     logits_mode: Bool
-
 }
+
 struct CrossEntropyLossConfig {
     pad_index: Int
     has_pad_index: Bool
     logits: Bool
-
 }
+
 fn cross_entropy_loss_config_new() -> CrossEntropyLossConfig {
     return CrossEntropyLossConfig { pad_index: -1, has_pad_index: false, logits: true };
-
 }
+
 fn cross_entropy_loss_config_with_pad(pad_index: Int) -> CrossEntropyLossConfig {
     return CrossEntropyLossConfig { pad_index: pad_index, has_pad_index: true, logits: true };
-
 }
+
 fn cross_entropy_loss_init(config: &CrossEntropyLossConfig) -> CrossEntropyLoss {
     return CrossEntropyLoss { pad_index: config.pad_index, has_pad_index: config.has_pad_index, logits_mode: config.logits };
-
 }
+
 fn cross_entropy_new(pad_index: Int, has_pad_index: Bool) -> CrossEntropyLoss {
     return CrossEntropyLoss { pad_index: pad_index, has_pad_index: has_pad_index, logits_mode: true };
-
 }
+
 fn softmax_row(logits: &List[Float], offset: Int, num_classes: Int) -> List[Float] {
     let mut maxv = logits[offset];
     let mut i = 1;
@@ -154,8 +154,8 @@ fn softmax_row(logits: &List[Float], offset: Int, num_classes: Int) -> List[Floa
         i = i + 1;
     }
     return out;
-
 }
+
 fn cross_entropy_forward(loss: &CrossEntropyLoss, logits: &List[Float], targets: &List[Int], batch_size: Int, num_classes: Int) -> Float {
     // Negative log likelihood over batch.
     let mut total = 0.0;
@@ -169,7 +169,7 @@ fn cross_entropy_forward(loss: &CrossEntropyLoss, logits: &List[Float], targets:
                 ignore = true;
             }
         }
-        if ! ignore {
+        if !ignore {
             let offset = b * num_classes;
             let probs = softmax_row(logits, offset, num_classes);
             let p = probs[target];
@@ -182,8 +182,8 @@ fn cross_entropy_forward(loss: &CrossEntropyLoss, logits: &List[Float], targets:
         return 0.0;
     }
     return total / to_float(valid);
-
 }
+
 fn main() {
     let mse = mse_loss_new();
     let logits = [1.0, 2.0, 3.0, 4.0];
@@ -197,5 +197,4 @@ fn main() {
     let ce_logits = [2.0, 0.1, -1.0, 0.1, 2.0, -1.0];
     let ce_targets = [0, 1];
     print(cross_entropy_forward(&ce, &ce_logits, &ce_targets, 2, 3));
-
 }

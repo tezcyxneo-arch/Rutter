@@ -8,8 +8,8 @@ fn abs_float(x: Float) -> Float {
         return 0.0 - x;
     }
     return x;
-
 }
+
 fn reduce_sum(xs: &List[Float]) -> Float {
     let mut total = 0.0;
     let mut i = 0;
@@ -18,8 +18,8 @@ fn reduce_sum(xs: &List[Float]) -> Float {
         i = i + 1;
     }
     return total;
-
 }
+
 fn reduce_max(xs: &List[Float]) -> Float {
     if len(xs) == 0 {
         return 0.0;
@@ -33,13 +33,13 @@ fn reduce_max(xs: &List[Float]) -> Float {
         i = i + 1;
     }
     return best;
-
 }
+
 struct PyTreeDef {
     num_leaves: Int
     kind: Str
-
 }
+
 // tree_flatten (jax.tree_util.tree_flatten) - 1D list is already flat
 fn tree_flatten(xs: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
@@ -49,18 +49,18 @@ fn tree_flatten(xs: &List[Float]) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 // tree_leaves (jax.tree_util.tree_leaves)
 fn tree_leaves(xs: &List[Float]) -> List[Float] {
     return tree_flatten(xs);
-
 }
+
 // tree_structure (jax.tree_util.tree_structure)
 fn tree_structure(xs: &List[Float]) -> PyTreeDef {
     return PyTreeDef { num_leaves: len(xs), kind: "list" };
-
 }
+
 // tree_unflatten (jax.tree_util.tree_unflatten) - for flat list just copies
 fn tree_unflatten(treedef: &PyTreeDef, leaves: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
@@ -70,8 +70,8 @@ fn tree_unflatten(treedef: &PyTreeDef, leaves: &List[Float]) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 // tree_map (jax.tree_util.tree_map) - apply unary function by name
 fn tree_map_square(xs: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
@@ -81,8 +81,8 @@ fn tree_map_square(xs: &List[Float]) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn tree_map_abs(xs: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -91,8 +91,8 @@ fn tree_map_abs(xs: &List[Float]) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn tree_map_relu(xs: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -101,8 +101,8 @@ fn tree_map_relu(xs: &List[Float]) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 // tree_map for two trees (zip map)
 fn tree_map_add(xs: &List[Float], ys: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
@@ -112,8 +112,8 @@ fn tree_map_add(xs: &List[Float], ys: &List[Float]) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn tree_map_mul(xs: &List[Float], ys: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -122,30 +122,30 @@ fn tree_map_mul(xs: &List[Float], ys: &List[Float]) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 // tree_reduce (jax.tree_util.tree_reduce concept)
 fn tree_reduce_sum(xs: &List[Float]) -> Float {
     return reduce_sum(xs);
-
 }
+
 fn tree_reduce_max(xs: &List[Float]) -> Float {
     return reduce_max(xs);
-
 }
+
 // register_pytree_node / register_pytree_node_class (stubs, recognizable names)
 fn register_pytree_node(name: Str) -> Str {
     return "registered:" + name;
-
 }
+
 fn register_pytree_node_class(name: Str) -> Str {
     return "registered_class:" + name;
-
 }
+
 fn register_static(name: Str) -> Str {
     return "registered_static:" + name;
-
 }
+
 // tree_all / tree_leaves count helpers
 fn tree_all_finite(xs: &List[Float]) -> Bool {
     let mut i = 0;
@@ -161,8 +161,8 @@ fn tree_all_finite(xs: &List[Float]) -> Bool {
         i = i + 1;
     }
     return true;
-
 }
+
 fn main() {
     print("=== jax.tree_util (Rutter port) ===");
     let xs = [1.0, 2.0, 3.0];
@@ -186,5 +186,4 @@ fn main() {
     print("tree_all_finite([1,2,3]) =", tree_all_finite(&xs));
     print(register_pytree_node("MyNode"));
     print("=== done ===");
-
 }

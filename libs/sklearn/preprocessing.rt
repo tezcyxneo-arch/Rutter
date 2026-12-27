@@ -13,8 +13,8 @@ struct MinMaxScaler {
     data_range_: Float
     scale_: Float
     min_: Float
-
 }
+
 fn minmax_scaler_new(feature_range_min: Float, feature_range_max: Float) -> MinMaxScaler {
     // Mirrors MinMaxScaler(feature_range=(min, max))
     return MinMaxScaler {
@@ -26,8 +26,8 @@ fn minmax_scaler_new(feature_range_min: Float, feature_range_max: Float) -> MinM
         scale_: 1.0,
         min_: 0.0
     }
-
 }
+
 fn minmax_scaler_fit(scaler: MinMaxScaler, X: &List[Float]) -> MinMaxScaler {
     // Fit min/max from data (1D feature), like MinMaxScaler.fit
     let mut data_min = X[0];
@@ -42,7 +42,6 @@ fn minmax_scaler_fit(scaler: MinMaxScaler, X: &List[Float]) -> MinMaxScaler {
             data_max = v;
         }
         i = i + 1;
-
     }
     let data_range = data_max - data_min;
     let mut scale = 1.0;
@@ -54,7 +53,6 @@ fn minmax_scaler_fit(scaler: MinMaxScaler, X: &List[Float]) -> MinMaxScaler {
     } else {
         scale = desired_range / data_range;
         min_adj = scaler.feature_range_min - data_min * scale;
-
     }
     return MinMaxScaler {
         feature_range_min: scaler.feature_range_min,
@@ -65,8 +63,8 @@ fn minmax_scaler_fit(scaler: MinMaxScaler, X: &List[Float]) -> MinMaxScaler {
         scale_: scale,
         min_: min_adj
     }
-
 }
+
 fn minmax_scaler_transform(scaler: &MinMaxScaler, X: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -75,13 +73,13 @@ fn minmax_scaler_transform(scaler: &MinMaxScaler, X: &List[Float]) -> List[Float
         i = i + 1;
     }
     return out;
-
 }
+
 fn minmax_scaler_fit_transform(scaler: MinMaxScaler, X: &List[Float]) -> List[Float] {
     let fitted = minmax_scaler_fit(scaler, X);
     return minmax_scaler_transform(&fitted, X);
-
 }
+
 fn minmax_scaler_inverse_transform(scaler: &MinMaxScaler, X_scaled: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -94,21 +92,21 @@ fn minmax_scaler_inverse_transform(scaler: &MinMaxScaler, X_scaled: &List[Float]
         i = i + 1;
     }
     return out;
-
 }
+
 struct StandardScaler {
     with_mean: Bool
     with_std: Bool
     mean_: Float
     scale_: Float
     n_samples_seen_: Int
-
 }
+
 fn standard_scaler_new(with_mean: Bool, with_std: Bool) -> StandardScaler {
     // Mirrors StandardScaler(with_mean=..., with_std=...)
     return StandardScaler { with_mean: with_mean, with_std: with_std, mean_: 0.0, scale_: 1.0, n_samples_seen_: 0 };
-
 }
+
 fn standard_scaler_fit(scaler: StandardScaler, X: &List[Float]) -> StandardScaler {
     // Compute mean and population std (ddof=0) like sklearn's StandardScaler.
     let n = len(X);
@@ -130,7 +128,6 @@ fn standard_scaler_fit(scaler: StandardScaler, X: &List[Float]) -> StandardScale
     let mut scale = sqrt(var_sum / to_float(n));
     if scale == 0.0 {
         scale = 1.0;
-
     }
     let mut used_mean = 0.0;
     let mut used_scale = 1.0;
@@ -139,7 +136,6 @@ fn standard_scaler_fit(scaler: StandardScaler, X: &List[Float]) -> StandardScale
     }
     if scaler.with_std {
         used_scale = scale;
-
     }
     return StandardScaler {
         with_mean: scaler.with_mean,
@@ -148,8 +144,8 @@ fn standard_scaler_fit(scaler: StandardScaler, X: &List[Float]) -> StandardScale
         scale_: used_scale,
         n_samples_seen_: n
     }
-
 }
+
 fn standard_scaler_transform(scaler: &StandardScaler, X: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -165,8 +161,8 @@ fn standard_scaler_transform(scaler: &StandardScaler, X: &List[Float]) -> List[F
         i = i + 1;
     }
     return out;
-
 }
+
 fn standard_scaler_inverse_transform(scaler: &StandardScaler, X_scaled: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -182,17 +178,17 @@ fn standard_scaler_inverse_transform(scaler: &StandardScaler, X_scaled: &List[Fl
         i = i + 1;
     }
     return out;
-
 }
+
 struct LabelEncoder {
     classes_: List[Int]
-
 }
+
 fn label_encoder_new() -> LabelEncoder {
     // Mirrors LabelEncoder()
     return LabelEncoder { classes_: [] };
-
 }
+
 fn label_encoder_fit(enc: LabelEncoder, y: &List[Int]) -> LabelEncoder {
     // Collect unique classes in first-seen order (simplified).
     let mut classes: List[Int] = [];
@@ -213,8 +209,8 @@ fn label_encoder_fit(enc: LabelEncoder, y: &List[Int]) -> LabelEncoder {
         i = i + 1;
     }
     return LabelEncoder { classes_: classes };
-
 }
+
 fn label_encoder_transform(enc: &LabelEncoder, y: &List[Int]) -> List[Int] {
     let mut out: List[Int] = [];
     let mut i = 0;
@@ -231,8 +227,8 @@ fn label_encoder_transform(enc: &LabelEncoder, y: &List[Int]) -> List[Int] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn label_encoder_inverse_transform(enc: &LabelEncoder, y_enc: &List[Int]) -> List[Int] {
     let mut out: List[Int] = [];
     let mut i = 0;
@@ -241,17 +237,17 @@ fn label_encoder_inverse_transform(enc: &LabelEncoder, y_enc: &List[Int]) -> Lis
         i = i + 1;
     }
     return out;
-
 }
+
 struct OneHotEncoder {
     categories_: List[Int]
-
 }
+
 fn one_hot_encoder_new() -> OneHotEncoder {
     // Mirrors OneHotEncoder() (single-column, dense output flattened)
     return OneHotEncoder { categories_: [] };
-
 }
+
 fn one_hot_encoder_fit(enc: OneHotEncoder, y: &List[Int]) -> OneHotEncoder {
     let mut cats: List[Int] = [];
     let mut i = 0;
@@ -271,8 +267,8 @@ fn one_hot_encoder_fit(enc: OneHotEncoder, y: &List[Int]) -> OneHotEncoder {
         i = i + 1;
     }
     return OneHotEncoder { categories_: cats };
-
 }
+
 fn one_hot_encoder_transform(enc: &OneHotEncoder, y: &List[Int]) -> List[Int] {
     // Dense one-hot, row-major flattened. Returns n_samples * n_categories.
     let mut out: List[Int] = [];
@@ -290,8 +286,8 @@ fn one_hot_encoder_transform(enc: &OneHotEncoder, y: &List[Int]) -> List[Int] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn binarize(X: &List[Float], threshold: Float) -> List[Int] {
     // sklearn.preprocessing.binarize (1D)
     let mut out: List[Int] = [];
@@ -305,8 +301,8 @@ fn binarize(X: &List[Float], threshold: Float) -> List[Int] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn main() {
     print("=== preprocessing demo ===");
     let data = [-1.0, -0.5, 0.0, 1.0];
@@ -335,6 +331,4 @@ fn main() {
 
     let b = binarize(&data, 0.0);
     print("binarize=" + str(b[0]) + "," + str(b[1]) + "," + str(b[2]) + "," + str(b[3]));
-
-
 }

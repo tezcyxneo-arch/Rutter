@@ -24,8 +24,8 @@ struct TrainingArguments {
     bf16: Bool
     remove_unused_columns: Bool
     push_to_hub: Bool
-
 }
+
 fn training_args_default(output_dir: Str) -> TrainingArguments {
     return TrainingArguments {
         output_dir: output_dir,
@@ -50,8 +50,8 @@ fn training_args_default(output_dir: Str) -> TrainingArguments {
         remove_unused_columns: true,
         push_to_hub: false,
     }
-
 }
+
 fn training_args_train(output_dir: Str, lr: Float, epochs: Float) -> TrainingArguments {
     let mut args = training_args_default(output_dir);
     args.do_train = true;
@@ -59,12 +59,12 @@ fn training_args_train(output_dir: Str, lr: Float, epochs: Float) -> TrainingArg
     args.learning_rate = lr;
     args.num_train_epochs = epochs;
     return args;
-
 }
+
 fn effective_batch_size(args: &TrainingArguments) -> Int {
     return args.per_device_train_batch_size * args.gradient_accumulation_steps;
-
 }
+
 fn main() {
     let args = training_args_default("./out");
     print("output_dir:", args.output_dir);
@@ -75,5 +75,4 @@ fn main() {
     let train = training_args_train("./out", 0.00003, 2.0);
     print("do_train:", train.do_train);
     print("effective_batch:", effective_batch_size(&train));
-
 }

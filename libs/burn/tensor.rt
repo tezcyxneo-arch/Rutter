@@ -8,8 +8,8 @@
 struct Tensor {
     data: List[Float]
     shape: List[Int]
-
 }
+
 fn copy_shape(t: &Tensor) -> List[Int] {
     let mut out: List[Int] = [];
     let mut i = 0;
@@ -18,8 +18,8 @@ fn copy_shape(t: &Tensor) -> List[Int] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn copy_data(t: &Tensor) -> List[Float] {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -28,8 +28,8 @@ fn copy_data(t: &Tensor) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn tensor_numel(shape: &List[Int]) -> Int {
     let mut n = 1;
     let mut i = 0;
@@ -38,8 +38,8 @@ fn tensor_numel(shape: &List[Int]) -> Int {
         i = i + 1;
     }
     return n;
-
 }
+
 fn tensor_zeros(shape: List[Int]) -> Tensor {
     let mut data: List[Float] = [];
     let n = tensor_numel(&shape);
@@ -49,8 +49,8 @@ fn tensor_zeros(shape: List[Int]) -> Tensor {
         i = i + 1;
     }
     return Tensor { data: data, shape: shape };
-
 }
+
 fn tensor_ones(shape: List[Int]) -> Tensor {
     let mut data: List[Float] = [];
     let n = tensor_numel(&shape);
@@ -60,25 +60,25 @@ fn tensor_ones(shape: List[Int]) -> Tensor {
         i = i + 1;
     }
     return Tensor { data: data, shape: shape };
-
 }
+
 fn tensor_from_data(data: List[Float], shape: List[Int]) -> Tensor {
     // Basic creation (like Tensor::from_data). Caller is responsible for shape correctness.
     return Tensor { data: data, shape: shape };
-
 }
+
 fn tensor_shape(t: &Tensor) -> List[Int] {
     return copy_shape(t);
-
 }
+
 fn tensor_len(t: &Tensor) -> Int {
     return len(t.data);
-
 }
+
 fn tensor_get(t: &Tensor, index: Int) -> Float {
     return t.data[index];
-
 }
+
 fn tensor_with_value(t: &Tensor, index: Int, value: Float) -> Tensor {
     // Returns a new tensor with one element replaced (Rutter avoids nested index mutation).
     let mut data: List[Float] = [];
@@ -92,8 +92,8 @@ fn tensor_with_value(t: &Tensor, index: Int, value: Float) -> Tensor {
         i = i + 1;
     }
     return Tensor { data: data, shape: copy_shape(t) };
-
 }
+
 // Element-wise addition. Mirrors Tensor::add.
 fn tensor_add(a: &Tensor, b: &Tensor) -> Tensor {
     let mut out: List[Float] = [];
@@ -107,8 +107,8 @@ fn tensor_add(a: &Tensor, b: &Tensor) -> Tensor {
         i = i + 1;
     }
     return Tensor { data: out, shape: copy_shape(a) };
-
 }
+
 // Element-wise subtraction. Mirrors Tensor::sub.
 fn tensor_sub(a: &Tensor, b: &Tensor) -> Tensor {
     let mut out: List[Float] = [];
@@ -122,8 +122,8 @@ fn tensor_sub(a: &Tensor, b: &Tensor) -> Tensor {
         i = i + 1;
     }
     return Tensor { data: out, shape: copy_shape(a) };
-
 }
+
 // Element-wise multiplication.
 fn tensor_mul(a: &Tensor, b: &Tensor) -> Tensor {
     let mut out: List[Float] = [];
@@ -137,8 +137,8 @@ fn tensor_mul(a: &Tensor, b: &Tensor) -> Tensor {
         i = i + 1;
     }
     return Tensor { data: out, shape: copy_shape(a) };
-
 }
+
 // Scalar ops. Mirrors Tensor::add_scalar / mul_scalar.
 fn tensor_add_scalar(a: &Tensor, scalar: Float) -> Tensor {
     let mut out: List[Float] = [];
@@ -148,8 +148,8 @@ fn tensor_add_scalar(a: &Tensor, scalar: Float) -> Tensor {
         i = i + 1;
     }
     return Tensor { data: out, shape: copy_shape(a) };
-
 }
+
 fn tensor_mul_scalar(a: &Tensor, scalar: Float) -> Tensor {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -158,12 +158,12 @@ fn tensor_mul_scalar(a: &Tensor, scalar: Float) -> Tensor {
         i = i + 1;
     }
     return Tensor { data: out, shape: copy_shape(a) };
-
 }
+
 fn tensor_neg(a: &Tensor) -> Tensor {
     return tensor_mul_scalar(a, 0.0 - 1.0);
-
 }
+
 // Matrix-vector product for a 2D weight [out, in] and 1D input [in].
 // This is a small, concrete helper used by Linear.
 fn tensor_matmul_vec(weight: &Tensor, input: &Tensor) -> Tensor {
@@ -184,8 +184,8 @@ fn tensor_matmul_vec(weight: &Tensor, input: &Tensor) -> Tensor {
         o = o + 1;
     }
     return Tensor { data: out, shape: [out_features] };
-
 }
+
 // Dot product for 1D tensors.
 fn tensor_dot(a: &Tensor, b: &Tensor) -> Float {
     let mut sum = 0.0;
@@ -195,8 +195,8 @@ fn tensor_dot(a: &Tensor, b: &Tensor) -> Float {
         i = i + 1;
     }
     return sum;
-
 }
+
 fn tensor_sum(a: &Tensor) -> Float {
     let mut total = 0.0;
     let mut i = 0;
@@ -205,24 +205,24 @@ fn tensor_sum(a: &Tensor) -> Float {
         i = i + 1;
     }
     return total;
-
 }
+
 fn tensor_mean(a: &Tensor) -> Float {
     let n = len(a.data);
     if n == 0 {
         return 0.0;
     }
     return tensor_sum(a) / to_float(n);
-
 }
+
 fn tensor_reshape(a: &Tensor, new_shape: List[Int]) -> Tensor {
     return Tensor { data: copy_data(a), shape: new_shape };
-
 }
+
 fn tensor_to_string(a: &Tensor) -> Str {
     return "Tensor(shape=" + str(a.shape) + ", data=" + str(a.data) + ")";
-
 }
+
 fn main() {
     let a = tensor_from_data([1.0, 2.0, 3.0, 4.0], [2, 2]);
     let b = tensor_ones([2, 2]);
@@ -231,7 +231,4 @@ fn main() {
     print(tensor_to_string(&c));
     print(tensor_sum(&a));
     print(tensor_mean(&a));
-
-
-
 }

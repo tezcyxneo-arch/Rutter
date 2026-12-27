@@ -6,30 +6,30 @@ struct TextSplitter {
     chunk_size: Int
     chunk_overlap: Int
     separator: Str
-
 }
+
 struct CharacterTextSplitter {
     chunk_size: Int
     chunk_overlap: Int
     separator: Str
-
 }
+
 struct RecursiveCharacterTextSplitter {
     chunk_size: Int
     chunk_overlap: Int
     separators: List[Str]
-
 }
+
 fn text_splitter(chunk_size: Int, chunk_overlap: Int, separator: Str) -> TextSplitter {
     // Mirrors TextSplitter base config.
     return TextSplitter { chunk_size: chunk_size, chunk_overlap: chunk_overlap, separator: separator };
-
 }
+
 fn character_text_splitter(chunk_size: Int, chunk_overlap: Int, separator: Str) -> CharacterTextSplitter {
     // Mirrors CharacterTextSplitter(separator=..., chunk_size=..., chunk_overlap=...)
     return CharacterTextSplitter { chunk_size: chunk_size, chunk_overlap: chunk_overlap, separator: separator };
-
 }
+
 fn recursive_character_text_splitter(chunk_size: Int, chunk_overlap: Int) -> RecursiveCharacterTextSplitter {
     // Mirrors RecursiveCharacterTextSplitter default separators ["\n\n", "\n", " ", ""]
     let mut seps: List[Str] = [];
@@ -38,8 +38,8 @@ fn recursive_character_text_splitter(chunk_size: Int, chunk_overlap: Int) -> Rec
     push(seps, " ");
     push(seps, "");
     return RecursiveCharacterTextSplitter { chunk_size: chunk_size, chunk_overlap: chunk_overlap, separators: seps };
-
 }
+
 fn join_with_separator(parts: &List[Str], start: Int, end_exclusive: Int, separator: Str) -> Str {
     let mut out = "";
     let mut i = start;
@@ -51,8 +51,8 @@ fn join_with_separator(parts: &List[Str], start: Int, end_exclusive: Int, separa
         i = i + 1;
     }
     return out;
-
 }
+
 fn split_segments(parts: &List[Str], chunk_size: Int, chunk_overlap: Int, separator: Str, out: &mut List[Str]) {
     // Mirrors merge/split behavior over pre-split segments.
     // chunk_size is measured in segments (not chars) in this simplified port.
@@ -75,20 +75,20 @@ fn split_segments(parts: &List[Str], chunk_size: Int, chunk_overlap: Int, separa
             start = n;
         } else {
             start = start + step;
-
         }
     }
 }
+
 fn split_text_character(splitter: &CharacterTextSplitter, segments: &List[Str], out: &mut List[Str]) {
     // Mirrors CharacterTextSplitter.split_text
     split_segments(segments, splitter.chunk_size, splitter.chunk_overlap, clone(splitter.separator), out);
-
 }
+
 fn split_text_recursive(splitter: &RecursiveCharacterTextSplitter, segments: &List[Str], out: &mut List[Str]) {
     // Mirrors RecursiveCharacterTextSplitter.split_text (simplified to segment merging).
     split_segments(segments, splitter.chunk_size, splitter.chunk_overlap, " ", out);
-
 }
+
 fn create_documents(chunks: &List[Str], source: Str) -> List[Str] {
     // Mirrors create_documents returning Documents; here returns "source::chunk" records.
     let mut out: List[Str] = [];
@@ -98,8 +98,8 @@ fn create_documents(chunks: &List[Str], source: Str) -> List[Str] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn main() {
     print("== LangChain text_splitters port ==");
 
@@ -121,7 +121,6 @@ fn main() {
     while i < len(chunks) {
         print(chunks[i]);
         i = i + 1;
-
     }
     let rsplitter = recursive_character_text_splitter(3, 0);
     let mut rchunks: List[Str] = [];
@@ -132,6 +131,5 @@ fn main() {
     while j < len(docs) {
         print(docs[j]);
         j = j + 1;
-
     }
 }

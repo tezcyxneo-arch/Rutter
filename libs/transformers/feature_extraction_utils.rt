@@ -9,8 +9,8 @@ struct FeatureExtractionConfig {
     padding_value: Float
     do_normalize: Bool
     return_attention_mask: Bool
-
 }
+
 fn whisper_feature_extractor() -> FeatureExtractionConfig {
     return FeatureExtractionConfig {
         feature_size: 80,
@@ -19,8 +19,8 @@ fn whisper_feature_extractor() -> FeatureExtractionConfig {
         do_normalize: true,
         return_attention_mask: false,
     }
-
 }
+
 fn wav2vec2_feature_extractor() -> FeatureExtractionConfig {
     return FeatureExtractionConfig {
         feature_size: 1,
@@ -29,8 +29,8 @@ fn wav2vec2_feature_extractor() -> FeatureExtractionConfig {
         do_normalize: true,
         return_attention_mask: true,
     }
-
 }
+
 fn amplitude_to_db(amplitude: Float) -> Float {
     // Simplified: 20*log10(amplitude) approximation using natural log.
     if amplitude <= 0.0 {
@@ -61,8 +61,8 @@ fn amplitude_to_db(amplitude: Float) -> Float {
     let ln = 2.0 * sum + to_float(k);
     let log10 = ln / 2.302585092994046;
     return 20.0 * log10;
-
 }
+
 fn normalize_audio(samples: &List[Float]) -> List[Float] {
     let mut mean = 0.0;
     for s in samples {
@@ -76,8 +76,8 @@ fn normalize_audio(samples: &List[Float]) -> List[Float] {
         push(out, s - mean);
     }
     return out;
-
 }
+
 fn pad_audio(samples: &List[Float], target_len: Int, pad_value: Float) -> List[Float] {
     let mut out: List[Float] = [];
     for s in samples {
@@ -87,8 +87,8 @@ fn pad_audio(samples: &List[Float], target_len: Int, pad_value: Float) -> List[F
         push(out, pad_value);
     }
     return out;
-
 }
+
 fn main() {
     let w = whisper_feature_extractor();
     print("whisper sr:", w.sampling_rate, "feature_size:", w.feature_size);
@@ -103,5 +103,4 @@ fn main() {
 
     print("db(1.0):", amplitude_to_db(1.0));
     print("db(0.5):", amplitude_to_db(0.5));
-
 }

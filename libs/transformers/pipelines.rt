@@ -5,12 +5,12 @@
 struct Pipeline {
     task: Str
     model_name: Str
-
 }
+
 fn pipeline(task: Str, model_name: Str) -> Pipeline {
     return Pipeline { task: task, model_name: model_name };
-
 }
+
 fn supported_tasks() -> List[Str] {
     let mut tasks: List[Str] = [];
     push(tasks, "text-classification");
@@ -26,8 +26,8 @@ fn supported_tasks() -> List[Str] {
     push(tasks, "automatic-speech-recognition");
     push(tasks, "text-to-speech");
     return tasks;
-
 }
+
 fn is_supported_task(task: Str) -> Bool {
     let tasks = supported_tasks();
     for t in tasks {
@@ -36,24 +36,24 @@ fn is_supported_task(task: Str) -> Bool {
         }
     }
     return false;
-
 }
+
 fn run_text_classification(model_name: Str, text: Str) -> Str {
     // Stub: deterministic fake label.
     if model_name == "bad-model" {
         return "NEGATIVE";
     }
     return "POSITIVE";
-
 }
+
 fn run_fill_mask(model_name: Str, text: Str) -> Str {
     return "the cat sat on the [MASK] -> mat";
-
 }
+
 fn run_text_generation(model_name: Str, prompt: Str) -> Str {
     return prompt + " ... generated";
-
 }
+
 fn run_pipeline(p: &Pipeline, input_text: Str) -> Str {
     if p.task == "text-classification" {
         return run_text_classification(clone(p.model_name), input_text);
@@ -80,8 +80,8 @@ fn run_pipeline(p: &Pipeline, input_text: Str) -> Str {
         return "label: cat";
     }
     return "unsupported task";
-
 }
+
 fn main() {
     let tasks = supported_tasks();
     print("num_tasks:", len(tasks));
@@ -95,5 +95,4 @@ fn main() {
 
     let asr = pipeline("automatic-speech-recognition", "openai/whisper-base");
     print("asr:", run_pipeline(&asr, "<audio>"));
-
 }

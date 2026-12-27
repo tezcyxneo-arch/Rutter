@@ -2218,3 +2218,139 @@ fn option_result_implicit_constructors_need_type_context() {
         );
     }
 }
+
+#[test]
+fn example_bitwise_runs_and_matches_native() {
+    let vm = run_example("bitwise.rt");
+    assert!(vm.status.success(), "stderr: {}", stderr(&vm));
+    assert_eq!(
+        stdout(&vm),
+        "compound: 3\nbitwise: 8 14 6 32 16\npopcount: 8 1\nmap: 10 -1 30 2\ncleared: 0\nstr: ababab 3\n"
+    );
+    let dir = std::env::temp_dir().join(format!("rutter_bitwise_native_{}", std::process::id()));
+    fs::create_dir_all(&dir).unwrap();
+    let binary = dir.join(format!("program{}", std::env::consts::EXE_SUFFIX));
+    let build = rutter()
+        .arg("build")
+        .arg(example("bitwise.rt"))
+        .arg(&binary)
+        .output()
+        .unwrap();
+    assert!(build.status.success(), "{}", stderr(&build));
+    let native = Command::new(&binary).output().unwrap();
+    assert!(native.status.success(), "{}", stderr(&native));
+    assert_eq!(stdout(&native), stdout(&vm));
+    remove_build_artifacts(&binary);
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn bitwise_and_new_builtin_errors() {
+    let cases = [
+        (
+            "bitand_str",
+            "fn main() {\n    let x = \"a\" & 1;\n}\n",
+            "Operator `&` expects Int operands",
+        ),
+        (
+            "shl_float",
+            "fn main() {\n    let x = 1.0 << 2;\n}\n",
+            "Operator `<<` expects Int operands",
+        ),
+        (
+            "compound_or_str",
+            "fn main() {\n    let mut s = \"a\";\n    s |= 1;\n}\n",
+            "Operation `|=` is unsupported for type `Str`",
+        ),
+        (
+            "compound_shl_rhs",
+            "fn main() {\n    let mut x = 1;\n    x <<= \"a\";\n}\n",
+            "expects `Int`, assigning `Str`",
+        ),
+        (
+            "map_values_wrong_type",
+            "fn main() {\n    let xs = map_values(1);\n}\n",
+            "`map_values` expects HashMap[K,V]",
+        ),
+        (
+            "str_repeat_bool",
+            "fn main() {\n    let s = str_repeat(\"a\", true);\n}\n",
+            "`str_repeat` expects an Int repeat count",
+        ),
+        (
+            "str_chars_int",
+            "fn main() {\n    let xs = str_chars(1);\n}\n",
+            "`str_chars` expects Str",
+        ),
+    ];
+    for (name, source, needle) in cases {
+        assert_compile_error(name, source, needle);
+    }
+}
+
+#[test]
+fn shift_out_of_range_is_runtime_error() {
+    let out = run_source(
+        "shift_range",
+        "fn main() {\n    let x = 1 << 64;\n    println(x);\n}\n",
+    );
+    assert!(!out.status.success());
+    assert!(
+        stderr(&out).contains("Shift amount out of range (expected 0..63)"),
+        "{}",
+        stderr(&out)
+    );
+}
+
+#[test]
+fn module_with_brace_style_main_loads() {
+    let root = std::env::temp_dir().join(format!("rutter_mod_braces_{}", std::process::id()));
+    fs::create_dir_all(&root).unwrap();
+    fs::write(
+        root.join("helper.rt"),
+        "fn main() {\n    println(\"helper main must not run\");\n}\n\nfn twice(x: Int) -> Int {\n    return x * 2;\n}\n",
+    )
+    .unwrap();
+    let main = root.join("main.rt");
+    fs::write(
+        &main,
+        "use helper\n\nfn main() {\n    println(twice(5));\n}\n",
+    )
+    .unwrap();
+    let out = rutter().arg("run").arg(&main).output().unwrap();
+    assert!(out.status.success(), "how: {}", stderr(&out));
+    assert_eq!(stdout(&out), "10\n");
+    let _ = fs::remove_dir_all(root);
+}
+
+#[test]
+fn tux_interpreted_model_runs_without_compilation() {
+    let root = PathBuf::from(env!("CARGO_MANIFEST_DIR"));
+    let model = rutter()
+        .arg("run")
+        .arg(root.join("libs/tux/tux_model.rt"))
+        .output()
+        .unwrap();
+    assert!(model.status.success(), "{}", stderr(&model));
+    assert_eq!(
+        stdout(&model),
+        "[0.05490435222836687, 0.8210570709111877, 0.1240385768604455]\nnext token id: 1\nnext token: runs\nconfidence: 0.8210570709111877\n"
+    );
+    let tokenizer = rutter()
+        .arg("run")
+        .arg(root.join("libs/tux/tux_tokenizer.rt"))
+        .output()
+        .unwrap();
+    assert!(tokenizer.status.success(), "{}", stderr(&tokenizer));
+    assert_eq!(
+        stdout(&tokenizer),
+        "tokens: [2, 3, 4, 5, 6]\ndecoded: tux is a tiny model\n"
+    );
+    let ops = rutter()
+        .arg("run")
+        .arg(root.join("libs/tux/tux_ops.rt"))
+        .output()
+        .unwrap();
+    assert!(ops.status.success(), "{}", stderr(&ops));
+    assert_eq!(stdout(&ops), "[1.5, 2.0, 2.0]\n[6.0]\nstack depth: 2\n");
+}

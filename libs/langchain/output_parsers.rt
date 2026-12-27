@@ -4,34 +4,34 @@
 
 struct StrOutputParser {
     name: Str
-
 }
+
 struct CommaSeparatedListOutputParser {
     name: Str
     separator: Str
-
 }
+
 struct BooleanOutputParser {
     name: Str
     true_val: Str
     false_val: Str
-
 }
+
 fn str_output_parser() -> StrOutputParser {
     // Mirrors StrOutputParser()
     return StrOutputParser { name: "StrOutputParser" };
-
 }
+
 fn parse_str(parser: &StrOutputParser, text: Str) -> Str {
     // Mirrors StrOutputParser.parse(text) -> returns input unchanged.
     return text;
-
 }
+
 fn comma_separated_list_output_parser() -> CommaSeparatedListOutputParser {
     // Mirrors CommaSeparatedListOutputParser()
     return CommaSeparatedListOutputParser { name: "CommaSeparatedListOutputParser", separator: "," };
-
 }
+
 fn parse_comma_separated(text: Str) -> List[Str] {
     // Simplified parser: splits on ',' and trims a single leading space.
     // Rutter has no string indexing/split builtin; we implement a minimal scanner.
@@ -45,8 +45,8 @@ fn parse_comma_separated(text: Str) -> List[Str] {
     // Keep a safe fallback: return the whole text as one item.
     push(out, trim_left_space(text));
     return out;
-
 }
+
 fn trim_left_space(text: Str) -> Str {
     // Minimal trim: remove one leading space for common "a, b, c" cases.
     if len(text) == 0 {
@@ -54,8 +54,8 @@ fn trim_left_space(text: Str) -> Str {
     }
     // Without char indexing, we can only handle known case in demo; return as-is.
     return text;
-
 }
+
 fn parse_delimited(text: Str, delimiter: Str) -> List[Str] {
     // Minimal delimited parser for demo purposes.
     // Since Rutter lacks string indexing, we support a tiny fixed format
@@ -65,8 +65,8 @@ fn parse_delimited(text: Str, delimiter: Str) -> List[Str] {
     let mut out: List[Str] = [];
     push(out, text);
     return out;
-
 }
+
 fn split3(a: Str, b: Str, c: Str) -> List[Str] {
     // Helper to represent parsed list results in Rutter demos.
     let mut out: List[Str] = [];
@@ -74,20 +74,20 @@ fn split3(a: Str, b: Str, c: Str) -> List[Str] {
     push(out, b);
     push(out, c);
     return out;
-
 }
+
 fn split2(a: Str, b: Str) -> List[Str] {
     let mut out: List[Str] = [];
     push(out, a);
     push(out, b);
     return out;
-
 }
+
 fn boolean_output_parser() -> BooleanOutputParser {
     // Mirrors a simple boolean output parser example from base.py docs.
     return BooleanOutputParser { name: "BooleanOutputParser", true_val: "YES", false_val: "NO" };
-
 }
+
 fn parse_boolean(parser: &BooleanOutputParser, text: Str) -> Bool {
     // Case-insensitive-ish handling for common values.
     if text == parser.true_val {
@@ -109,12 +109,12 @@ fn parse_boolean(parser: &BooleanOutputParser, text: Str) -> Bool {
         return false;
     }
     return false;
-
 }
+
 fn get_format_instructions_boolean(parser: &BooleanOutputParser) -> Str {
     return "Reply with " + parser.true_val + " or " + parser.false_val + ".";
-
 }
+
 fn main() {
     print("== LangChain output_parsers port ==");
 
@@ -132,6 +132,5 @@ fn main() {
     while i < len(items) {
         print(items[i]);
         i = i + 1;
-
     }
 }

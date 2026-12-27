@@ -24,25 +24,25 @@
 struct Message {
     role: Str
     content: Str
-
 }
+
 struct PromptTemplate {
     prefix: Str
     suffix: Str
-
 }
+
 struct FakeChatModel {
     model_name: Str
-
 }
+
 fn prompt_format(prefix: Str, suffix: Str, value: Str) -> Str {
     return prefix + value + suffix;
-
 }
+
 fn model_invoke(model: &FakeChatModel, prompt: Str) -> Str {
     return "[" + model.model_name + "] " + prompt;
-
 }
+
 fn retriever_best_doc(contents: &List[Str], sources: &List[Str], query: Str) -> Int {
     // Tiny keyword-based selection (simplified retriever).
     let mut i = 0;
@@ -59,8 +59,8 @@ fn retriever_best_doc(contents: &List[Str], sources: &List[Str], query: Str) -> 
         return 0;
     }
     return -1;
-
 }
+
 fn main() {
     print("=== LangChain (Rutter port) expanded demo ===");
 
@@ -85,8 +85,6 @@ fn main() {
     if idx >= 0 {
         print("retrieved:");
         print(contents[idx]);
-
     }
     print("modules: messages,prompts,chat_models,llms,output_parsers,runnables,chains,tools,agents,memory,retriever,vectorstores,document_loaders,text_splitters,embeddings,callbacks,schema");
-
 }

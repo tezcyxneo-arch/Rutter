@@ -8,17 +8,17 @@ struct WhisperConfig {
     encoder_layers: Int
     decoder_layers: Int
     d_model: Int
-
 }
+
 fn whisper_base_config() -> WhisperConfig {
     return WhisperConfig { vocab_size: 51865, num_mel_bins: 80, encoder_layers: 6, decoder_layers: 6, d_model: 512 };
-
 }
+
 struct WhisperOutput {
     text: Str
     token_ids: List[Int]
-
 }
+
 fn whisper_transcribe(cfg: &WhisperConfig, mel_feature_energy: Float) -> WhisperOutput {
     // Stub: deterministic "transcription" based on energy.
     let mut ids: List[Int] = [];
@@ -30,8 +30,8 @@ fn whisper_transcribe(cfg: &WhisperConfig, mel_feature_energy: Float) -> Whisper
         text = "silence";
     }
     return WhisperOutput { text: text, token_ids: ids };
-
 }
+
 fn main() {
     let cfg = whisper_base_config();
     print("whisper mel bins:", cfg.num_mel_bins);
@@ -41,5 +41,4 @@ fn main() {
     print("tokens:", out.token_ids);
     let out2 = whisper_transcribe(&cfg, 0.01);
     print("text2:", out2.text);
-
 }

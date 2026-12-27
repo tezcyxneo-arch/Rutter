@@ -10,8 +10,8 @@ fn clamp_pcm(x: Float) -> Float {
         v = -1.0;
     }
     return v;
-
 }
+
 fn normalize_pcm(samples: &List[Float]) -> List[Float] {
     let mut maxv = 0.0;
     for s in samples {
@@ -38,8 +38,8 @@ fn normalize_pcm(samples: &List[Float]) -> List[Float] {
         }
     }
     return out;
-
 }
+
 fn frame_signal(samples: &List[Float], frame_len: Int, hop: Int) -> List[Float] {
     // Returns flattened frames [num_frames * frame_len], zero-padded.
     let mut out: List[Float] = [];
@@ -59,8 +59,8 @@ fn frame_signal(samples: &List[Float], frame_len: Int, hop: Int) -> List[Float] 
         start = start + hop;
     }
     return out;
-
 }
+
 fn hann_window(frame_len: Int) -> List[Float] {
     // Hann window: 0.5 - 0.5*cos(2*pi*n/(N-1))
     let mut out: List[Float] = [];
@@ -81,8 +81,8 @@ fn hann_window(frame_len: Int) -> List[Float] {
         n = n + 1;
     }
     return out;
-
 }
+
 fn apply_window(frame: &List[Float], window: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -91,16 +91,16 @@ fn apply_window(frame: &List[Float], window: &List[Float]) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn energy(frame: &List[Float]) -> Float {
     let mut s = 0.0;
     for x in frame {
         s = s + x * x;
     }
     return s / to_float(len(frame));
-
 }
+
 fn main() {
     print("== candle audio demo ==");
     let pcm = [0.0, 0.2, -0.4, 0.8, -1.2];
@@ -126,5 +126,4 @@ fn main() {
     print(windowed);
     print("energy:");
     print(energy(&frame0));
-
 }

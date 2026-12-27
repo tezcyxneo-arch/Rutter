@@ -12,7 +12,7 @@
   <a href="#development">Development</a>
 </p>
 
-Rutter is a statically typed systems programming language with ownership checks, a bytecode VM, and native Rust compilation. It features indentation-based syntax, explicit types, ownership & borrowing checks, executable contracts, and compiles to both bytecode and native Rust. The compiler supports a Rust-based native build path and a C11 backend for a scalar subset. Verify contracts over bounded ranges with `rutter verify`.
+Rutter is a statically typed systems programming language with ownership checks, a bytecode VM, and native Rust compilation. It uses a Rust-style brace and semicolon syntax as well as the legacy indentation syntax, with explicit types, ownership & borrowing checks, executable contracts, and compilation to both bytecode and native Rust. The compiler supports a Rust-based native build path, a C11 backend for a scalar subset, and a JavaScript subset for browser projects. Verify contracts over bounded ranges with `rutter verify`.
 
 ## Quick start
 
@@ -93,6 +93,18 @@ rut remove package-name
 `rut update` upgrades pinned registry dependencies to their latest available versions and refreshes the lockfile; local path dependencies are left unchanged. `rut list` shows direct dependencies and `rut info package-name` shows published versions.
 
 The registry is local by default, under `.rutter/registry` in the user's home directory. Set `RUTTER_REGISTRY` to an HTTP(S) URL to install packages from a public/static registry (`<base>/<name>/versions.txt` and `<base>/<name>/<version>/...`). Use `RUTTER_HOME` to select the local cache location. Automatic conversion of arbitrary Python or Rust packages is not available yet. See [repository separation](docs/REPO_SEPARATION.md).
+
+## Tux: interpreted models
+
+[`libs/tux/`](libs/tux/) contains Tux, an interpreted AI-model runtime written in
+Rutter. A model is expressed as code-like instructions and weights, and is
+executed directly by the `tux_run` interpreter in the Rutter VM without a
+compilation or native build step. See [Tux documentation](docs/TUX.md) for the
+instruction set, tokenizer, demo model, and design rationale.
+
+```powershell
+.\target\release\rutter.exe run libs/tux/tux_model.rt
+```
 
 ## Desktop projects
 

@@ -7,25 +7,25 @@ struct StepLR {
     step_size: Int
     gamma: Float
     last_epoch: Int
-
 }
+
 struct ExponentialLR {
     base_lr: Float
     gamma: Float
     last_epoch: Int
-
 }
+
 struct CosineAnnealingLR {
     base_lr: Float
     t_max: Int
     eta_min: Float
     last_epoch: Int
-
 }
+
 fn step_lr_create(base_lr: Float, step_size: Int, gamma: Float) -> StepLR {
     return StepLR { base_lr: base_lr, step_size: step_size, gamma: gamma, last_epoch: 0 };
-
 }
+
 fn step_lr_get_lr(s: &StepLR) -> Float {
     // lr = base_lr * gamma^(floor(epoch/step_size))
     let mut lr = s.base_lr;
@@ -36,16 +36,16 @@ fn step_lr_get_lr(s: &StepLR) -> Float {
         i = i + 1;
     }
     return lr;
-
 }
+
 fn step_lr_step(s: &StepLR) -> StepLR {
     return StepLR { base_lr: s.base_lr, step_size: s.step_size, gamma: s.gamma, last_epoch: s.last_epoch + 1 };
-
 }
+
 fn exponential_lr_create(base_lr: Float, gamma: Float) -> ExponentialLR {
     return ExponentialLR { base_lr: base_lr, gamma: gamma, last_epoch: 0 };
-
 }
+
 fn exponential_lr_get_lr(s: &ExponentialLR) -> Float {
     let mut lr = s.base_lr;
     let mut i = 0;
@@ -54,16 +54,16 @@ fn exponential_lr_get_lr(s: &ExponentialLR) -> Float {
         i = i + 1;
     }
     return lr;
-
 }
+
 fn exponential_lr_step(s: &ExponentialLR) -> ExponentialLR {
     return ExponentialLR { base_lr: s.base_lr, gamma: s.gamma, last_epoch: s.last_epoch + 1 };
-
 }
+
 fn cosine_annealing_lr_create(base_lr: Float, t_max: Int, eta_min: Float) -> CosineAnnealingLR {
     return CosineAnnealingLR { base_lr: base_lr, t_max: t_max, eta_min: eta_min, last_epoch: 0 };
-
 }
+
 fn cos_approx(x: Float) -> Float {
     let mut term = 1.0;
     let mut sum = 1.0;
@@ -74,20 +74,20 @@ fn cos_approx(x: Float) -> Float {
         n = n + 1;
     }
     return sum;
-
 }
+
 fn cosine_annealing_lr_get_lr(s: &CosineAnnealingLR) -> Float {
     // Simplified cosine annealing: eta_min + 0.5*(base_lr-eta_min)*(1+cos(pi*epoch/t_max))
     let pi = 3.141592653589793;
     let t = to_float(s.last_epoch) / to_float(s.t_max);
     let c = cos_approx(pi * t);
     return s.eta_min + 0.5 * (s.base_lr - s.eta_min) * (1.0 + c);
-
 }
+
 fn cosine_annealing_lr_step(s: &CosineAnnealingLR) -> CosineAnnealingLR {
     return CosineAnnealingLR { base_lr: s.base_lr, t_max: s.t_max, eta_min: s.eta_min, last_epoch: s.last_epoch + 1 };
-
 }
+
 fn main() {
     print("== rttorch.lr_scheduler demo ==");
     let mut s = step_lr_create(0.1, 3, 0.1);
@@ -96,7 +96,6 @@ fn main() {
         print("step_lr epoch", s.last_epoch, "lr", step_lr_get_lr(&s));
         s = step_lr_step(&s);
         i = i + 1;
-
     }
     let mut e = exponential_lr_create(0.1, 0.9);
     i = 0;
@@ -104,7 +103,6 @@ fn main() {
         print("exp_lr epoch", e.last_epoch, "lr", exponential_lr_get_lr(&e));
         e = exponential_lr_step(&e);
         i = i + 1;
-
     }
     let mut c = cosine_annealing_lr_create(0.1, 10, 0.001);
     i = 0;
@@ -112,6 +110,5 @@ fn main() {
         print("cosine epoch", c.last_epoch, "lr", cosine_annealing_lr_get_lr(&c));
         c = cosine_annealing_lr_step(&c);
         i = i + 1;
-
     }
 }

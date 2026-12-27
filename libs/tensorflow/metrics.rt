@@ -17,8 +17,8 @@ fn accuracy(labels: &List[Int], predictions: &List[Int]) -> Float {
         i = i + 1;
     }
     return to_float(correct) / to_float(n);
-
 }
+
 fn binary_accuracy(labels: &List[Float], predictions: &List[Float], threshold: Float) -> Float {
     let n = len(labels);
     if n == 0 {
@@ -35,8 +35,8 @@ fn binary_accuracy(labels: &List[Float], predictions: &List[Float], threshold: F
         i = i + 1;
     }
     return to_float(correct) / to_float(n);
-
 }
+
 fn mean_absolute_error(labels: &List[Float], predictions: &List[Float]) -> Float {
     let n = len(labels);
     if n == 0 {
@@ -49,8 +49,8 @@ fn mean_absolute_error(labels: &List[Float], predictions: &List[Float]) -> Float
         i = i + 1;
     }
     return total / to_float(n);
-
 }
+
 fn mean_squared_error(labels: &List[Float], predictions: &List[Float]) -> Float {
     let n = len(labels);
     if n == 0 {
@@ -64,12 +64,12 @@ fn mean_squared_error(labels: &List[Float], predictions: &List[Float]) -> Float 
         i = i + 1;
     }
     return total / to_float(n);
-
 }
+
 fn root_mean_squared_error(labels: &List[Float], predictions: &List[Float]) -> Float {
     return sqrt(mean_squared_error(labels, predictions));
-
 }
+
 // Precision/recall for binary classification with threshold
 fn true_positives(labels: &List[Float], predictions: &List[Float], threshold: Float) -> Int {
     let mut tp = 0;
@@ -83,8 +83,8 @@ fn true_positives(labels: &List[Float], predictions: &List[Float], threshold: Fl
         i = i + 1;
     }
     return tp;
-
 }
+
 fn false_positives(labels: &List[Float], predictions: &List[Float], threshold: Float) -> Int {
     let mut fp = 0;
     let mut i = 0;
@@ -97,8 +97,8 @@ fn false_positives(labels: &List[Float], predictions: &List[Float], threshold: F
         i = i + 1;
     }
     return fp;
-
 }
+
 fn false_negatives(labels: &List[Float], predictions: &List[Float], threshold: Float) -> Int {
     let mut fn_count = 0;
     let mut i = 0;
@@ -111,8 +111,8 @@ fn false_negatives(labels: &List[Float], predictions: &List[Float], threshold: F
         i = i + 1;
     }
     return fn_count;
-
 }
+
 fn precision(labels: &List[Float], predictions: &List[Float], threshold: Float) -> Float {
     let tp = true_positives(labels, predictions, threshold);
     let fp = false_positives(labels, predictions, threshold);
@@ -121,8 +121,8 @@ fn precision(labels: &List[Float], predictions: &List[Float], threshold: Float) 
         return 0.0;
     }
     return to_float(tp) / to_float(denom);
-
 }
+
 fn recall(labels: &List[Float], predictions: &List[Float], threshold: Float) -> Float {
     let tp = true_positives(labels, predictions, threshold);
     let fn_count = false_negatives(labels, predictions, threshold);
@@ -131,8 +131,8 @@ fn recall(labels: &List[Float], predictions: &List[Float], threshold: Float) -> 
         return 0.0;
     }
     return to_float(tp) / to_float(denom);
-
 }
+
 fn f1_score(labels: &List[Float], predictions: &List[Float], threshold: Float) -> Float {
     let p = precision(labels, predictions, threshold);
     let r = recall(labels, predictions, threshold);
@@ -140,8 +140,8 @@ fn f1_score(labels: &List[Float], predictions: &List[Float], threshold: Float) -
         return 0.0;
     }
     return 2.0 * p * r / (p + r);
-
 }
+
 // top_k_categorical_accuracy (labels are class indices, predictions are logits/probs)
 fn top_k_accuracy(label: Int, logits: &List[Float], k: Int) -> Bool {
     // check if label is among top k indices
@@ -155,8 +155,8 @@ fn top_k_accuracy(label: Int, logits: &List[Float], k: Int) -> Bool {
         i = i + 1;
     }
     return count_higher < k;
-
 }
+
 fn main() {
     let labels = [0, 1, 2, 2, 1];
     let preds = [0, 2, 2, 2, 0];
@@ -188,6 +188,4 @@ fn main() {
     print(top_k_accuracy(2, &logits, 1));
     print("top2 label=1:");
     print(top_k_accuracy(1, &logits, 2));
-
-
 }

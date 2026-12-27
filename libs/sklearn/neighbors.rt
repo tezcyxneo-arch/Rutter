@@ -11,13 +11,13 @@ struct KNeighborsClassifier {
     y_train: List[Int]
     n_samples: Int
     n_features: Int
-
 }
+
 fn knn_classifier_new(n_neighbors: Int) -> KNeighborsClassifier {
     // Mirrors KNeighborsClassifier(n_neighbors=...)
     return KNeighborsClassifier { n_neighbors: n_neighbors, X_train: [], y_train: [], n_samples: 0, n_features: 0 };
-
 }
+
 fn knn_classifier_fit(model: KNeighborsClassifier, X_flat: &List[Float], y: &List[Int], n_samples: Int, n_features: Int) -> KNeighborsClassifier {
     // Lazy learner: store training data.
     let mut Xc: List[Float] = [];
@@ -33,8 +33,8 @@ fn knn_classifier_fit(model: KNeighborsClassifier, X_flat: &List[Float], y: &Lis
         i = i + 1;
     }
     return KNeighborsClassifier { n_neighbors: model.n_neighbors, X_train: Xc, y_train: yc, n_samples: n_samples, n_features: n_features };
-
 }
+
 fn knn_classifier_predict_one(model: &KNeighborsClassifier, x_row: &List[Float]) -> Int {
     // Brute-force k-nearest neighbors vote (uniform weights).
     let k = model.n_neighbors;
@@ -69,7 +69,6 @@ fn knn_classifier_predict_one(model: &KNeighborsClassifier, x_row: &List[Float])
             j = j - 1;
         }
         i = i + 1;
-
     }
     i = k;
     while i < model.n_samples {
@@ -97,7 +96,6 @@ fn knn_classifier_predict_one(model: &KNeighborsClassifier, x_row: &List[Float])
             }
         }
         i = i + 1;
-
     }
     // majority vote among k
     let mut labels: List[Int] = [];
@@ -132,8 +130,8 @@ fn knn_classifier_predict_one(model: &KNeighborsClassifier, x_row: &List[Float])
         i = i + 1;
     }
     return best_label;
-
 }
+
 fn knn_classifier_predict(model: &KNeighborsClassifier, X_flat: &List[Float], n_samples: Int) -> List[Int] {
     let mut out: List[Int] = [];
     let mut i = 0;
@@ -148,21 +146,21 @@ fn knn_classifier_predict(model: &KNeighborsClassifier, X_flat: &List[Float], n_
         i = i + 1;
     }
     return out;
-
 }
+
 struct KNeighborsRegressor {
     n_neighbors: Int
     X_train: List[Float]
     y_train: List[Float]
     n_samples: Int
     n_features: Int
-
 }
+
 fn knn_regressor_new(n_neighbors: Int) -> KNeighborsRegressor {
     // Mirrors KNeighborsRegressor(n_neighbors=...)
     return KNeighborsRegressor { n_neighbors: n_neighbors, X_train: [], y_train: [], n_samples: 0, n_features: 0 };
-
 }
+
 fn knn_regressor_fit(model: KNeighborsRegressor, X_flat: &List[Float], y: &List[Float], n_samples: Int, n_features: Int) -> KNeighborsRegressor {
     let mut Xc: List[Float] = [];
     let mut i = 0;
@@ -177,8 +175,8 @@ fn knn_regressor_fit(model: KNeighborsRegressor, X_flat: &List[Float], y: &List[
         i = i + 1;
     }
     return KNeighborsRegressor { n_neighbors: model.n_neighbors, X_train: Xc, y_train: yc, n_samples: n_samples, n_features: n_features };
-
 }
+
 fn knn_regressor_predict_one(model: &KNeighborsRegressor, x_row: &List[Float]) -> Float {
     let k = model.n_neighbors;
     let mut best_idx: List[Int] = [];
@@ -246,8 +244,8 @@ fn knn_regressor_predict_one(model: &KNeighborsRegressor, x_row: &List[Float]) -
         i = i + 1;
     }
     return total / to_float(k);
-
 }
+
 fn knn_regressor_predict(model: &KNeighborsRegressor, X_flat: &List[Float], n_samples: Int) -> List[Float] {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -262,8 +260,8 @@ fn knn_regressor_predict(model: &KNeighborsRegressor, X_flat: &List[Float], n_sa
         i = i + 1;
     }
     return out;
-
 }
+
 fn main() {
     print("=== neighbors demo ===");
     let X = [0.0, 0.0, 0.1, 0.1, 1.0, 1.0, 1.1, 1.1];
@@ -279,5 +277,4 @@ fn main() {
     let rpreds = knn_regressor_predict(&reg, &Xq, 2);
     print("knn_reg_pred0=" + str(rpreds[0]));
     print("knn_reg_pred1=" + str(rpreds[1]));
-
 }

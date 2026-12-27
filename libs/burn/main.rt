@@ -12,12 +12,12 @@
 struct Tensor {
     data: List[Float]
     shape: List[Int]
-
 }
+
 fn tensor_from_data(data: List[Float], shape: List[Int]) -> Tensor {
     return Tensor { data: data, shape: shape };
-
 }
+
 fn copy_shape_from(t: &Tensor) -> List[Int] {
     let mut out: List[Int] = [];
     let mut i = 0;
@@ -26,8 +26,8 @@ fn copy_shape_from(t: &Tensor) -> List[Int] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn approx_exp(x: Float) -> Float {
     let mut term = 1.0;
     let mut sum = 1.0;
@@ -38,8 +38,8 @@ fn approx_exp(x: Float) -> Float {
         i = i + 1;
     }
     return sum;
-
 }
+
 fn approx_ln(x: Float) -> Float {
     if x <= 0.0 {
         return -1000000.0;
@@ -66,6 +66,7 @@ fn approx_ln(x: Float) -> Float {
     }
     return y + 2.0 * sum;
 }
+
 fn tensor_add(a: &Tensor, b: &Tensor) -> Tensor {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -78,8 +79,8 @@ fn tensor_add(a: &Tensor, b: &Tensor) -> Tensor {
         i = i + 1;
     }
     return Tensor { data: out, shape: copy_shape_from(a) };
-
 }
+
 fn tensor_mul_scalar(a: &Tensor, scalar: Float) -> Tensor {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -88,8 +89,8 @@ fn tensor_mul_scalar(a: &Tensor, scalar: Float) -> Tensor {
         i = i + 1;
     }
     return Tensor { data: out, shape: copy_shape_from(a) };
-
 }
+
 fn tensor_matmul_vec(weight_data: &List[Float], input_data: &List[Float], out_features: Int, in_features: Int) -> Tensor {
     let mut out: List[Float] = [];
     let mut o = 0;
@@ -104,27 +105,27 @@ fn tensor_matmul_vec(weight_data: &List[Float], input_data: &List[Float], out_fe
         o = o + 1;
     }
     return Tensor { data: out, shape: [out_features] };
-
 }
+
 // --- module / linear (representative) ---
 struct LinearConfig {
     d_input: Int
     d_output: Int
     bias: Bool
-
 }
+
 fn linear_config_new(d_input: Int, d_output: Int) -> LinearConfig {
     return LinearConfig { d_input: d_input, d_output: d_output, bias: true };
-
 }
+
 struct Linear {
     weight: Tensor
     bias: List[Float]
     has_bias: Bool
     d_input: Int
     d_output: Int
-
 }
+
 fn linear_init(config: &LinearConfig, weight_data: List[Float], bias: List[Float]) -> Linear {
     // In real Burn, init uses an Initializer; here we accept explicit weights for a concrete demo.
     return Linear {
@@ -134,8 +135,8 @@ fn linear_init(config: &LinearConfig, weight_data: List[Float], bias: List[Float
         d_input: config.d_input,
         d_output: config.d_output
     }
-
 }
+
 fn linear_forward(layer: &Linear, input: &Tensor) -> Tensor {
     let mut out_data: List[Float] = [];
     let mut o = 0;
@@ -160,16 +161,16 @@ fn linear_forward(layer: &Linear, input: &Tensor) -> Tensor {
         return Tensor { data: biased, shape: copy_shape_from(&out) };
     }
     return out;
-
 }
+
 struct Relu {
     _dummy: Int
-
 }
+
 fn relu_new() -> Relu {
     return Relu { _dummy: 0 };
-
 }
+
 fn relu_forward(_layer: &Relu, x: &Tensor) -> Tensor {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -178,22 +179,22 @@ fn relu_forward(_layer: &Relu, x: &Tensor) -> Tensor {
         i = i + 1;
     }
     return Tensor { data: out, shape: copy_shape_from(x) };
-
 }
+
 fn activation_gelu(x: Float) -> Float {
     let x3 = x * x * x;
     let inner = 0.7978845608 * (x + 0.044715 * x3);
     return 0.5 * x * (1.0 + tanh(inner));
-
 }
+
 struct Gelu {
     approximate: Bool
-
 }
+
 fn gelu_new() -> Gelu {
     return Gelu { approximate: false };
-
 }
+
 fn gelu_forward(layer: &Gelu, x: &Tensor) -> Tensor {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -203,27 +204,27 @@ fn gelu_forward(layer: &Gelu, x: &Tensor) -> Tensor {
         i = i + 1;
     }
     return Tensor { data: out, shape: copy_shape_from(x) };
-
 }
+
 fn activation_silu(x: Float) -> Float {
     return x * sigmoid(x);
-
 }
+
 // --- loss (representative) ---
 enum Reduction {
     Mean
     Sum
     Auto
-
 }
+
 struct MseLoss {
     _dummy: Int
-
 }
+
 fn mse_loss_new() -> MseLoss {
     return MseLoss { _dummy: 0 };
-
 }
+
 fn mse_forward(loss: &MseLoss, logits: &Tensor, targets: &Tensor, reduction: Reduction) -> Float {
     let _ = loss._dummy;
     let mut total = 0.0;
@@ -242,12 +243,10 @@ fn mse_forward(loss: &MseLoss, logits: &Tensor, targets: &Tensor, reduction: Red
         }
         Reduction.Auto => {
             return total / to_float(len(logits.data));
-
-
-
         }
     }
 }
+
 fn cross_entropy_forward(logits: &List[Float], target: Int, num_classes: Int) -> Float {
     // Single-sample cross entropy (log-softmax + NLL)
     let mut maxv = logits[0];
@@ -266,8 +265,8 @@ fn cross_entropy_forward(logits: &List[Float], target: Int, num_classes: Int) ->
     }
     let log_prob = (logits[target] - maxv) - approx_ln(sum_exp);
     return 0.0 - log_prob;
-
 }
+
 fn main() {
     print("=== Burn port demo (Rutter) ===");
 
@@ -314,18 +313,4 @@ fn main() {
     let ce_logits = [2.0, 0.5, -1.0];
     print("cross entropy (target=0):");
     print(cross_entropy_forward(&ce_logits, 0, 3));
-
-
-
-
-
-
-
-
-
-
-
-
-
-
 }

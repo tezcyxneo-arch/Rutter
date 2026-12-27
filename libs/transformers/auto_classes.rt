@@ -29,8 +29,8 @@ fn auto_config_for_model_type(model_type: Str) -> Str {
         return "RobertaConfig";
     }
     return "UnknownConfig";
-
 }
+
 fn auto_model_for_model_type(model_type: Str) -> Str {
     if model_type == "bert" {
         return "BertModel";
@@ -57,8 +57,8 @@ fn auto_model_for_model_type(model_type: Str) -> Str {
         return "RobertaModel";
     }
     return "UnknownModel";
-
 }
+
 fn auto_tokenizer_for_model_type(model_type: Str) -> Str {
     if model_type == "bert" {
         return "BertTokenizer";
@@ -85,8 +85,8 @@ fn auto_tokenizer_for_model_type(model_type: Str) -> Str {
         return "RobertaTokenizer";
     }
     return "UnknownTokenizer";
-
 }
+
 fn list_model_types() -> List[Str] {
     let mut out: List[Str] = [];
     push(out, "bert");
@@ -98,8 +98,8 @@ fn list_model_types() -> List[Str] {
     push(out, "llama");
     push(out, "roberta");
     return out;
-
 }
+
 fn main() {
     let types = list_model_types();
     print("model_types:", types);
@@ -107,5 +107,4 @@ fn main() {
     print("gpt2 ->", auto_config_for_model_type("gpt2"), auto_model_for_model_type("gpt2"));
     print("llama ->", auto_config_for_model_type("llama"), auto_model_for_model_type("llama"));
     print("vit ->", auto_config_for_model_type("vit"), auto_model_for_model_type("vit"));
-
 }

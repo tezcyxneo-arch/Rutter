@@ -5,19 +5,19 @@
 struct Dataset {
     items: List[Float]   // flattened samples (demo)
     sample_len: Int
-
 }
+
 fn dataset_new(items: List[Float], sample_len: Int) -> Dataset {
     return Dataset { items: items, sample_len: sample_len };
-
 }
+
 fn dataset_len(ds: &Dataset) -> Int {
     if ds.sample_len <= 0 {
         return 0;
     }
     return len(ds.items) / ds.sample_len;
-
 }
+
 fn dataset_get(ds: &Dataset, index: Int) -> List[Float] {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -27,24 +27,24 @@ fn dataset_get(ds: &Dataset, index: Int) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 struct Batch {
     data: List[Float]
     batch_size: Int
     sample_len: Int
-
 }
+
 struct DataLoader {
     dataset: Dataset
     batch_size: Int
     shuffle: Bool
-
 }
+
 fn dataloader_new(dataset: Dataset, batch_size: Int, shuffle: Bool) -> DataLoader {
     return DataLoader { dataset: dataset, batch_size: batch_size, shuffle: shuffle };
-
 }
+
 fn dataloader_num_batches(loader: &DataLoader) -> Int {
     let mut n = 0;
     if loader.dataset.sample_len > 0 {
@@ -58,8 +58,8 @@ fn dataloader_num_batches(loader: &DataLoader) -> Int {
         batches = batches + 1;
     }
     return batches;
-
 }
+
 fn dataloader_next_batch(loader: &DataLoader, batch_index: Int) -> Batch {
     // Deterministic "shuffle" placeholder: just offsets indices (conceptual).
     let mut total = 0;
@@ -89,8 +89,8 @@ fn dataloader_next_batch(loader: &DataLoader, batch_index: Int) -> Batch {
         i = i + 1;
     }
     return Batch { data: data, batch_size: count, sample_len: loader.dataset.sample_len };
-
 }
+
 fn main() {
     // 4 samples of length 3
     let ds = dataset_new([1.0,2.0,3.0, 4.0,5.0,6.0, 7.0,8.0,9.0, 10.0,11.0,12.0], 3);
@@ -110,5 +110,4 @@ fn main() {
     let b1 = dataloader_next_batch(&loader, 1);
     print("batch 1 data:");
     print(b1.data);
-
 }

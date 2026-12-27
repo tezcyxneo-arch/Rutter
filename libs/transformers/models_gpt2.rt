@@ -8,16 +8,16 @@ struct GPT2Config {
     n_embd: Int
     n_layer: Int
     n_head: Int
-
 }
+
 fn gpt2_small_config() -> GPT2Config {
     return GPT2Config { vocab_size: 50257, n_positions: 1024, n_embd: 768, n_layer: 12, n_head: 12 };
-
 }
+
 struct GPT2ModelOutput {
     last_hidden_state: List[Float]
-
 }
+
 fn gpt2_model_forward(cfg: &GPT2Config, input_ids: &List[Int]) -> GPT2ModelOutput {
     let mut hidden: List[Float] = [];
     for id in input_ids {
@@ -25,12 +25,12 @@ fn gpt2_model_forward(cfg: &GPT2Config, input_ids: &List[Int]) -> GPT2ModelOutpu
         push(hidden, 0.0);
     }
     return GPT2ModelOutput { last_hidden_state: hidden };
-
 }
+
 struct GPT2LMHeadModelOutput {
     logits: List[Float]
-
 }
+
 fn gpt2_lm_head_forward(cfg: &GPT2Config, input_ids: &List[Int]) -> GPT2LMHeadModelOutput {
     // Stub logits for next-token prediction over small vocab.
     let mut logits: List[Float] = [];
@@ -45,8 +45,8 @@ fn gpt2_lm_head_forward(cfg: &GPT2Config, input_ids: &List[Int]) -> GPT2LMHeadMo
         i = i + 1;
     }
     return GPT2LMHeadModelOutput { logits: logits };
-
 }
+
 fn main() {
     let cfg = gpt2_small_config();
     let ids = [50256, 1337, 281];
@@ -54,5 +54,4 @@ fn main() {
     print("GPT2 hidden_len:", len(out.last_hidden_state));
     let lm = gpt2_lm_head_forward(&cfg, &ids);
     print("GPT2 next_token:", argmax(lm.logits));
-
 }

@@ -9,8 +9,8 @@ fn zeros(n: Int) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn ones(n: Int) -> List[Float] {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -19,8 +19,8 @@ fn ones(n: Int) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn arange_f(start: Int, end: Int) -> List[Float] {
     let mut out: List[Float] = [];
     let mut i = start;
@@ -29,16 +29,16 @@ fn arange_f(start: Int, end: Int) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn one_hot(index: Int, size: Int) -> List[Float] {
     let mut out = zeros(size);
     if index >= 0 && index < size {
         out[index] = 1.0;
     }
     return out;
-
 }
+
 fn argmax_f(xs: &List[Float]) -> Int {
     let mut best = 0;
     let mut best_v = xs[0];
@@ -51,16 +51,16 @@ fn argmax_f(xs: &List[Float]) -> Int {
         i = i + 1;
     }
     return best;
-
 }
+
 fn mean(xs: &List[Float]) -> Float {
     let mut s = 0.0;
     for x in xs {
         s = s + x;
     }
     return s / to_float(len(xs));
-
 }
+
 fn variance(xs: &List[Float]) -> Float {
     let m = mean(xs);
     let mut s = 0.0;
@@ -69,12 +69,12 @@ fn variance(xs: &List[Float]) -> Float {
         s = s + d * d;
     }
     return s / to_float(len(xs));
-
 }
+
 fn stddev(xs: &List[Float]) -> Float {
     return sqrt(variance(xs));
-
 }
+
 fn dot_product(a: &List[Float], b: &List[Float]) -> Float {
     let mut s = 0.0;
     let mut i = 0;
@@ -83,12 +83,12 @@ fn dot_product(a: &List[Float], b: &List[Float]) -> Float {
         i = i + 1;
     }
     return s;
-
 }
+
 fn l2_norm(xs: &List[Float]) -> Float {
     return sqrt(dot_product(xs, xs));
-
 }
+
 fn normalize_l2(xs: &List[Float]) -> List[Float] {
     let n = l2_norm(xs);
     let mut out: List[Float] = [];
@@ -106,8 +106,8 @@ fn normalize_l2(xs: &List[Float]) -> List[Float] {
         }
     }
     return out;
-
 }
+
 fn clip(x: Float, min_v: Float, max_v: Float) -> Float {
     let mut v = x;
     if v < min_v {
@@ -117,8 +117,8 @@ fn clip(x: Float, min_v: Float, max_v: Float) -> Float {
         v = max_v;
     }
     return v;
-
 }
+
 fn main() {
     print("== candle utils demo ==");
     print("zeros(4):");
@@ -146,5 +146,4 @@ fn main() {
     print(normalize_l2(&xs));
     print("clip(5,-1,1):");
     print(clip(5.0, -1.0, 1.0));
-
 }

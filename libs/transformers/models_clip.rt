@@ -6,16 +6,16 @@ struct CLIPConfig {
     projection_dim: Int
     image_hidden_size: Int
     text_hidden_size: Int
-
 }
+
 fn clip_config() -> CLIPConfig {
     return CLIPConfig { projection_dim: 512, image_hidden_size: 768, text_hidden_size: 512 };
-
 }
+
 fn dot_f(a: &List[Float], b: &List[Float]) -> Float {
     return dot(a, b);
-
 }
+
 fn l2_norm(xs: &List[Float]) -> List[Float] {
     let mut ss = 0.0;
     for x in xs {
@@ -36,8 +36,8 @@ fn l2_norm(xs: &List[Float]) -> List[Float] {
         push(out, x / r);
     }
     return out;
-
 }
+
 fn clip_text_embed(text: Str) -> List[Float] {
     // Stub embedding based on text identity.
     if text == "a photo of a cat" {
@@ -47,21 +47,21 @@ fn clip_text_embed(text: Str) -> List[Float] {
         return [0.1, 0.8, 0.1, 0.0];
     }
     return [0.25, 0.25, 0.25, 0.25];
-
 }
+
 fn clip_image_embed(label: Str) -> List[Float] {
     if label == "cat" {
         return [0.9, 0.05, 0.05, 0.0];
     }
     return [0.05, 0.9, 0.05, 0.0];
-
 }
+
 fn clip_similarity(img: &List[Float], txt: &List[Float]) -> Float {
     let a = l2_norm(img);
     let b = l2_norm(txt);
     return dot_f(&a, &b);
-
 }
+
 fn main() {
     let cfg = clip_config();
     print("clip proj_dim:", cfg.projection_dim);
@@ -77,6 +77,5 @@ fn main() {
         print("match: cat");
     } else {
         print("match: dog");
-
     }
 }

@@ -1194,6 +1194,12 @@ impl Parser {
             Tok::MinusEq => Some(AssignOp::Sub),
             Tok::StarEq => Some(AssignOp::Mul),
             Tok::SlashEq => Some(AssignOp::Div),
+            Tok::PercentEq => Some(AssignOp::Mod),
+            Tok::AmpEq => Some(AssignOp::BitAnd),
+            Tok::PipeEq => Some(AssignOp::BitOr),
+            Tok::CaretEq => Some(AssignOp::BitXor),
+            Tok::ShlEq => Some(AssignOp::Shl),
+            Tok::ShrEq => Some(AssignOp::Shr),
             _ => None,
         };
         let Some(op) = op else {
@@ -1307,7 +1313,7 @@ impl Parser {
     }
 
     fn parse_cmp(&mut self) -> Result<Expr, Error> {
-        let mut left = self.parse_bitand()?;
+        let mut left = self.parse_bitor()?;
         loop {
             let op = match self.peek_tok() {
                 Tok::EqEq => BinOp::Eq,
@@ -1319,7 +1325,7 @@ impl Parser {
                 _ => break,
             };
             let op_pos = self.bump().pos;
-            let right = self.parse_bitand()?;
+            let right = self.parse_bitor()?;
             left = Expr::Binary {
                 op,
                 left: Box::new(left),
@@ -1330,13 +1336,63 @@ impl Parser {
         Ok(left)
     }
 
+    fn parse_bitor(&mut self) -> Result<Expr, Error> {
+        let mut left = self.parse_bitxor()?;
+        while self.at(&Tok::Pipe) {
+            let op_pos = self.bump().pos;
+            let right = self.parse_bitxor()?;
+            left = Expr::Binary {
+                op: BinOp::BitOr,
+                left: Box::new(left),
+                right: Box::new(right),
+                pos: op_pos,
+            };
+        }
+        Ok(left)
+    }
+
+    fn parse_bitxor(&mut self) -> Result<Expr, Error> {
+        let mut left = self.parse_bitand()?;
+        while self.at(&Tok::Caret) {
+            let op_pos = self.bump().pos;
+            let right = self.parse_bitand()?;
+            left = Expr::Binary {
+                op: BinOp::BitXor,
+                left: Box::new(left),
+                right: Box::new(right),
+                pos: op_pos,
+            };
+        }
+        Ok(left)
+    }
+
     fn parse_bitand(&mut self) -> Result<Expr, Error> {
-        let mut left = self.parse_add()?;
+        let mut left = self.parse_shift()?;
         while self.at(&Tok::Amp) {
+            let op_pos = self.bump().pos;
+            let right = self.parse_shift()?;
+            left = Expr::Binary {
+                op: BinOp::BitAnd,
+                left: Box::new(left),
+                right: Box::new(right),
+                pos: op_pos,
+            };
+        }
+        Ok(left)
+    }
+
+    fn parse_shift(&mut self) -> Result<Expr, Error> {
+        let mut left = self.parse_add()?;
+        loop {
+            let op = match self.peek_tok() {
+                Tok::Shl => BinOp::Shl,
+                Tok::Shr => BinOp::Shr,
+                _ => break,
+            };
             let op_pos = self.bump().pos;
             let right = self.parse_add()?;
             left = Expr::Binary {
-                op: BinOp::BitAnd,
+                op,
                 left: Box::new(left),
                 right: Box::new(right),
                 pos: op_pos,

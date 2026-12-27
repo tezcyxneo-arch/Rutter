@@ -22,8 +22,8 @@ fn clip_grad_norm_(grads: &List[Float], max_norm: Float) -> List[Float] {
         push(out, g * scale);
     }
     return out;
-
 }
+
 fn clip_grad_value_(grads: &List[Float], clip_value: Float) -> List[Float] {
     // Mirrors torch.nn.utils.clip_grad_value_.
     let mut out: List[Float] = [];
@@ -38,8 +38,8 @@ fn clip_grad_value_(grads: &List[Float], clip_value: Float) -> List[Float] {
         push(out, v);
     }
     return out;
-
 }
+
 fn parameters_count(shapes: &List[Int]) -> Int {
     // Utility to sum parameter counts.
     let mut total = 0;
@@ -47,8 +47,8 @@ fn parameters_count(shapes: &List[Int]) -> Int {
         total = total + s;
     }
     return total;
-
 }
+
 fn accuracy(pred_labels: &List[Int], target_labels: &List[Int]) -> Float {
     let mut correct = 0;
     let mut i = 0;
@@ -62,8 +62,8 @@ fn accuracy(pred_labels: &List[Int], target_labels: &List[Int]) -> Float {
         return 0.0;
     }
     return to_float(correct) / to_float(len(pred_labels));
-
 }
+
 fn top1_index(logits: &List[Float]) -> Int {
     let mut best_i = 0;
     let mut best_v = logits[0];
@@ -76,8 +76,8 @@ fn top1_index(logits: &List[Float]) -> Int {
         i = i + 1;
     }
     return best_i;
-
 }
+
 fn normalize_min_max(xs: &List[Float]) -> List[Float] {
     if len(xs) == 0 {
         return [];
@@ -104,8 +104,8 @@ fn normalize_min_max(xs: &List[Float]) -> List[Float] {
         push(out, (x - minv) / denom);
     }
     return out;
-
 }
+
 fn mean(xs: &List[Float]) -> Float {
     let mut total = 0.0;
     for x in xs {
@@ -115,8 +115,8 @@ fn mean(xs: &List[Float]) -> Float {
         return 0.0;
     }
     return total / to_float(len(xs));
-
 }
+
 fn variance(xs: &List[Float]) -> Float {
     let m = mean(xs);
     let mut total = 0.0;
@@ -128,12 +128,12 @@ fn variance(xs: &List[Float]) -> Float {
         return 0.0;
     }
     return total / to_float(len(xs));
-
 }
+
 fn stddev(xs: &List[Float]) -> Float {
     return sqrt(variance(xs));
-
 }
+
 fn main() {
     print("== rttorch.utils demo ==");
     let grads = [3.0, 4.0];
@@ -150,5 +150,4 @@ fn main() {
     let xs = [1.0, 2.0, 3.0, 4.0];
     print("normalize_min_max:", normalize_min_max(&xs));
     print("mean/std:", mean(&xs), stddev(&xs));
-
 }

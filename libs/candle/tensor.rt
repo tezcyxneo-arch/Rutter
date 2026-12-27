@@ -9,8 +9,8 @@ enum DType {
     BF16
     F32
     F64
-
 }
+
 fn dtype_as_str(dtype: DType) -> Str {
     match dtype {
         DType.U8 => {
@@ -36,8 +36,8 @@ fn dtype_as_str(dtype: DType) -> Str {
         }
     }
     return "unknown";
-
 }
+
 fn dtype_size_in_bytes(dtype: DType) -> Int {
     match dtype {
         DType.U8 => {
@@ -63,8 +63,8 @@ fn dtype_size_in_bytes(dtype: DType) -> Int {
         }
     }
     return 0;
-
 }
+
 fn dtype_is_float(dtype: DType) -> Bool {
     match dtype {
         DType.F16 => {
@@ -81,14 +81,14 @@ fn dtype_is_float(dtype: DType) -> Bool {
         }
         _ => {
             return false;
-
         }
     }
 }
-fn dtype_is_int(dtype: DType) -> Bool {
-    return ! dtype_is_float(dtype);
 
+fn dtype_is_int(dtype: DType) -> Bool {
+    return !dtype_is_float(dtype);
 }
+
 // Shape utilities (ported from candle-core/src/shape.rs)
 
 fn shape_elem_count(shape: &List[Int]) -> Int {
@@ -97,19 +97,19 @@ fn shape_elem_count(shape: &List[Int]) -> Int {
         n = n * d;
     }
     return n;
-
 }
+
 fn shape_rank(shape: &List[Int]) -> Int {
     return len(shape);
-
 }
+
 fn shape_dim(shape: &List[Int], axis: Int) -> Int {
     if axis < 0 {
         return shape[len(shape) + axis];
     }
     return shape[axis];
-
 }
+
 fn shape_stride_contiguous(shape: &List[Int]) -> List[Int] {
     let mut stride: List[Int] = [];
     let mut i = 0;
@@ -125,8 +125,8 @@ fn shape_stride_contiguous(shape: &List[Int]) -> List[Int] {
         j = j - 1;
     }
     return stride;
-
 }
+
 fn shape_is_contiguous(shape: &List[Int], stride: &List[Int]) -> Bool {
     if len(shape) != len(stride) {
         return false;
@@ -143,44 +143,44 @@ fn shape_is_contiguous(shape: &List[Int], stride: &List[Int]) -> Bool {
         i = i - 1;
     }
     return true;
-
-
 }
+
 fn clone_list_int(xs: &List[Int]) -> List[Int] {
     let mut out: List[Int] = [];
     for x in xs {
         push(out, x);
     }
     return out;
-
 }
+
 fn clone_list_float(xs: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     for x in xs {
         push(out, x);
     }
     return out;
-
 }
+
 fn clone_shape(shape: &List[Int]) -> List[Int] {
     return clone_list_int(shape);
-
 }
+
 fn clone_data(data: &List[Float]) -> List[Float] {
     return clone_list_float(data);
 }
+
 // Tensor is a flat row-major tensor of f32 values (Rutter adaptation).
 
 struct Tensor {
     data: List[Float]
     shape: List[Int]
     dtype: DType
-
 }
+
 fn tensor_new(data: List[Float], shape: List[Int], dtype: DType) -> Tensor {
     return Tensor { data: data, shape: shape, dtype: dtype };
-
 }
+
 fn tensor_zeros(shape: List[Int], dtype: DType) -> Tensor {
     let mut data: List[Float] = [];
     let n = shape_elem_count(&shape);
@@ -190,8 +190,8 @@ fn tensor_zeros(shape: List[Int], dtype: DType) -> Tensor {
         i = i + 1;
     }
     return Tensor { data: data, shape: shape, dtype: dtype };
-
 }
+
 fn tensor_ones(shape: List[Int], dtype: DType) -> Tensor {
     let mut data: List[Float] = [];
     let n = shape_elem_count(&shape);
@@ -201,8 +201,8 @@ fn tensor_ones(shape: List[Int], dtype: DType) -> Tensor {
         i = i + 1;
     }
     return Tensor { data: data, shape: shape, dtype: dtype };
-
 }
+
 fn tensor_full(shape: List[Int], value: Float, dtype: DType) -> Tensor {
     let mut data: List[Float] = [];
     let n = shape_elem_count(&shape);
@@ -212,12 +212,12 @@ fn tensor_full(shape: List[Int], value: Float, dtype: DType) -> Tensor {
         i = i + 1;
     }
     return Tensor { data: data, shape: shape, dtype: dtype };
-
 }
+
 fn tensor_from_vec(data: List[Float], shape: List[Int], dtype: DType) -> Tensor {
     return Tensor { data: data, shape: shape, dtype: dtype };
-
 }
+
 fn tensor_arange(start: Int, end: Int, dtype: DType) -> Tensor {
     let mut data: List[Float] = [];
     let mut i = start;
@@ -227,35 +227,35 @@ fn tensor_arange(start: Int, end: Int, dtype: DType) -> Tensor {
     }
     let n = len(data);
     return Tensor { data: data, shape: [n], dtype: dtype };
-
 }
+
 fn dims(self: &Tensor) -> List[Int] {
     let mut out: List[Int] = [];
     for x in self.shape {
         push(out, x);
     }
     return out;
-
 }
+
 fn rank(self: &Tensor) -> Int {
     return len(self.shape);
-
 }
+
 fn dim(self: &Tensor, axis: Int) -> Int {
     if axis < 0 {
         return self.shape[len(self.shape) + axis];
     }
     return self.shape[axis];
-
 }
+
 fn elem_count(self: &Tensor) -> Int {
     let mut n = 1;
     for d in self.shape {
         n = n * d;
     }
     return n;
-
 }
+
 fn stride_contiguous(self: &Tensor) -> List[Int] {
     let mut out: List[Int] = [];
     let mut i = 0;
@@ -271,40 +271,40 @@ fn stride_contiguous(self: &Tensor) -> List[Int] {
         j = j - 1;
     }
     return out;
-
 }
+
 fn is_contiguous(self: &Tensor) -> Bool {
     return true;
-
 }
+
 fn to_vec0(self: &Tensor) -> Float {
     return self.data[0];
-
 }
+
 fn to_vec1(self: &Tensor) -> List[Float] {
     let mut out: List[Float] = [];
     for x in self.data {
         push(out, x);
     }
     return out;
-
 }
+
 fn reshape(self: &Tensor, new_shape: List[Int]) -> Tensor {
     let mut data: List[Float] = [];
     for x in self.data {
         push(data, x);
     }
     return Tensor { data: data, shape: new_shape, dtype: DType.F32 };
-
 }
+
 fn flatten_all(self: &Tensor) -> Tensor {
     let mut data: List[Float] = [];
     for x in self.data {
         push(data, x);
     }
     return Tensor { data: data, shape: [len(self.data)], dtype: DType.F32 };
-
 }
+
 fn contiguous(self: &Tensor) -> Tensor {
     let mut data: List[Float] = [];
     for x in self.data {
@@ -315,8 +315,8 @@ fn contiguous(self: &Tensor) -> Tensor {
         push(shape, d);
     }
     return Tensor { data: data, shape: shape, dtype: DType.F32 };
-
 }
+
 fn clone_tensor(self: &Tensor) -> Tensor {
     let mut data: List[Float] = [];
     for x in self.data {
@@ -327,8 +327,8 @@ fn clone_tensor(self: &Tensor) -> Tensor {
         push(shape, d);
     }
     return Tensor { data: data, shape: shape, dtype: DType.F32 };
-
 }
+
 fn affine(self: &Tensor, mul: Float, add: Float) -> Tensor {
     let mut out: List[Float] = [];
     for x in self.data {
@@ -339,8 +339,8 @@ fn affine(self: &Tensor, mul: Float, add: Float) -> Tensor {
         push(shape_copy, d);
     }
     return Tensor { data: out, shape: shape_copy, dtype: DType.F32 };
-
 }
+
 fn add(self: &Tensor, rhs: &Tensor) -> Tensor {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -353,8 +353,8 @@ fn add(self: &Tensor, rhs: &Tensor) -> Tensor {
         push(shape_copy, d);
     }
     return Tensor { data: out, shape: shape_copy, dtype: DType.F32 };
-
 }
+
 fn sub(self: &Tensor, rhs: &Tensor) -> Tensor {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -367,8 +367,8 @@ fn sub(self: &Tensor, rhs: &Tensor) -> Tensor {
         push(shape_copy, d);
     }
     return Tensor { data: out, shape: shape_copy, dtype: DType.F32 };
-
 }
+
 fn mul(self: &Tensor, rhs: &Tensor) -> Tensor {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -381,8 +381,8 @@ fn mul(self: &Tensor, rhs: &Tensor) -> Tensor {
         push(shape_copy, d);
     }
     return Tensor { data: out, shape: shape_copy, dtype: DType.F32 };
-
 }
+
 fn div(self: &Tensor, rhs: &Tensor) -> Tensor {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -395,16 +395,16 @@ fn div(self: &Tensor, rhs: &Tensor) -> Tensor {
         push(shape_copy, d);
     }
     return Tensor { data: out, shape: shape_copy, dtype: DType.F32 };
-
 }
+
 fn neg(self: &Tensor) -> Tensor {
     return self.affine(-1.0, 0.0);
-
 }
+
 fn sqr(self: &Tensor) -> Tensor {
     return self.mul(self);
-
 }
+
 fn sqrt_t(self: &Tensor) -> Tensor {
     let mut out: List[Float] = [];
     for x in self.data {
@@ -415,8 +415,8 @@ fn sqrt_t(self: &Tensor) -> Tensor {
         push(shape_copy, d);
     }
     return Tensor { data: out, shape: shape_copy, dtype: DType.F32 };
-
 }
+
 fn relu_t(self: &Tensor) -> Tensor {
     let mut out: List[Float] = [];
     for x in self.data {
@@ -427,8 +427,8 @@ fn relu_t(self: &Tensor) -> Tensor {
         push(shape_copy, d);
     }
     return Tensor { data: out, shape: shape_copy, dtype: DType.F32 };
-
 }
+
 fn sigmoid_t(self: &Tensor) -> Tensor {
     let mut out: List[Float] = [];
     for x in self.data {
@@ -439,8 +439,8 @@ fn sigmoid_t(self: &Tensor) -> Tensor {
         push(shape_copy, d);
     }
     return Tensor { data: out, shape: shape_copy, dtype: DType.F32 };
-
 }
+
 fn tanh_t(self: &Tensor) -> Tensor {
     let mut out: List[Float] = [];
     for x in self.data {
@@ -451,8 +451,8 @@ fn tanh_t(self: &Tensor) -> Tensor {
         push(shape_copy, d);
     }
     return Tensor { data: out, shape: shape_copy, dtype: DType.F32 };
-
 }
+
 fn exp_t(self: &Tensor) -> Tensor {
     // Approximation via builtin-free series is not available; use identity for now when not needed.
     // Keep name for API parity.
@@ -476,8 +476,8 @@ fn exp_t(self: &Tensor) -> Tensor {
         push(shape_copy, d);
     }
     return Tensor { data: out, shape: shape_copy, dtype: DType.F32 };
-
 }
+
 fn log_t(self: &Tensor) -> Tensor {
     // Natural log approximation (Newton on exp) for positive values.
     let mut out: List[Float] = [];
@@ -515,8 +515,8 @@ fn log_t(self: &Tensor) -> Tensor {
         push(shape_copy, d);
     }
     return Tensor { data: out, shape: shape_copy, dtype: DType.F32 };
-
 }
+
 fn clamp_t(self: &Tensor, min_v: Float, max_v: Float) -> Tensor {
     let mut out: List[Float] = [];
     for x in self.data {
@@ -534,20 +534,20 @@ fn clamp_t(self: &Tensor, min_v: Float, max_v: Float) -> Tensor {
         push(shape_copy, d);
     }
     return Tensor { data: out, shape: shape_copy, dtype: DType.F32 };
-
 }
+
 fn sum_all(self: &Tensor) -> Float {
     let mut total = 0.0;
     for x in self.data {
         total = total + x;
     }
     return total;
-
 }
+
 fn mean_all(self: &Tensor) -> Float {
     return self.sum_all() / to_float(len(self.data));
-
 }
+
 fn max_all(self: &Tensor) -> Float {
     let mut m = self.data[0];
     for x in self.data {
@@ -556,8 +556,8 @@ fn max_all(self: &Tensor) -> Float {
         }
     }
     return m;
-
 }
+
 fn min_all(self: &Tensor) -> Float {
     let mut m = self.data[0];
     for x in self.data {
@@ -566,16 +566,16 @@ fn min_all(self: &Tensor) -> Float {
         }
     }
     return m;
-
 }
+
 fn argmax_all(self: &Tensor) -> Int {
     let mut data: List[Float] = [];
     for x in self.data {
         push(data, x);
     }
     return argmax(data);
-
 }
+
 fn sum_dim(self: &Tensor, axis: Int) -> Tensor {
     // Supports 2D tensors for representative behavior.
     if len(self.shape) != 2 {
@@ -612,14 +612,14 @@ fn sum_dim(self: &Tensor, axis: Int) -> Tensor {
         r2 = r2 + 1;
     }
     return Tensor { data: out2, shape: [rows], dtype: DType.F32 };
-
 }
+
 fn mean_dim(self: &Tensor, axis: Int) -> Tensor {
     let summed = self.sum_dim(axis);
     let denom = to_float(self.shape[axis]);
     return summed.affine(1.0 / denom, 0.0);
-
 }
+
 fn transpose2d(self: &Tensor) -> Tensor {
     let rows = self.shape[0];
     let cols = self.shape[1];
@@ -634,8 +634,8 @@ fn transpose2d(self: &Tensor) -> Tensor {
         c = c + 1;
     }
     return Tensor { data: out, shape: [cols, rows], dtype: DType.F32 };
-
 }
+
 fn matmul(self: &Tensor, rhs: &Tensor) -> Tensor {
     // 2D matmul: (m,k) @ (k,n) -> (m,n)
     let m = self.shape[0];
@@ -658,8 +658,8 @@ fn matmul(self: &Tensor, rhs: &Tensor) -> Tensor {
         i = i + 1;
     }
     return Tensor { data: out, shape: [m, n], dtype: DType.F32 };
-
 }
+
 fn dot_t(self: &Tensor, rhs: &Tensor) -> Tensor {
     let mut a: List[Float] = [];
     for x in self.data {
@@ -670,16 +670,16 @@ fn dot_t(self: &Tensor, rhs: &Tensor) -> Tensor {
         push(b, x);
     }
     return Tensor { data: [dot(a, b)], shape: [1], dtype: DType.F32 };
-
 }
+
 fn broadcast_add_scalar(self: &Tensor, value: Float) -> Tensor {
     return self.affine(1.0, value);
-
 }
+
 fn broadcast_mul_scalar(self: &Tensor, value: Float) -> Tensor {
     return self.affine(value, 0.0);
-
 }
+
 fn eq_scalar(self: &Tensor, value: Float) -> Tensor {
     let mut out: List[Float] = [];
     for x in self.data {
@@ -694,8 +694,8 @@ fn eq_scalar(self: &Tensor, value: Float) -> Tensor {
         push(shape_copy, d);
     }
     return Tensor { data: out, shape: shape_copy, dtype: DType.F32 };
-
 }
+
 fn gt_scalar(self: &Tensor, value: Float) -> Tensor {
     let mut out: List[Float] = [];
     for x in self.data {
@@ -710,8 +710,8 @@ fn gt_scalar(self: &Tensor, value: Float) -> Tensor {
         push(shape_copy, d);
     }
     return Tensor { data: out, shape: shape_copy, dtype: DType.F32 };
-
 }
+
 fn to_dtype(self: &Tensor, dtype: DType) -> Tensor {
     let mut data_copy: List[Float] = [];
     for x in self.data {
@@ -722,8 +722,8 @@ fn to_dtype(self: &Tensor, dtype: DType) -> Tensor {
         push(shape_copy, d);
     }
     return Tensor { data: data_copy, shape: shape_copy, dtype: dtype };
-
 }
+
 fn print_tensor(self: &Tensor) {
     print("Tensor(rank=" + str(len(self.shape)) + ", elems=" + str(len(self.data)) + ")");
     let mut shape_copy: List[Int] = [];
@@ -736,10 +736,8 @@ fn print_tensor(self: &Tensor) {
     }
     print(shape_copy);
     print(data_copy);
-
-
-
 }
+
 fn main() {
     print("== candle tensor module demo ==");
     let a = tensor_from_vec([1.0, 2.0, 3.0, 4.0], [2, 2], DType.F32);
@@ -761,5 +759,4 @@ fn main() {
     let r = tensor_from_vec([-1.0, 0.0, 2.0], [3], DType.F32);
     let rr = r.relu_t();
     print(rr.to_vec1());
-
 }

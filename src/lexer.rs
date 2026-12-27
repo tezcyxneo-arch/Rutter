@@ -52,6 +52,15 @@ pub enum Tok {
     MinusEq,
     StarEq,
     SlashEq,
+    PercentEq,
+    AmpEq,
+    PipeEq,
+    Caret,
+    CaretEq,
+    Shl,
+    Shr,
+    ShlEq,
+    ShrEq,
     Arrow,
     FatArrow,
     DotDot,
@@ -127,6 +136,15 @@ impl Tok {
             Tok::MinusEq => "`-=`".into(),
             Tok::StarEq => "`*=`".into(),
             Tok::SlashEq => "`/=`".into(),
+            Tok::PercentEq => "`%=`".into(),
+            Tok::AmpEq => "`&=`".into(),
+            Tok::PipeEq => "`|=`".into(),
+            Tok::Caret => "`^`".into(),
+            Tok::CaretEq => "`^=`".into(),
+            Tok::Shl => "`<<`".into(),
+            Tok::Shr => "`>>`".into(),
+            Tok::ShlEq => "`<<=`".into(),
+            Tok::ShrEq => "`>>=`".into(),
             Tok::Arrow => "`->`".into(),
             Tok::FatArrow => "`=>`".into(),
             Tok::DotDot => "`..`".into(),
@@ -402,8 +420,21 @@ fn lex_line(
             continue;
         }
 
-        // Two-character operators
+        // Three-character operators (checked before two-character ones)
         let next = if i + 1 < n { Some(chars[i + 1]) } else { None };
+        let next2 = if i + 2 < n { Some(chars[i + 2]) } else { None };
+        let three: Option<Tok> = match (c, next, next2) {
+            ('<', Some('<'), Some('=')) => Some(Tok::ShlEq),
+            ('>', Some('>'), Some('=')) => Some(Tok::ShrEq),
+            _ => None,
+        };
+        if let Some(t) = three {
+            out.push(Token { tok: t, pos });
+            i += 3;
+            continue;
+        }
+
+        // Two-character operators
         let two: Option<Tok> = match (c, next) {
             ('=', Some('=')) => Some(Tok::EqEq),
             ('=', Some('>')) => Some(Tok::FatArrow),
@@ -415,6 +446,12 @@ fn lex_line(
             ('-', Some('=')) => Some(Tok::MinusEq),
             ('*', Some('=')) => Some(Tok::StarEq),
             ('/', Some('=')) => Some(Tok::SlashEq),
+            ('%', Some('=')) => Some(Tok::PercentEq),
+            ('<', Some('<')) => Some(Tok::Shl),
+            ('>', Some('>')) => Some(Tok::Shr),
+            ('&', Some('=')) => Some(Tok::AmpEq),
+            ('|', Some('=')) => Some(Tok::PipeEq),
+            ('^', Some('=')) => Some(Tok::CaretEq),
             ('.', Some('.')) => Some(Tok::DotDot),
             (':', Some(':')) => Some(Tok::ColonColon),
             ('&', Some('&')) => Some(Tok::AmpAmp),
@@ -444,6 +481,7 @@ fn lex_line(
             ';' => Some(Tok::Semicolon),
             '?' => Some(Tok::Question),
             '.' => Some(Tok::Dot),
+            '^' => Some(Tok::Caret),
             '&' => Some(Tok::Amp),
             '(' => {
                 *depth += 1;

@@ -5,18 +5,18 @@
 struct EmbeddingConfig {
     n_embedding: Int
     d_model: Int
-
 }
+
 fn embedding_config_new(n_embedding: Int, d_model: Int) -> EmbeddingConfig {
     return EmbeddingConfig { n_embedding: n_embedding, d_model: d_model };
-
 }
+
 struct Embedding {
     weight: List[Float]   // [n_embedding, d_model] row-major
     n_embedding: Int
     d_model: Int
-
 }
+
 fn embedding_init(config: &EmbeddingConfig) -> Embedding {
     // Default init: zeros (real Burn uses Normal(0,1)).
     let mut weight: List[Float] = [];
@@ -26,12 +26,12 @@ fn embedding_init(config: &EmbeddingConfig) -> Embedding {
         i = i + 1;
     }
     return Embedding { weight: weight, n_embedding: config.n_embedding, d_model: config.d_model };
-
 }
+
 fn embedding_from_weights(weight: List[Float], n_embedding: Int, d_model: Int) -> Embedding {
     return Embedding { weight: weight, n_embedding: n_embedding, d_model: d_model };
-
 }
+
 fn embedding_get_row(emb: &Embedding, index: Int) -> List[Float] {
     let mut out: List[Float] = [];
     let mut j = 0;
@@ -41,16 +41,16 @@ fn embedding_get_row(emb: &Embedding, index: Int) -> List[Float] {
         j = j + 1;
     }
     return out;
-
 }
+
 // Forward: indices [seq_len] -> output [seq_len * d_model] flattened, plus shape info.
 struct EmbeddingOutput {
     data: List[Float]
     batch_size: Int
     seq_length: Int
     d_model: Int
-
 }
+
 fn embedding_forward(emb: &Embedding, indices: &List[Int], batch_size: Int, seq_length: Int) -> EmbeddingOutput {
     // input shape conceptually [batch_size, seq_length]
     let mut out: List[Float] = [];
@@ -70,12 +70,12 @@ fn embedding_forward(emb: &Embedding, indices: &List[Int], batch_size: Int, seq_
         b = b + 1;
     }
     return EmbeddingOutput { data: out, batch_size: batch_size, seq_length: seq_length, d_model: emb.d_model };
-
 }
+
 fn embedding_to_string(emb: &Embedding) -> Str {
     return "Embedding { n_embedding: " + str(emb.n_embedding) + ", d_model: " + str(emb.d_model) + " }";
-
 }
+
 fn main() {
     let config = embedding_config_new(5, 3);
     let mut emb = embedding_init(&config);
@@ -99,5 +99,4 @@ fn main() {
     print(out.data);
     print("output shape [batch, seq, d_model]:");
     print([out.batch_size, out.seq_length, out.d_model]);
-
 }

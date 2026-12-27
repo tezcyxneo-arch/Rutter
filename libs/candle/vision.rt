@@ -6,12 +6,12 @@ struct ImageTensor {
     channels: Int
     height: Int
     width: Int
-
 }
+
 fn image_new(data: List[Float], channels: Int, height: Int, width: Int) -> ImageTensor {
     return ImageTensor { data: data, channels: channels, height: height, width: width };
-
 }
+
 fn chw_to_hwc(img: &ImageTensor) -> List[Float] {
     // [C,H,W] -> [H,W,C] flat
     let mut out: List[Float] = [];
@@ -30,8 +30,8 @@ fn chw_to_hwc(img: &ImageTensor) -> List[Float] {
         h = h + 1;
     }
     return out;
-
 }
+
 fn hwc_to_chw(data: &List[Float], channels: Int, height: Int, width: Int) -> ImageTensor {
     // [H,W,C] -> [C,H,W]
     let mut out: List[Float] = [];
@@ -50,8 +50,8 @@ fn hwc_to_chw(data: &List[Float], channels: Int, height: Int, width: Int) -> Ima
         c = c + 1;
     }
     return ImageTensor { data: out, channels: channels, height: height, width: width };
-
 }
+
 fn normalize_per_channel(img: &ImageTensor, mean: &List[Float], std: &List[Float]) -> ImageTensor {
     let mut out: List[Float] = [];
     let mut c = 0;
@@ -70,8 +70,8 @@ fn normalize_per_channel(img: &ImageTensor, mean: &List[Float], std: &List[Float
         c = c + 1;
     }
     return ImageTensor { data: out, channels: img.channels, height: img.height, width: img.width };
-
 }
+
 fn resize_nearest(img: &ImageTensor, new_h: Int, new_w: Int) -> ImageTensor {
     let mut out: List[Float] = [];
     let mut c = 0;
@@ -91,8 +91,8 @@ fn resize_nearest(img: &ImageTensor, new_h: Int, new_w: Int) -> ImageTensor {
         c = c + 1;
     }
     return ImageTensor { data: out, channels: img.channels, height: new_h, width: new_w };
-
 }
+
 fn center_crop(img: &ImageTensor, crop_h: Int, crop_w: Int) -> ImageTensor {
     let start_h = (img.height - crop_h) / 2;
     let start_w = (img.width - crop_w) / 2;
@@ -114,8 +114,8 @@ fn center_crop(img: &ImageTensor, crop_h: Int, crop_w: Int) -> ImageTensor {
         c = c + 1;
     }
     return ImageTensor { data: out, channels: img.channels, height: crop_h, width: crop_w };
-
 }
+
 fn main() {
     print("== candle vision demo ==");
     // 1 channel 2x2 image
@@ -137,5 +137,4 @@ fn main() {
     let cropped = center_crop(&resized, 2, 2);
     print("center crop 2x2:");
     print(cropped.data);
-
 }

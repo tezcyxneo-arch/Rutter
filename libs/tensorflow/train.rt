@@ -9,28 +9,28 @@
 struct LinearModel {
     weights: List[Float]
     bias: Float
-
 }
+
 fn copy_list(xs: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     for v in xs {
         push(out, v);
     }
     return out;
-
 }
+
 fn model_weights_copy(model: &LinearModel) -> List[Float] {
     let mut out: List[Float] = [];
     for v in model.weights {
         push(out, v);
     }
     return out;
-
 }
+
 fn linear_model_new(weights: &List[Float], bias: Float) -> LinearModel {
     return LinearModel { weights: copy_list(weights), bias: bias };
-
 }
+
 fn linear_predict(model: &LinearModel, x: &List[Float]) -> Float {
     let mut sum = model.bias;
     let mut i = 0;
@@ -39,8 +39,8 @@ fn linear_predict(model: &LinearModel, x: &List[Float]) -> Float {
         i = i + 1;
     }
     return sum;
-
 }
+
 fn linear_predict_batch(model: &LinearModel, xs: &List[Float], n_features: Int) -> List[Float] {
     let mut out: List[Float] = [];
     let n = len(xs) / n_features;
@@ -56,8 +56,8 @@ fn linear_predict_batch(model: &LinearModel, xs: &List[Float], n_features: Int) 
         i = i + 1;
     }
     return out;
-
 }
+
 fn mse_loss(y_true: &List[Float], y_pred: &List[Float]) -> Float {
     let n = len(y_true);
     if n == 0 {
@@ -71,8 +71,8 @@ fn mse_loss(y_true: &List[Float], y_pred: &List[Float]) -> Float {
         i = i + 1;
     }
     return total / to_float(n);
-
 }
+
 // Gradient for MSE of linear model over one sample.
 fn linear_grad_weights(model: &LinearModel, x: &List[Float], y_true: Float) -> List[Float] {
     let pred = linear_predict(model, x);
@@ -82,13 +82,13 @@ fn linear_grad_weights(model: &LinearModel, x: &List[Float], y_true: Float) -> L
         push(grad, diff * v);
     }
     return grad;
-
 }
+
 fn linear_grad_bias(model: &LinearModel, x: &List[Float], y_true: Float) -> Float {
     let pred = linear_predict(model, x);
     return 2.0 * (pred - y_true);
-
 }
+
 fn linear_sgd_step(model: &LinearModel, x: &List[Float], y_true: Float, lr: Float) -> LinearModel {
     let gw = linear_grad_weights(model, x, y_true);
     let gb = linear_grad_bias(model, x, y_true);
@@ -99,8 +99,8 @@ fn linear_sgd_step(model: &LinearModel, x: &List[Float], y_true: Float, lr: Floa
         i = i + 1;
     }
     return LinearModel { weights: new_w, bias: model.bias - lr * gb };
-
 }
+
 // Train for epochs over a tiny dataset (xs flattened, n_features known).
 fn fit_linear(model: &LinearModel, xs: &List[Float], ys: &List[Float], n_features: Int, lr: Float, epochs: Int) -> LinearModel {
     let mut current_w = model_weights_copy(model);
@@ -125,15 +125,15 @@ fn fit_linear(model: &LinearModel, xs: &List[Float], ys: &List[Float], n_feature
         epoch = epoch + 1;
     }
     return LinearModel { weights: current_w, bias: current_b };
-
 }
+
 fn print_model(model: &LinearModel) {
     print("weights:");
     print(model.weights);
     print("bias:");
     print(model.bias);
-
 }
+
 fn main() {
     // y = 2*x1 - 1*x2 + 0.5
     let xs = [
@@ -164,5 +164,4 @@ fn main() {
     print(preds);
     print("targets:");
     print(ys);
-
 }

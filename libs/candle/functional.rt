@@ -11,8 +11,8 @@ fn exp_approx(x: Float) -> Float {
         k = k + 1;
     }
     return sumv;
-
 }
+
 fn log_approx(x: Float) -> Float {
     if x <= 0.0 {
         return -1000000000.0;
@@ -38,8 +38,8 @@ fn log_approx(x: Float) -> Float {
         iter = iter + 1;
     }
     return g;
-
 }
+
 fn gelu(xs: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     for x in xs {
@@ -48,16 +48,16 @@ fn gelu(xs: &List[Float]) -> List[Float] {
         push(out, 0.5 * x * (1.0 + tanh(inner)));
     }
     return out;
-
 }
+
 fn silu(xs: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     for x in xs {
         push(out, x * sigmoid(x));
     }
     return out;
-
 }
+
 fn relu6(xs: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     for x in xs {
@@ -71,8 +71,8 @@ fn relu6(xs: &List[Float]) -> List[Float] {
         push(out, v);
     }
     return out;
-
 }
+
 fn hard_sigmoid(xs: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     for x in xs {
@@ -86,12 +86,12 @@ fn hard_sigmoid(xs: &List[Float]) -> List[Float] {
         push(out, v);
     }
     return out;
-
 }
+
 fn softmax_last_dim(xs: &List[Float]) -> List[Float] {
     return softmax(xs);
-
 }
+
 fn log_softmax(xs: &List[Float]) -> List[Float] {
     let mut maxv = xs[0];
     for x in xs {
@@ -109,32 +109,32 @@ fn log_softmax(xs: &List[Float]) -> List[Float] {
         push(out, x - logsum);
     }
     return out;
-
 }
+
 fn sigmoid_vec(xs: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     for x in xs {
         push(out, sigmoid(x));
     }
     return out;
-
 }
+
 fn tanh_vec(xs: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     for x in xs {
         push(out, tanh(x));
     }
     return out;
-
 }
+
 fn relu_vec(xs: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     for x in xs {
         push(out, relu(x));
     }
     return out;
-
 }
+
 fn dropout(xs: &List[Float], drop_p: Float, train: Bool) -> List[Float] {
     // Deterministic stub (no RNG). Preserves API name.
     if train {
@@ -150,8 +150,8 @@ fn dropout(xs: &List[Float], drop_p: Float, train: Bool) -> List[Float] {
         push(out2, x);
     }
     return out2;
-
 }
+
 fn main() {
     print("== candle functional demo ==");
     let x = [-1.0, 0.0, 1.0, 2.0];
@@ -172,5 +172,4 @@ fn main() {
     print(log_softmax(&logits));
     print("dropout(train):");
     print(dropout(&logits, 0.1, true));
-
 }

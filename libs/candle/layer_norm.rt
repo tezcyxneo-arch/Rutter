@@ -6,25 +6,25 @@ struct LayerNorm {
     bias: List[Float]
     eps: Float
     affine: Bool
-
 }
+
 struct LayerNormConfig {
     eps: Float
     affine: Bool
-
 }
+
 fn layer_norm_config_default() -> LayerNormConfig {
     return LayerNormConfig { eps: 0.00001, affine: true };
-
 }
+
 fn layer_norm(weight: List[Float], bias: List[Float], eps: Float) -> LayerNorm {
     return LayerNorm { weight: weight, bias: bias, eps: eps, affine: true };
-
 }
+
 fn layer_norm_no_affine(eps: Float) -> LayerNorm {
     return LayerNorm { weight: [], bias: [], eps: eps, affine: false };
-
 }
+
 fn forward(self: &LayerNorm, x: &List[Float]) -> List[Float] {
     let n = len(x);
     let mut mean = 0.0;
@@ -53,17 +53,17 @@ fn forward(self: &LayerNorm, x: &List[Float]) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 struct RmsNorm {
     weight: List[Float]
     eps: Float
-
 }
+
 fn rms_norm(weight: List[Float], eps: Float) -> RmsNorm {
     return RmsNorm { weight: weight, eps: eps };
-
 }
+
 fn forward_rms(self: &RmsNorm, x: &List[Float]) -> List[Float] {
     let n = len(x);
     let mut sumsq = 0.0;
@@ -82,8 +82,8 @@ fn forward_rms(self: &RmsNorm, x: &List[Float]) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn main() {
     print("== candle layer_norm demo ==");
     let x = [1.0, 2.0, 3.0, 4.0];
@@ -102,5 +102,4 @@ fn main() {
     let rn = rms_norm(rw, 0.00001);
     print("rms_norm:");
     print(rn.forward_rms(&x));
-
 }

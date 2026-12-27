@@ -8,8 +8,8 @@ enum GenerationMode {
     BeamSearch
     BeamSample
     AssistedGeneration
-
 }
+
 struct GenerationConfig {
     max_length: Int
     max_new_tokens: Int
@@ -28,8 +28,8 @@ struct GenerationConfig {
     pad_token_id: Int
     bos_token_id: Int
     early_stopping: Bool
-
 }
+
 fn generation_config_default() -> GenerationConfig {
     return GenerationConfig {
         max_length: 20,
@@ -50,16 +50,16 @@ fn generation_config_default() -> GenerationConfig {
         bos_token_id: 1,
         early_stopping: false,
     }
-
 }
+
 fn generation_config_greedy() -> GenerationConfig {
     let mut cfg = generation_config_default();
     cfg.do_sample = false;
     cfg.num_beams = 1;
     cfg.max_new_tokens = 8;
     return cfg;
-
 }
+
 fn generation_config_sample() -> GenerationConfig {
     let mut cfg = generation_config_default();
     cfg.do_sample = true;
@@ -69,8 +69,8 @@ fn generation_config_sample() -> GenerationConfig {
     cfg.top_p = 0.95;
     cfg.max_new_tokens = 8;
     return cfg;
-
 }
+
 fn generation_config_beam() -> GenerationConfig {
     let mut cfg = generation_config_default();
     cfg.do_sample = false;
@@ -79,8 +79,8 @@ fn generation_config_beam() -> GenerationConfig {
     cfg.early_stopping = true;
     cfg.max_new_tokens = 8;
     return cfg;
-
 }
+
 fn get_generation_mode(cfg: &GenerationConfig) -> GenerationMode {
     // Simplified from GenerationConfig.get_generation_mode
     if cfg.do_sample == false && cfg.num_beams == 1 {
@@ -96,8 +96,8 @@ fn get_generation_mode(cfg: &GenerationConfig) -> GenerationMode {
         return GenerationMode.BeamSample;
     }
     return GenerationMode.GreedySearch;
-
 }
+
 fn mode_name(mode: GenerationMode) -> Str {
     match mode {
         GenerationMode.GreedySearch => {
@@ -114,10 +114,10 @@ fn mode_name(mode: GenerationMode) -> Str {
         }
         GenerationMode.AssistedGeneration => {
             return "assisted_generation";
-
         }
     }
 }
+
 fn main() {
     let g = generation_config_greedy();
     let s = generation_config_sample();
@@ -126,5 +126,4 @@ fn main() {
     print("greedy:", mode_name(get_generation_mode(&g)), "max_new_tokens:", g.max_new_tokens);
     print("sample:", mode_name(get_generation_mode(&s)), "temp:", s.temperature, "top_p:", s.top_p);
     print("beam:", mode_name(get_generation_mode(&b)), "num_beams:", b.num_beams);
-
 }

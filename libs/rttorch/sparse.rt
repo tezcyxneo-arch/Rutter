@@ -7,16 +7,16 @@ struct SparseCOO {
     values: List[Float]
     rows: Int
     cols: Int
-
 }
+
 fn sparse_coo(indices_rows: List[Int], indices_cols: List[Int], values: List[Float], rows: Int, cols: Int) -> SparseCOO {
     return SparseCOO { indices_rows: indices_rows, indices_cols: indices_cols, values: values, rows: rows, cols: cols };
-
 }
+
 fn sparse_nnz(t: &SparseCOO) -> Int {
     return len(t.values);
-
 }
+
 fn sparse_to_dense(t: &SparseCOO) -> List[Float] {
     let mut out: List[Float] = [];
     let total = t.rows * t.cols;
@@ -34,8 +34,8 @@ fn sparse_to_dense(t: &SparseCOO) -> List[Float] {
         k = k + 1;
     }
     return out;
-
 }
+
 fn sparse_matvec(t: &SparseCOO, x: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -51,8 +51,8 @@ fn sparse_matvec(t: &SparseCOO, x: &List[Float]) -> List[Float] {
         k = k + 1;
     }
     return out;
-
 }
+
 fn main() {
     print("== rttorch.sparse demo ==");
     let sp = sparse_coo([0, 1, 2], [0, 1, 2], [1.0, 2.0, 3.0], 3, 3);
@@ -60,5 +60,4 @@ fn main() {
     print("dense:", sparse_to_dense(&sp));
     let x = [10.0, 20.0, 30.0];
     print("matvec:", sparse_matvec(&sp, &x));
-
 }

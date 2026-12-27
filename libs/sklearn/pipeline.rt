@@ -9,8 +9,8 @@
 struct StandardScaler {
     mean_: Float
     scale_: Float
-
 }
+
 fn standard_scaler_fit(X: &List[Float]) -> StandardScaler {
     let n = len(X);
     let mut sum = 0.0;
@@ -32,13 +32,13 @@ fn standard_scaler_fit(X: &List[Float]) -> StandardScaler {
         scale = 1.0;
     }
     return StandardScaler { mean_: mean, scale_: scale };
-
 }
+
 struct LinearRegression {
     coef_: Float
     intercept_: Float
-
 }
+
 fn linear_regression_fit(X: &List[Float], y: &List[Float]) -> LinearRegression {
     let n = len(X);
     let mut sum_x = 0.0;
@@ -67,23 +67,23 @@ fn linear_regression_fit(X: &List[Float], y: &List[Float]) -> LinearRegression {
     }
     let b = mean_y - w * mean_x;
     return LinearRegression { coef_: w, intercept_: b };
-
 }
+
 struct PipelineScalerLinReg {
     // Mirrors Pipeline([("scaler", StandardScaler()), ("reg", LinearRegression())])
     scaler: StandardScaler
     model: LinearRegression
     fitted: Bool
-
 }
+
 fn pipeline_scaler_linreg_new() -> PipelineScalerLinReg {
     return PipelineScalerLinReg {
         scaler: StandardScaler { mean_: 0.0, scale_: 1.0 },
         model: LinearRegression { coef_: 0.0, intercept_: 0.0 },
         fitted: false
     }
-
 }
+
 fn pipeline_scaler_linreg_fit(pipe: PipelineScalerLinReg, X: &List[Float], y: &List[Float]) -> PipelineScalerLinReg {
     let scaler = standard_scaler_fit(X);
     let mut Xs: List[Float] = [];
@@ -94,8 +94,8 @@ fn pipeline_scaler_linreg_fit(pipe: PipelineScalerLinReg, X: &List[Float], y: &L
     }
     let model = linear_regression_fit(&Xs, y);
     return PipelineScalerLinReg { scaler: scaler, model: model, fitted: true };
-
 }
+
 fn pipeline_scaler_linreg_predict(pipe: &PipelineScalerLinReg, X: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -105,14 +105,14 @@ fn pipeline_scaler_linreg_predict(pipe: &PipelineScalerLinReg, X: &List[Float]) 
         i = i + 1;
     }
     return out;
-
 }
+
 struct MinMaxScaler {
     data_min_: Float
     scale_: Float
     min_: Float
-
 }
+
 fn minmax_scaler_fit(X: &List[Float]) -> MinMaxScaler {
     let mut data_min = X[0];
     let mut data_max = X[0];
@@ -137,22 +137,22 @@ fn minmax_scaler_fit(X: &List[Float]) -> MinMaxScaler {
         min_adj = 0.0 - data_min * scale;
     }
     return MinMaxScaler { data_min_: data_min, scale_: scale, min_: min_adj };
-
 }
+
 struct PipelineMinMaxLinReg {
     scaler: MinMaxScaler
     model: LinearRegression
     fitted: Bool
-
 }
+
 fn pipeline_minmax_linreg_new() -> PipelineMinMaxLinReg {
     return PipelineMinMaxLinReg {
         scaler: MinMaxScaler { data_min_: 0.0, scale_: 1.0, min_: 0.0 },
         model: LinearRegression { coef_: 0.0, intercept_: 0.0 },
         fitted: false
     }
-
 }
+
 fn pipeline_minmax_linreg_fit(pipe: PipelineMinMaxLinReg, X: &List[Float], y: &List[Float]) -> PipelineMinMaxLinReg {
     let scaler = minmax_scaler_fit(X);
     let mut Xs: List[Float] = [];
@@ -163,8 +163,8 @@ fn pipeline_minmax_linreg_fit(pipe: PipelineMinMaxLinReg, X: &List[Float], y: &L
     }
     let model = linear_regression_fit(&Xs, y);
     return PipelineMinMaxLinReg { scaler: scaler, model: model, fitted: true };
-
 }
+
 fn pipeline_minmax_linreg_predict(pipe: &PipelineMinMaxLinReg, X: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -174,8 +174,8 @@ fn pipeline_minmax_linreg_predict(pipe: &PipelineMinMaxLinReg, X: &List[Float]) 
         i = i + 1;
     }
     return out;
-
 }
+
 fn main() {
     print("=== pipeline demo ===");
     let X = [1.0, 2.0, 3.0, 4.0, 5.0];
@@ -190,5 +190,4 @@ fn main() {
     let pred2 = pipeline_minmax_linreg_predict(&p2, &X);
     print("minmax+lr pred0=" + str(pred2[0]));
     print("minmax+lr pred4=" + str(pred2[4]));
-
 }

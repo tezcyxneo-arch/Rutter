@@ -12,8 +12,8 @@ enum Activation {
     HardSigmoid
     Swiglu
     Mish
-
 }
+
 fn activation_forward(act: Activation, xs: &List[Float]) -> List[Float] {
     match act {
         Activation.Gelu => {
@@ -48,16 +48,16 @@ fn activation_forward(act: Activation, xs: &List[Float]) -> List[Float] {
         }
     }
     return [];
-
 }
+
 fn relu_list(xs: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     for x in xs {
         push(out, relu(x));
     }
     return out;
-
 }
+
 fn relu2(xs: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     for x in xs {
@@ -65,8 +65,8 @@ fn relu2(xs: &List[Float]) -> List[Float] {
         push(out, r * r);
     }
     return out;
-
 }
+
 fn relu6(xs: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     for x in xs {
@@ -80,16 +80,16 @@ fn relu6(xs: &List[Float]) -> List[Float] {
         push(out, v);
     }
     return out;
-
 }
+
 fn sigmoid_list(xs: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     for x in xs {
         push(out, sigmoid(x));
     }
     return out;
-
 }
+
 fn gelu(xs: &List[Float]) -> List[Float] {
     // tanh-approx GELU (maps to candle gelu / gelu_pytorch_tanh)
     let mut out: List[Float] = [];
@@ -100,16 +100,16 @@ fn gelu(xs: &List[Float]) -> List[Float] {
         push(out, v);
     }
     return out;
-
 }
+
 fn silu(xs: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     for x in xs {
         push(out, x * sigmoid(x));
     }
     return out;
-
 }
+
 fn hard_sigmoid(xs: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     for x in xs {
@@ -123,8 +123,8 @@ fn hard_sigmoid(xs: &List[Float]) -> List[Float] {
         push(out, v);
     }
     return out;
-
 }
+
 fn mish(xs: &List[Float]) -> List[Float] {
     // mish(x) = x * tanh(softplus(x)), softplus approx via log(1+exp(x))
     let mut out: List[Float] = [];
@@ -166,8 +166,8 @@ fn mish(xs: &List[Float]) -> List[Float] {
         push(out, x * tanh(sp));
     }
     return out;
-
 }
+
 fn swiglu(xs: &List[Float]) -> List[Float] {
     // split in half: xs[0]*silu(xs[1])
     let half = len(xs) / 2;
@@ -180,8 +180,8 @@ fn swiglu(xs: &List[Float]) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 // Linear layer (ported from candle-nn/src/linear.rs)
 
 struct Linear {
@@ -190,16 +190,16 @@ struct Linear {
     in_dim: Int
     out_dim: Int
     has_bias: Bool
-
 }
+
 fn linear_new(weight: List[Float], in_dim: Int, out_dim: Int) -> Linear {
     return Linear { weight: weight, bias: [], in_dim: in_dim, out_dim: out_dim, has_bias: false };
-
 }
+
 fn linear_with_bias(weight: List[Float], bias: List[Float], in_dim: Int, out_dim: Int) -> Linear {
     return Linear { weight: weight, bias: bias, in_dim: in_dim, out_dim: out_dim, has_bias: true };
-
 }
+
 fn linear_forward(layer: &Linear, x: &List[Float]) -> List[Float] {
     // weight shape: [out_dim, in_dim], x shape: [in_dim]
     let mut out: List[Float] = [];
@@ -218,39 +218,39 @@ fn linear_forward(layer: &Linear, x: &List[Float]) -> List[Float] {
         o = o + 1;
     }
     return out;
-
 }
+
 // Convenience constructor matching candle_nn::linear / linear_no_bias naming.
 
 fn linear(in_dim: Int, out_dim: Int, weight: List[Float], bias: List[Float]) -> Linear {
     return linear_with_bias(weight, bias, in_dim, out_dim);
-
 }
+
 fn linear_no_bias(in_dim: Int, out_dim: Int, weight: List[Float]) -> Linear {
     return linear_new(weight, in_dim, out_dim);
-
 }
+
 // LayerNorm (ported from candle-nn/src/layer_norm.rs)
 
 struct LayerNorm {
     weight: List[Float]
     bias: List[Float]
     eps: Float
-
 }
+
 struct LayerNormConfig {
     eps: Float
     affine: Bool
-
 }
+
 fn layer_norm_config_default() -> LayerNormConfig {
     return LayerNormConfig { eps: 0.00001, affine: true };
-
 }
+
 fn layer_norm(weight: List[Float], bias: List[Float], eps: Float) -> LayerNorm {
     return LayerNorm { weight: weight, bias: bias, eps: eps };
-
 }
+
 fn layer_norm_forward(ln: &LayerNorm, x: &List[Float]) -> List[Float] {
     let n = len(x);
     let mut mean = 0.0;
@@ -279,19 +279,19 @@ fn layer_norm_forward(ln: &LayerNorm, x: &List[Float]) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 // RmsNorm (ported from candle-nn/src/layer_norm.rs)
 
 struct RmsNorm {
     weight: List[Float]
     eps: Float
-
 }
+
 fn rms_norm(weight: List[Float], eps: Float) -> RmsNorm {
     return RmsNorm { weight: weight, eps: eps };
-
 }
+
 fn rms_norm_forward(rn: &RmsNorm, x: &List[Float]) -> List[Float] {
     let n = len(x);
     let mut sumsq = 0.0;
@@ -310,18 +310,18 @@ fn rms_norm_forward(rn: &RmsNorm, x: &List[Float]) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 // Dropout (ported from candle-nn/src/ops.rs)
 
 struct Dropout {
     drop_p: Float
-
 }
+
 fn dropout_new(drop_p: Float) -> Dropout {
     return Dropout { drop_p: drop_p };
-
 }
+
 fn dropout_forward(d: &Dropout, xs: &List[Float], train: Bool) -> List[Float] {
     // Deterministic placeholder (no RNG in Rutter builtins): scale only when training.
     if train {
@@ -337,14 +337,14 @@ fn dropout_forward(d: &Dropout, xs: &List[Float], train: Bool) -> List[Float] {
         push(out2, x);
     }
     return out2;
-
 }
+
 // softmax/log_softmax helpers (ported from candle-nn/src/ops.rs)
 
 fn softmax_last_dim(xs: &List[Float]) -> List[Float] {
     return softmax(xs);
-
 }
+
 fn log_softmax(xs: &List[Float]) -> List[Float] {
     let sm = softmax(xs);
     let mut out: List[Float] = [];
@@ -377,8 +377,8 @@ fn log_softmax(xs: &List[Float]) -> List[Float] {
         push(out, y);
     }
     return out;
-
 }
+
 fn main() {
     let x = [1.0, 2.0, 3.0];
     let w = [0.2, 0.1, -0.3, 0.5, 0.0, 0.1];
@@ -402,5 +402,4 @@ fn main() {
     let ln = layer_norm(ln_w, ln_b, 0.00001);
     print("layer_norm:");
     print(layer_norm_forward(&ln, &x));
-
 }

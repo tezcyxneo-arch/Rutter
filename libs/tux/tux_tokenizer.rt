@@ -1,0 +1,87 @@
+// Tux tokenizer: maps text to token ids for the tiny interpreted language model.
+// Everything is plain Rutter data and functions: there is no compiler or native
+// build step. The model reads tokens as data and the interpreter runs them.
+
+fn tux_vocab() -> List[Str] {
+    return [
+        "<unk>",
+        "<eos>",
+        "tux",
+        "is",
+        "a",
+        "tiny",
+        "model",
+        "that",
+        "runs",
+        "from",
+        "code",
+    ];
+}
+
+fn tux_word_id(word: Str) -> Int {
+    let vocab = tux_vocab();
+    let mut i = 0;
+    while i < len(vocab) {
+        if vocab[i] == word {
+            return i;
+        }
+        i += 1;
+    }
+    return 0;
+}
+
+fn tux_clean_word(word: Str) -> Str {
+    let w = str_replace(word, ",", "");
+    let w = str_replace(w, ".", "");
+    let w = str_replace(w, "!", "");
+    let w = str_replace(w, "?", "");
+    return w;
+}
+
+fn tux_tokenize(text: Str) -> List[Str] {
+    let cleaned = str_lower(str_trim(text));
+    let parts = str_split(cleaned, " ");
+    let mut out: List[Str] = [];
+    for part in parts {
+        let word = tux_clean_word(clone(part));
+        if len(word) > 0 {
+            push(out, word);
+        }
+    }
+    return out;
+}
+
+fn tux_encode(text: Str) -> List[Int] {
+    let words = tux_tokenize(text);
+    let mut ids: List[Int] = [];
+    for word in words {
+        push(ids, tux_word_id(clone(word)));
+    }
+    return ids;
+}
+
+fn tux_decode(ids: &List[Int]) -> Str {
+    let vocab = tux_vocab();
+    let mut words: List[Str] = [];
+    let mut i = 0;
+    while i < len(ids) {
+        let id = ids[i];
+        if id <= 0 || id >= len(vocab) || id == 1 {
+            i += 1;
+            continue;
+        }
+        push(words, vocab[id]);
+        i += 1;
+    }
+    return str_join(words, " ");
+}
+
+fn tux_tokenizer_demo() {
+    let ids = tux_encode("Tux is a tiny model");
+    println("tokens:", ids);
+    println("decoded:", tux_decode(&ids));
+}
+
+fn main() {
+    tux_tokenizer_demo();
+}

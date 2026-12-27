@@ -12,8 +12,8 @@ fn clamp_prob(x: Float, epsilon: Float) -> Float {
         v = 1.0 - epsilon;
     }
     return v;
-
 }
+
 fn log_scalar(x: Float) -> Float {
     // natural log approximation via Newton's method
     if x <= 0.0 {
@@ -40,8 +40,8 @@ fn log_scalar(x: Float) -> Float {
         i = i + 1;
     }
     return y;
-
 }
+
 // tf.losses.mean_squared_error(labels, predictions)
 // Returns mean(sum of squares) over elements.
 fn mean_squared_error(labels: &List[Float], predictions: &List[Float]) -> Float {
@@ -57,13 +57,13 @@ fn mean_squared_error(labels: &List[Float], predictions: &List[Float]) -> Float 
         i = i + 1;
     }
     return total / to_float(n);
-
 }
+
 // alias common TF/keras name
 fn mse(labels: &List[Float], predictions: &List[Float]) -> Float {
     return mean_squared_error(labels, predictions);
-
 }
+
 // mean absolute error
 fn mean_absolute_error(labels: &List[Float], predictions: &List[Float]) -> Float {
     let n = len(labels);
@@ -78,12 +78,12 @@ fn mean_absolute_error(labels: &List[Float], predictions: &List[Float]) -> Float
         i = i + 1;
     }
     return total / to_float(n);
-
 }
+
 fn mae(labels: &List[Float], predictions: &List[Float]) -> Float {
     return mean_absolute_error(labels, predictions);
-
 }
+
 // tf.losses.log_loss(labels, predictions, epsilon=1e-7)
 fn log_loss(labels: &List[Float], predictions: &List[Float], epsilon: Float) -> Float {
     let n = len(labels);
@@ -99,12 +99,12 @@ fn log_loss(labels: &List[Float], predictions: &List[Float], epsilon: Float) -> 
         i = i + 1;
     }
     return total / to_float(n);
-
 }
+
 fn binary_crossentropy(labels: &List[Float], predictions: &List[Float]) -> Float {
     return log_loss(labels, predictions, 0.0000001);
-
 }
+
 // tf.losses.hinge_loss(labels, logits)
 // labels expected 0/1, converted to -1/1; loss = relu(1 - labels*logits)
 fn hinge_loss(labels: &List[Float], logits: &List[Float]) -> Float {
@@ -123,8 +123,8 @@ fn hinge_loss(labels: &List[Float], logits: &List[Float]) -> Float {
         i = i + 1;
     }
     return total / to_float(n);
-
 }
+
 // tf.losses.huber_loss(labels, predictions, delta=1.0)
 fn huber_loss(labels: &List[Float], predictions: &List[Float], delta: Float) -> Float {
     let n = len(labels);
@@ -144,8 +144,8 @@ fn huber_loss(labels: &List[Float], predictions: &List[Float], delta: Float) -> 
         i = i + 1;
     }
     return total / to_float(n);
-
 }
+
 // softmax cross entropy (single-label, labels are one-hot)
 fn softmax_cross_entropy(one_hot_labels: &List[Float], logits: &List[Float]) -> Float {
     // stable: -sum(y * (logit - log(sum(exp(logit)))))
@@ -186,8 +186,8 @@ fn softmax_cross_entropy(one_hot_labels: &List[Float], logits: &List[Float]) -> 
         m = m + 1;
     }
     return total;
-
 }
+
 fn main() {
     let labels = [1.0, 0.0, 1.0, 1.0];
     let preds = [0.9, 0.1, 0.8, 0.7];
@@ -205,5 +205,4 @@ fn main() {
     let logits = [0.2, 3.0, 0.1];
     print("softmax_cross_entropy:");
     print(softmax_cross_entropy(&one_hot, &logits));
-
 }

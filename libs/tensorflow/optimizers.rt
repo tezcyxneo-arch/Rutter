@@ -9,16 +9,16 @@
 struct SGD {
     learning_rate: Float
     momentum: Float
-
 }
+
 struct SGDState {
     velocity: List[Float]
-
 }
+
 fn sgd_new(learning_rate: Float, momentum: Float) -> SGD {
     return SGD { learning_rate: learning_rate, momentum: momentum };
-
 }
+
 fn sgd_init_state(n: Int) -> SGDState {
     let mut v: List[Float] = [];
     let mut i = 0;
@@ -27,8 +27,8 @@ fn sgd_init_state(n: Int) -> SGDState {
         i = i + 1;
     }
     return SGDState { velocity: v };
-
 }
+
 // SGD update: v = momentum*v - lr*grad; param = param + v
 fn sgd_apply(opt: &SGD, params: &List[Float], grads: &List[Float], state: &SGDState) -> List[Float] {
     let mut out: List[Float] = [];
@@ -39,8 +39,8 @@ fn sgd_apply(opt: &SGD, params: &List[Float], grads: &List[Float], state: &SGDSt
         i = i + 1;
     }
     return out;
-
 }
+
 fn sgd_update_velocity(opt: &SGD, grads: &List[Float], state: &SGDState) -> SGDState {
     let mut v_out: List[Float] = [];
     let mut i = 0;
@@ -50,25 +50,25 @@ fn sgd_update_velocity(opt: &SGD, grads: &List[Float], state: &SGDState) -> SGDS
         i = i + 1;
     }
     return SGDState { velocity: v_out };
-
 }
+
 struct Adam {
     learning_rate: Float
     beta1: Float
     beta2: Float
     epsilon: Float
-
 }
+
 struct AdamState {
     m: List[Float]
     v: List[Float]
     t: Int
-
 }
+
 fn adam_new(learning_rate: Float, beta1: Float, beta2: Float, epsilon: Float) -> Adam {
     return Adam { learning_rate: learning_rate, beta1: beta1, beta2: beta2, epsilon: epsilon };
-
 }
+
 fn adam_init_state(n: Int) -> AdamState {
     let mut m: List[Float] = [];
     let mut v: List[Float] = [];
@@ -79,8 +79,8 @@ fn adam_init_state(n: Int) -> AdamState {
         i = i + 1;
     }
     return AdamState { m: m, v: v, t: 0 };
-
 }
+
 fn pow_int(x: Float, n: Int) -> Float {
     let mut acc = 1.0;
     let mut i = 0;
@@ -89,8 +89,8 @@ fn pow_int(x: Float, n: Int) -> Float {
         i = i + 1;
     }
     return acc;
-
 }
+
 fn adam_apply(opt: &Adam, params: &List[Float], grads: &List[Float], state: &AdamState) -> List[Float] {
     let t = state.t + 1;
     let b1t = pow_int(opt.beta1, t);
@@ -107,8 +107,8 @@ fn adam_apply(opt: &Adam, params: &List[Float], grads: &List[Float], state: &Ada
         i = i + 1;
     }
     return out;
-
 }
+
 fn adam_update_state(opt: &Adam, grads: &List[Float], state: &AdamState) -> AdamState {
     let t = state.t + 1;
     let mut m_out: List[Float] = [];
@@ -122,24 +122,24 @@ fn adam_update_state(opt: &Adam, grads: &List[Float], state: &AdamState) -> Adam
         i = i + 1;
     }
     return AdamState { m: m_out, v: v_out, t: t };
-
 }
+
 struct RMSprop {
     learning_rate: Float
     rho: Float
     momentum: Float
     epsilon: Float
-
 }
+
 struct RMSpropState {
     accum: List[Float]
     mom: List[Float]
-
 }
+
 fn rmsprop_new(learning_rate: Float, rho: Float, momentum: Float, epsilon: Float) -> RMSprop {
     return RMSprop { learning_rate: learning_rate, rho: rho, momentum: momentum, epsilon: epsilon };
-
 }
+
 fn rmsprop_init_state(n: Int) -> RMSpropState {
     let mut accum: List[Float] = [];
     let mut mom: List[Float] = [];
@@ -150,8 +150,8 @@ fn rmsprop_init_state(n: Int) -> RMSpropState {
         i = i + 1;
     }
     return RMSpropState { accum: accum, mom: mom };
-
 }
+
 fn rmsprop_apply(opt: &RMSprop, params: &List[Float], grads: &List[Float], state: &RMSpropState) -> List[Float] {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -162,8 +162,8 @@ fn rmsprop_apply(opt: &RMSprop, params: &List[Float], grads: &List[Float], state
         i = i + 1;
     }
     return out;
-
 }
+
 fn rmsprop_update_state(opt: &RMSprop, grads: &List[Float], state: &RMSpropState) -> RMSpropState {
     let mut accum_out: List[Float] = [];
     let mut mom_out: List[Float] = [];
@@ -176,8 +176,8 @@ fn rmsprop_update_state(opt: &RMSprop, grads: &List[Float], state: &RMSpropState
         i = i + 1;
     }
     return RMSpropState { accum: accum_out, mom: mom_out };
-
 }
+
 fn main() {
     let params = [1.0, 2.0, 3.0];
     let grads = [0.1, 0.2, 0.3];
@@ -202,5 +202,4 @@ fn main() {
     let rs = rmsprop_init_state(3);
     let p4 = rmsprop_apply(&rms, &params, &grads, &rs);
     print(p4);
-
 }

@@ -1,8 +1,6 @@
+// Greeting exported to the browser host as `Rutter.greeting()`.
 fn greeting() -> Str {
     return "Hello World!";
-
 }
-fn main() {
-    pass;
 
-}
+fn main() {}

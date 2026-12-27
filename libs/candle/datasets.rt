@@ -6,16 +6,16 @@ struct Dataset {
     labels: List[Int]
     rows: Int
     cols: Int
-
 }
+
 fn dataset_new(data: List[Float], labels: List[Int], rows: Int, cols: Int) -> Dataset {
     return Dataset { data: data, labels: labels, rows: rows, cols: cols };
-
 }
+
 fn len_rows(self: &Dataset) -> Int {
     return self.rows;
-
 }
+
 fn get_row(self: &Dataset, row: Int) -> List[Float] {
     let mut out: List[Float] = [];
     let start = row * self.cols;
@@ -25,19 +25,19 @@ fn get_row(self: &Dataset, row: Int) -> List[Float] {
         c = c + 1;
     }
     return out;
-
 }
+
 fn get_label(self: &Dataset, row: Int) -> Int {
     return self.labels[row];
-
 }
+
 struct Batch {
     data: List[Float]
     labels: List[Int]
     batch_size: Int
     cols: Int
-
 }
+
 fn next_batch(self: &Dataset, offset: Int, batch_size: Int) -> Batch {
     let mut end = offset + batch_size;
     if end > self.rows {
@@ -57,24 +57,24 @@ fn next_batch(self: &Dataset, offset: Int, batch_size: Int) -> Batch {
         r = r + 1;
     }
     return Batch { data: data, labels: labels, batch_size: actual, cols: self.cols };
-
 }
+
 fn batch_data(self: &Batch) -> List[Float] {
     let mut out: List[Float] = [];
     for x in self.data {
         push(out, x);
     }
     return out;
-
 }
+
 fn batch_labels(self: &Batch) -> List[Int] {
     let mut out: List[Int] = [];
     for x in self.labels {
         push(out, x);
     }
     return out;
-
 }
+
 // Tiny synthetic "mnist-like" dataset stub.
 fn synthetic_mnist_like(n: Int) -> Dataset {
     let cols = 16;
@@ -92,8 +92,8 @@ fn synthetic_mnist_like(n: Int) -> Dataset {
         i = i + 1;
     }
     return dataset_new(data, labels, n, cols);
-
 }
+
 fn main() {
     print("== candle datasets demo ==");
     let ds = synthetic_mnist_like(8);
@@ -109,5 +109,4 @@ fn main() {
     print(b.batch_size);
     print("batch labels:");
     print(b.batch_labels());
-
 }

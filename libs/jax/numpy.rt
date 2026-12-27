@@ -17,9 +17,8 @@ fn abs_float(x: Float) -> Float {
         return 0.0 - x;
     }
     return x;
-
-
 }
+
 fn exp(x: Float) -> Float {
     // Taylor series approximation for exp(x)
     let mut term = 1.0;
@@ -31,8 +30,8 @@ fn exp(x: Float) -> Float {
         i = i + 1;
     }
     return sum;
-
 }
+
 fn log(x: Float) -> Float {
     // Natural log via Newton steps on exp(y)-x = 0
     if x <= 0.0 {
@@ -55,59 +54,59 @@ fn log(x: Float) -> Float {
         k = k + 1;
     }
     return y;
-
 }
+
 // --- scalar primitives (mirror lax scalar semantics) ---
 
 fn add(x: Float, y: Float) -> Float {
     return x + y;
-
 }
+
 fn sub(x: Float, y: Float) -> Float {
     return x - y;
-
 }
+
 fn mul(x: Float, y: Float) -> Float {
     return x * y;
-
 }
+
 fn div(x: Float, y: Float) -> Float {
     return x / y;
-
 }
+
 fn neg(x: Float) -> Float {
     return 0.0 - x;
-
 }
+
 fn lax_abs(x: Float) -> Float {
     if x < 0.0 {
         return 0.0 - x;
     }
     return x;
-
 }
+
 fn lax_max(x: Float, y: Float) -> Float {
     if x > y {
         return x;
     }
     return y;
-
 }
+
 fn lax_min(x: Float, y: Float) -> Float {
     if x < y {
         return x;
     }
     return y;
-
 }
+
 fn lax_sqrt(x: Float) -> Float {
     return sqrt(x);
-
 }
+
 fn lax_tanh(x: Float) -> Float {
     return tanh(x);
-
 }
+
 fn lax_exp(x: Float) -> Float {
     // Taylor series approximation for exp(x), source concept: lax.exp
     let mut term = 1.0;
@@ -119,8 +118,8 @@ fn lax_exp(x: Float) -> Float {
         i = i + 1;
     }
     return sum;
-
 }
+
 fn lax_log(x: Float) -> Float {
     // Natural log via Newton steps on exp(y)-x = 0, source concept: lax.log
     if x <= 0.0 {
@@ -134,8 +133,8 @@ fn lax_log(x: Float) -> Float {
         k = k + 1;
     }
     return y;
-
 }
+
 fn lax_sin(x: Float) -> Float {
     // Taylor series, source concept: lax.sin
     let mut term = x;
@@ -148,8 +147,8 @@ fn lax_sin(x: Float) -> Float {
         i = i + 1;
     }
     return sum;
-
 }
+
 fn lax_cos(x: Float) -> Float {
     // Taylor series, source concept: lax.cos
     let mut term = 1.0;
@@ -162,30 +161,30 @@ fn lax_cos(x: Float) -> Float {
         i = i + 1;
     }
     return sum;
-
 }
+
 // --- comparison primitives (return Bool, like lax.eq/lt/gt) ---
 
 fn eq(x: Float, y: Float) -> Bool {
     return x == y;
-
 }
+
 fn lt(x: Float, y: Float) -> Bool {
     return x < y;
-
 }
+
 fn gt(x: Float, y: Float) -> Bool {
     return x > y;
-
 }
+
 fn le(x: Float, y: Float) -> Bool {
     return x <= y;
-
 }
+
 fn ge(x: Float, y: Float) -> Bool {
     return x >= y;
-
 }
+
 // --- array/list primitives (1D, mirroring lax array ops) ---
 
 fn add_array(xs: &List[Float], ys: &List[Float]) -> List[Float] {
@@ -196,8 +195,8 @@ fn add_array(xs: &List[Float], ys: &List[Float]) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn sub_array(xs: &List[Float], ys: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -206,8 +205,8 @@ fn sub_array(xs: &List[Float], ys: &List[Float]) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn mul_array(xs: &List[Float], ys: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -216,8 +215,8 @@ fn mul_array(xs: &List[Float], ys: &List[Float]) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn div_array(xs: &List[Float], ys: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -226,16 +225,16 @@ fn div_array(xs: &List[Float], ys: &List[Float]) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn neg_array(xs: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     for i in 0..len(xs) {
         push(&mut out, 0.0 - xs[i]);
     }
     return out;
-
 }
+
 fn abs_array(xs: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     for i in 0..len(xs) {
@@ -247,32 +246,32 @@ fn abs_array(xs: &List[Float]) -> List[Float] {
         }
     }
     return out;
-
 }
+
 fn sqrt_array(xs: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     for i in 0..len(xs) {
         push(&mut out, sqrt(xs[i]));
     }
     return out;
-
 }
+
 fn exp_array(xs: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     for i in 0..len(xs) {
         push(&mut out, lax_exp(xs[i]));
     }
     return out;
-
 }
+
 fn tanh_array(xs: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     for i in 0..len(xs) {
         push(&mut out, tanh(xs[i]));
     }
     return out;
-
 }
+
 fn reduce_sum(xs: &List[Float]) -> Float {
     // lax.reduce_sum
     let mut total = 0.0;
@@ -280,8 +279,8 @@ fn reduce_sum(xs: &List[Float]) -> Float {
         total = total + xs[i];
     }
     return total;
-
 }
+
 fn reduce_max(xs: &List[Float]) -> Float {
     // lax.reduce_max
     if len(xs) == 0 {
@@ -294,21 +293,21 @@ fn reduce_max(xs: &List[Float]) -> Float {
         }
     }
     return best;
-
 }
+
 fn dot_general(lhs: &List[Float], rhs: &List[Float]) -> Float {
     // lax.dot_general (1D vector dot case)
     return dot(lhs, rhs);
-
 }
+
 fn select(pred: Bool, on_true: Float, on_false: Float) -> Float {
     // lax.select
     if pred {
         return on_true;
     }
     return on_false;
-
 }
+
 fn broadcast_in_dim(value: Float, n: Int) -> List[Float] {
     // lax.broadcast_in_dim (scalar -> 1D)
     let mut out: List[Float] = [];
@@ -316,8 +315,8 @@ fn broadcast_in_dim(value: Float, n: Int) -> List[Float] {
         push(&mut out, value);
     }
     return out;
-
 }
+
 fn slice_array(xs: &List[Float], start: Int, limit: Int) -> List[Float] {
     // lax.slice (1D)
     let mut out: List[Float] = [];
@@ -327,8 +326,8 @@ fn slice_array(xs: &List[Float], start: Int, limit: Int) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn concatenate(xs: &List[Float], ys: &List[Float]) -> List[Float] {
     // lax.concatenate (1D)
     let mut out: List[Float] = [];
@@ -339,8 +338,8 @@ fn concatenate(xs: &List[Float], ys: &List[Float]) -> List[Float] {
         push(&mut out, ys[i]);
     }
     return out;
-
 }
+
 fn pad_array(xs: &List[Float], pad_before: Int, pad_after: Int, value: Float) -> List[Float] {
     // lax.pad (1D)
     let mut out: List[Float] = [];
@@ -354,9 +353,8 @@ fn pad_array(xs: &List[Float], pad_before: Int, pad_after: Int, value: Float) ->
         push(&mut out, value);
     }
     return out;
-
-
 }
+
 // --- extra lax primitives (iota, cumsum, cumprod, reverse, where) ---
 
 fn iota(n: Int) -> List[Float] {
@@ -368,8 +366,8 @@ fn iota(n: Int) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn cumsum(xs: &List[Float]) -> List[Float] {
     // lax.cumsum
     let mut out: List[Float] = [];
@@ -381,8 +379,8 @@ fn cumsum(xs: &List[Float]) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn cumprod(xs: &List[Float]) -> List[Float] {
     // lax.cumprod
     let mut out: List[Float] = [];
@@ -394,8 +392,8 @@ fn cumprod(xs: &List[Float]) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn reduce_prod(xs: &List[Float]) -> Float {
     // lax.reduce_prod
     let mut p = 1.0;
@@ -405,8 +403,8 @@ fn reduce_prod(xs: &List[Float]) -> Float {
         i = i + 1;
     }
     return p;
-
 }
+
 fn reverse(xs: &List[Float]) -> List[Float] {
     // lax.rev
     let mut out: List[Float] = [];
@@ -416,8 +414,8 @@ fn reverse(xs: &List[Float]) -> List[Float] {
         i = i - 1;
     }
     return out;
-
 }
+
 fn where_select(mask: &List[Bool], on_true: &List[Float], on_false: &List[Float]) -> List[Float] {
     // lax.select_n / jnp.where
     let mut out: List[Float] = [];
@@ -431,8 +429,8 @@ fn where_select(mask: &List[Bool], on_true: &List[Float], on_false: &List[Float]
         i = i + 1;
     }
     return out;
-
 }
+
 fn integer_pow(x: Float, n: Int) -> Float {
     // lax.integer_pow
     let mut result = 1.0;
@@ -442,10 +440,8 @@ fn integer_pow(x: Float, n: Int) -> Float {
         i = i + 1;
     }
     return result;
-
-
-
 }
+
 // --- array creation (like jnp.array, zeros, ones, arange, linspace) ---
 
 fn zeros(n: Int) -> List[Float] {
@@ -455,8 +451,8 @@ fn zeros(n: Int) -> List[Float] {
         push(&mut out, 0.0);
     }
     return out;
-
 }
+
 fn ones(n: Int) -> List[Float] {
     // jnp.ones
     let mut out: List[Float] = [];
@@ -464,13 +460,13 @@ fn ones(n: Int) -> List[Float] {
         push(&mut out, 1.0);
     }
     return out;
-
 }
+
 fn full(n: Int, value: Float) -> List[Float] {
     // jnp.full
     return broadcast_in_dim(value, n);
-
 }
+
 fn arange(n: Int) -> List[Float] {
     // jnp.arange(n)
     let mut out: List[Float] = [];
@@ -478,8 +474,8 @@ fn arange(n: Int) -> List[Float] {
         push(&mut out, to_float(i));
     }
     return out;
-
 }
+
 fn linspace(start: Float, stop: Float, n: Int) -> List[Float] {
     // jnp.linspace
     let mut out: List[Float] = [];
@@ -492,55 +488,55 @@ fn linspace(start: Float, stop: Float, n: Int) -> List[Float] {
         }
     }
     return out;
-
 }
+
 // --- elementwise ufuncs (like jnp.add/multiply/negative/abs/exp/sqrt/tanh) ---
 
 fn array_add(xs: &List[Float], ys: &List[Float]) -> List[Float] {
     // jnp.add
     return add_array(xs, ys);
-
 }
+
 fn array_sub(xs: &List[Float], ys: &List[Float]) -> List[Float] {
     // jnp.subtract
     return sub_array(xs, ys);
-
 }
+
 fn array_mul(xs: &List[Float], ys: &List[Float]) -> List[Float] {
     // jnp.multiply
     return mul_array(xs, ys);
-
 }
+
 fn array_div(xs: &List[Float], ys: &List[Float]) -> List[Float] {
     // jnp.divide
     return div_array(xs, ys);
-
 }
+
 fn negative(xs: &List[Float]) -> List[Float] {
     // jnp.negative
     return neg_array(xs);
-
 }
+
 fn absolute(xs: &List[Float]) -> List[Float] {
     // jnp.abs / jnp.absolute
     return abs_array(xs);
-
 }
+
 fn array_sqrt(xs: &List[Float]) -> List[Float] {
     // jnp.sqrt
     return sqrt_array(xs);
-
 }
+
 fn array_exp(xs: &List[Float]) -> List[Float] {
     // jnp.exp
     return exp_array(xs);
-
 }
+
 fn array_tanh(xs: &List[Float]) -> List[Float] {
     // jnp.tanh
     return tanh_array(xs);
-
 }
+
 fn clip(xs: &List[Float], lo: Float, hi: Float) -> List[Float] {
     // jnp.clip
     let mut out: List[Float] = [];
@@ -555,20 +551,20 @@ fn clip(xs: &List[Float], lo: Float, hi: Float) -> List[Float] {
         push(&mut out, v);
     }
     return out;
-
 }
+
 // --- reductions / stats (like jnp.sum, max, min, mean, argmax) ---
 
 fn array_sum(xs: &List[Float]) -> Float {
     // jnp.sum
     return reduce_sum(xs);
-
 }
+
 fn array_max(xs: &List[Float]) -> Float {
     // jnp.max
     return reduce_max(xs);
-
 }
+
 fn array_min(xs: &List[Float]) -> Float {
     // jnp.min
     if len(xs) == 0 {
@@ -581,16 +577,16 @@ fn array_min(xs: &List[Float]) -> Float {
         }
     }
     return best;
-
 }
+
 fn mean(xs: &List[Float]) -> Float {
     // jnp.mean
     if len(xs) == 0 {
         return 0.0;
     }
     return reduce_sum(xs) / to_float(len(xs));
-
 }
+
 fn prod(xs: &List[Float]) -> Float {
     // jnp.prod
     let mut p = 1.0;
@@ -598,20 +594,20 @@ fn prod(xs: &List[Float]) -> Float {
         p = p * xs[i];
     }
     return p;
-
 }
+
 fn array_argmax(xs: &List[Float]) -> Int {
     // jnp.argmax
     return argmax(xs);
-
 }
+
 // --- linear algebra / nn helpers (like jnp.dot, jnp.matmul, activations) ---
 
 fn array_dot(xs: &List[Float], ys: &List[Float]) -> Float {
     // jnp.dot
     return dot(xs, ys);
-
 }
+
 fn matmul_2x2(a: &List[Float], b: &List[Float]) -> List[Float] {
     // jnp.matmul for 2x2 matrices flattened row-major
     // a = [a00,a01,a10,a11], b = [b00,b01,b10,b11]
@@ -621,13 +617,13 @@ fn matmul_2x2(a: &List[Float], b: &List[Float]) -> List[Float] {
     push(&mut out, a[2] * b[0] + a[3] * b[2]);
     push(&mut out, a[2] * b[1] + a[3] * b[3]);
     return out;
-
 }
+
 fn array_softmax(xs: &List[Float]) -> List[Float] {
     // jnp.softmax (via builtin stable softmax)
     return softmax(xs);
-
 }
+
 fn array_relu(xs: &List[Float]) -> List[Float] {
     // jax.nn.relu style elementwise
     let mut out: List[Float] = [];
@@ -635,8 +631,8 @@ fn array_relu(xs: &List[Float]) -> List[Float] {
         push(&mut out, relu(xs[i]));
     }
     return out;
-
 }
+
 fn array_sigmoid(xs: &List[Float]) -> List[Float] {
     // jax.nn.sigmoid style elementwise
     let mut out: List[Float] = [];
@@ -644,15 +640,15 @@ fn array_sigmoid(xs: &List[Float]) -> List[Float] {
         push(&mut out, sigmoid(xs[i]));
     }
     return out;
-
 }
+
 // --- shape-like helpers ---
 
 fn shape1d(xs: &List[Float]) -> Int {
     // jnp.shape (1D)
     return len(xs);
-
 }
+
 fn array_equal(xs: &List[Float], ys: &List[Float]) -> Bool {
     // jnp.array_equal
     if len(xs) != len(ys) {
@@ -664,10 +660,8 @@ fn array_equal(xs: &List[Float], ys: &List[Float]) -> Bool {
         }
     }
     return true;
-
-
-
 }
+
 // --- more numpy APIs (jax.numpy) ---
 
 fn array_minimum(xs: &List[Float], ys: &List[Float]) -> List[Float] {
@@ -683,8 +677,8 @@ fn array_minimum(xs: &List[Float], ys: &List[Float]) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn array_maximum(xs: &List[Float], ys: &List[Float]) -> List[Float] {
     // jnp.maximum
     let mut out: List[Float] = [];
@@ -698,8 +692,8 @@ fn array_maximum(xs: &List[Float], ys: &List[Float]) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn array_argmin(xs: &List[Float]) -> Int {
     // jnp.argmin
     if len(xs) == 0 {
@@ -716,8 +710,8 @@ fn array_argmin(xs: &List[Float]) -> Int {
         i = i + 1;
     }
     return best;
-
 }
+
 fn var(xs: &List[Float]) -> Float {
     // jnp.var
     let m = mean(xs);
@@ -732,18 +726,18 @@ fn var(xs: &List[Float]) -> Float {
         return 0.0;
     }
     return total / to_float(len(xs));
-
 }
+
 fn std(xs: &List[Float]) -> Float {
     // jnp.std
     return sqrt(var(xs));
-
 }
+
 fn flip(xs: &List[Float]) -> List[Float] {
     // jnp.flip
     return reverse(xs);
-
 }
+
 fn roll(xs: &List[Float], shift: Int) -> List[Float] {
     // jnp.roll (simplified)
     let n = len(xs);
@@ -762,8 +756,8 @@ fn roll(xs: &List[Float], shift: Int) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn arange_range(start: Int, stop: Int) -> List[Float] {
     // jnp.arange(start, stop)
     let mut out: List[Float] = [];
@@ -773,8 +767,8 @@ fn arange_range(start: Int, stop: Int) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn eye(n: Int) -> List[Float] {
     // jnp.eye flattened row-major
     let mut out: List[Float] = [];
@@ -792,8 +786,8 @@ fn eye(n: Int) -> List[Float] {
         r = r + 1;
     }
     return out;
-
 }
+
 fn logspace(start: Float, stop: Float, n: Int) -> List[Float] {
     // jnp.logspace (base 10)
     let lin = linspace(start, stop, n);
@@ -805,22 +799,21 @@ fn logspace(start: Float, stop: Float, n: Int) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn stack2(xs: &List[Float], ys: &List[Float]) -> List[Float] {
     // jnp.stack/concatenate simple 1D
     return concatenate(xs, ys);
-
 }
+
 fn where_scalar(cond: Bool, x: Float, y: Float) -> Float {
     // jnp.where scalar
     if cond {
         return x;
     }
     return y;
-
-
 }
+
 fn main() {
     print("=== jax.numpy (Rutter port) ===");
     let xs = [1.0, 2.0, 3.0, 4.0];
@@ -840,5 +833,4 @@ fn main() {
     print("logspace(0,2,3)=", logspace(0.0, 2.0, 3));
     print("dot(xs,ys)=", array_dot(&xs, &ys));
     print("=== done ===");
-
 }

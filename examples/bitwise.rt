@@ -1,0 +1,34 @@
+// Bitwise/shift operators, compound assignments, and recent standard helpers.
+
+fn popcount(n: Int) -> Int {
+    let mut x = n;
+    let mut count = 0;
+    while x != 0 {
+        count += x & 1;
+        x >>= 1;
+    }
+    return count;
+}
+
+fn main() {
+    let mut x = 6;
+    x |= 1;
+    x ^= 3;
+    x &= 14;
+    x <<= 2;
+    x >>= 1;
+    x %= 5;
+    println("compound:", x);
+    println("bitwise:", 12 & 10, 12 | 10, 12 ^ 10, 1 << 5, 64 >> 2);
+    println("popcount:", popcount(255), popcount(1024));
+
+    let mut scores: HashMap[Str, Int] = map_new();
+    map_put(scores, "a", 10);
+    map_put(scores, "b", 20);
+    let vals = map_values(scores);
+    println("map:", map_get_or(scores, "a", 0), map_get_or(scores, "z", -1), vals[0] + vals[1], len(vals));
+    map_clear(scores);
+    println("cleared:", map_len(scores));
+
+    println("str:", str_repeat("ab", 3), len(str_chars("tux")));
+}

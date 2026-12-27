@@ -84,6 +84,8 @@ impl<'a> Generator<'a> {
                     BinOp::Mul => Some("rtr_mul"),
                     BinOp::Div => Some("rtr_div"),
                     BinOp::Mod => Some("rtr_mod"),
+                    BinOp::Shl => Some("rtr_shl"),
+                    BinOp::Shr => Some("rtr_shr"),
                     _ => None,
                 };
                 if let Some(name) = arithmetic {
@@ -177,6 +179,12 @@ impl<'a> Generator<'a> {
                         AssignOp::Sub => format!("rtr_sub({variable}, {value})"),
                         AssignOp::Mul => format!("rtr_mul({variable}, {value})"),
                         AssignOp::Div => format!("rtr_div({variable}, {value})"),
+                        AssignOp::Mod => format!("rtr_mod({variable}, {value})"),
+                        AssignOp::BitAnd => format!("(({variable}) & ({value}))"),
+                        AssignOp::BitOr => format!("(({variable}) | ({value}))"),
+                        AssignOp::BitXor => format!("(({variable}) ^ ({value}))"),
+                        AssignOp::Shl => format!("rtr_shl({variable}, {value})"),
+                        AssignOp::Shr => format!("rtr_shr({variable}, {value})"),
                     };
                     out.push_str(&format!("{variable} = {value};\n"));
                 }

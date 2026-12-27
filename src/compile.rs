@@ -35,6 +35,9 @@ pub enum Builtin {
     MapRemove,
     MapLen,
     MapKeys,
+    MapValues,
+    MapClear,
+    MapGetOr,
     Str,
     ToInt,
     ToFloat,
@@ -61,6 +64,8 @@ pub enum Builtin {
     StrLower,
     StrUpper,
     StrSlice,
+    StrRepeat,
+    StrChars,
     Panic,
 }
 
@@ -137,6 +142,10 @@ pub enum Op {
     Gt,
     Ge,
     BitAnd,
+    BitOr,
+    BitXor,
+    Shl,
+    Shr,
     Jump(usize),
     JumpIfFalse(usize),
     JumpIfTrue(usize),
@@ -361,6 +370,12 @@ fn assign_binop(op: AssignOp) -> Op {
         AssignOp::Sub => Op::Sub,
         AssignOp::Mul => Op::Mul,
         AssignOp::Div => Op::Div,
+        AssignOp::Mod => Op::Mod,
+        AssignOp::BitAnd => Op::BitAnd,
+        AssignOp::BitOr => Op::BitOr,
+        AssignOp::BitXor => Op::BitXor,
+        AssignOp::Shl => Op::Shl,
+        AssignOp::Shr => Op::Shr,
         AssignOp::Set => unreachable!("No binary operation for Set"),
     }
 }
@@ -931,6 +946,10 @@ impl<'a> FnCompiler<'a> {
                         BinOp::Gt => Op::Gt,
                         BinOp::Ge => Op::Ge,
                         BinOp::BitAnd => Op::BitAnd,
+                        BinOp::BitOr => Op::BitOr,
+                        BinOp::BitXor => Op::BitXor,
+                        BinOp::Shl => Op::Shl,
+                        BinOp::Shr => Op::Shr,
                         BinOp::And | BinOp::Or => unreachable!(),
                     };
                     self.emit(op_code);
@@ -971,6 +990,9 @@ impl<'a> FnCompiler<'a> {
                     "map_remove" => Some(Builtin::MapRemove),
                     "map_len" => Some(Builtin::MapLen),
                     "map_keys" => Some(Builtin::MapKeys),
+                    "map_values" => Some(Builtin::MapValues),
+                    "map_clear" => Some(Builtin::MapClear),
+                    "map_get_or" => Some(Builtin::MapGetOr),
                     "str" => Some(Builtin::Str),
                     "to_int" => Some(Builtin::ToInt),
                     "to_float" => Some(Builtin::ToFloat),
@@ -997,6 +1019,8 @@ impl<'a> FnCompiler<'a> {
                     "str_lower" => Some(Builtin::StrLower),
                     "str_upper" => Some(Builtin::StrUpper),
                     "str_slice" => Some(Builtin::StrSlice),
+                    "str_repeat" => Some(Builtin::StrRepeat),
+                    "str_chars" => Some(Builtin::StrChars),
                     "panic" => Some(Builtin::Panic),
                     _ => None,
                 };

@@ -1,13 +1,24 @@
-// Snake cells are stored from tail to head.
-// Directions are 0 up, 1 right, 2 down, 3 left.
+// Snake rules compiled to JavaScript and called by `game.js`.
+// Cells are stored from tail to head.
+// Directions: 0 = up, 1 = right, 2 = down, 3 = left.
+
 fn can_turn(current: Int, proposed: Int) -> Bool {
-    if proposed < 0 || proposed > 3 || current < 0 || current > 3 {
+    if current < 0 || current > 3 || proposed < 0 || proposed > 3 {
         return false;
     }
-    return proposed != current && (current + 2) % 4 != proposed;
-
+    if proposed == current {
+        return false;
+    }
+    return (current + 2) % 4 != proposed;
 }
-fn snake_step(snake: &mut List[Int], direction: Int, food: Int, width: Int, height: Int) -> Int {
+
+fn snake_step(
+    snake: &mut List[Int],
+    direction: Int,
+    food: Int,
+    width: Int,
+    height: Int,
+) -> Int {
     if len(snake) == 0 || width <= 0 || height <= 0 {
         return -1;
     }
@@ -31,7 +42,7 @@ fn snake_step(snake: &mut List[Int], direction: Int, food: Int, width: Int, heig
     let next = y * width + x;
     let eating = next == food;
     let mut i = 0;
-    if ! eating {
+    if !eating {
         i = 1;
     }
     while i < len(snake) {
@@ -51,12 +62,10 @@ fn snake_step(snake: &mut List[Int], direction: Int, food: Int, width: Int, heig
     }
     snake[len(snake) - 1] = next;
     return 0;
-
 }
-fn main() {
-    pass;
 
-}
+fn main() {}
+
 test "movement and growth" {
     let mut snake = [18, 19, 20];
     assert(snake_step(&mut snake, 1, 21, 17, 15) == 1);
@@ -65,12 +74,11 @@ test "movement and growth" {
     assert(snake_step(&mut snake, 1, -1, 17, 15) == 0);
     assert(snake[0] == 19);
     assert(snake[3] == 22);
-
 }
+
 test "wall and turns" {
     let mut snake = [0, 1, 2];
     assert(snake_step(&mut snake, 0, -1, 17, 15) == -1);
     assert(can_turn(0, 1));
-    assert(! can_turn(0, 2));
-
+    assert(!can_turn(0, 2));
 }

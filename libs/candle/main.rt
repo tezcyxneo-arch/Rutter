@@ -12,18 +12,18 @@
 enum DType {
     F32
     I64
-
 }
+
 struct Tensor {
     data: List[Float]
     shape: List[Int]
     dtype: DType
-
 }
+
 fn tensor_from_vec(data: List[Float], shape: List[Int], dtype: DType) -> Tensor {
     return Tensor { data: data, shape: shape, dtype: dtype };
-
 }
+
 fn matmul(self: &Tensor, rhs: &Tensor) -> Tensor {
     let m = self.shape[0];
     let k = self.shape[1];
@@ -45,8 +45,8 @@ fn matmul(self: &Tensor, rhs: &Tensor) -> Tensor {
         i = i + 1;
     }
     return Tensor { data: out, shape: [m, n], dtype: self.dtype };
-
 }
+
 fn add(self: &Tensor, rhs: &Tensor) -> Tensor {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -59,8 +59,8 @@ fn add(self: &Tensor, rhs: &Tensor) -> Tensor {
         push(shape, d);
     }
     return Tensor { data: out, shape: shape, dtype: self.dtype };
-
 }
+
 fn relu_t(self: &Tensor) -> Tensor {
     let mut out: List[Float] = [];
     for x in self.data {
@@ -71,19 +71,19 @@ fn relu_t(self: &Tensor) -> Tensor {
         push(shape, d);
     }
     return Tensor { data: out, shape: shape, dtype: self.dtype };
-
 }
+
 struct Linear {
     weight: List[Float]
     bias: List[Float]
     in_dim: Int
     out_dim: Int
-
 }
+
 fn linear_new(weight: List[Float], bias: List[Float], in_dim: Int, out_dim: Int) -> Linear {
     return Linear { weight: weight, bias: bias, in_dim: in_dim, out_dim: out_dim };
-
 }
+
 fn forward(self: &Linear, x: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     let mut o = 0;
@@ -99,12 +99,12 @@ fn forward(self: &Linear, x: &List[Float]) -> List[Float] {
         o = o + 1;
     }
     return out;
-
 }
+
 fn softmax_1d(xs: &List[Float]) -> List[Float] {
     return softmax(xs);
-
 }
+
 fn log_approx(x: Float) -> Float {
     if x <= 0.0 {
         return -1000000000.0;
@@ -130,8 +130,8 @@ fn log_approx(x: Float) -> Float {
         iter = iter + 1;
     }
     return g;
-
 }
+
 fn exp_approx(x: Float) -> Float {
     let mut term = 1.0;
     let mut sumv = 1.0;
@@ -142,8 +142,8 @@ fn exp_approx(x: Float) -> Float {
         k = k + 1;
     }
     return sumv;
-
 }
+
 fn cross_entropy(logits: &List[Float], target: Int) -> Float {
     let mut maxv = logits[0];
     for x in logits {
@@ -157,8 +157,8 @@ fn cross_entropy(logits: &List[Float], target: Int) -> Float {
     }
     let logsum = maxv + log_approx(sumexp);
     return -(logits[target] - logsum);
-
 }
+
 fn main() {
     print("== candle port (expanded) demo ==");
     print("modules: dtype shape device tensor functional nn linear conv layer_norm embedding optim loss backprop datasets vision nlp audio utils");
@@ -183,5 +183,4 @@ fn main() {
     print(softmax_1d(&logits));
     print("cross_entropy(target=1):");
     print(cross_entropy(&logits, 1));
-
 }

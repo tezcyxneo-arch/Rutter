@@ -5,8 +5,8 @@ enum Device {
     Cpu
     Cuda
     Metal
-
 }
+
 fn device_as_str(device: Device) -> Str {
     match device {
         Device.Cpu => {
@@ -20,8 +20,8 @@ fn device_as_str(device: Device) -> Str {
         }
     }
     return "unknown";
-
 }
+
 fn is_cpu(device: Device) -> Bool {
     match device {
         Device.Cpu => {
@@ -29,10 +29,10 @@ fn is_cpu(device: Device) -> Bool {
         }
         _ => {
             return false;
-
         }
     }
 }
+
 fn is_cuda(device: Device) -> Bool {
     match device {
         Device.Cuda => {
@@ -40,10 +40,10 @@ fn is_cuda(device: Device) -> Bool {
         }
         _ => {
             return false;
-
         }
     }
 }
+
 fn is_metal(device: Device) -> Bool {
     match device {
         Device.Metal => {
@@ -51,14 +51,14 @@ fn is_metal(device: Device) -> Bool {
         }
         _ => {
             return false;
-
         }
     }
 }
+
 fn same_device(a: Device, b: Device) -> Bool {
     return device_as_str(a) == device_as_str(b);
-
 }
+
 fn main() {
     print("== candle device demo ==");
     let d = Device.Cpu;
@@ -74,5 +74,4 @@ fn main() {
     print(same_device(d, g));
     print("same_device(cpu,cpu):");
     print(same_device(d, Device.Cpu));
-
 }

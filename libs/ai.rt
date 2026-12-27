@@ -6,12 +6,12 @@ fn sum_f(xs: &List[Float]) -> Float {
         total = total + x;
     }
     return total;
-
 }
+
 fn mean_f(xs: &List[Float]) -> Float {
     return sum_f(xs) / to_float(len(xs));
-
 }
+
 fn l1_distance(xs: &List[Float], ys: &List[Float]) -> Float {
     let mut total = 0.0;
     let mut i = 0;
@@ -25,20 +25,20 @@ fn l1_distance(xs: &List[Float], ys: &List[Float]) -> Float {
         i = i + 1;
     }
     return total;
-
 }
+
 fn linear_score(xs: &List[Float], weights: &List[Float], bias: Float) -> Float {
     return dot(xs, weights) + bias;
-
 }
+
 fn predict_label(xs: &List[Float], weights: &List[Float], bias: Float) -> Int {
     let score = linear_score(xs, weights, bias);
     if score >= 0.0 {
         return 1;
     }
     return 0;
-
 }
+
 fn clamp01(x: Float) -> Float {
     if x < 0.0 {
         return 0.0;
@@ -47,8 +47,8 @@ fn clamp01(x: Float) -> Float {
         return 1.0;
     }
     return x;
-
 }
+
 fn main() {
     let xs = [1.0, 2.0, 3.0];
     let ys = [0.5, 1.0, 1.5];
@@ -59,5 +59,4 @@ fn main() {
     print(predict_label(&xs, &w, 0.0));
     print(relu(-2.0));
     print(clamp01(1.5));
-
 }

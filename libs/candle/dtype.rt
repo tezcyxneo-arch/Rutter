@@ -9,8 +9,8 @@ enum DType {
     F16
     F32
     F64
-
 }
+
 fn dtype_as_str(dtype: DType) -> Str {
     match dtype {
         DType.U8 => {
@@ -36,8 +36,8 @@ fn dtype_as_str(dtype: DType) -> Str {
         }
     }
     return "unknown";
-
 }
+
 fn dtype_size_in_bytes(dtype: DType) -> Int {
     match dtype {
         DType.U8 => {
@@ -63,8 +63,8 @@ fn dtype_size_in_bytes(dtype: DType) -> Int {
         }
     }
     return 0;
-
 }
+
 fn dtype_is_float(dtype: DType) -> Bool {
     match dtype {
         DType.BF16 => {
@@ -81,22 +81,22 @@ fn dtype_is_float(dtype: DType) -> Bool {
         }
         _ => {
             return false;
-
         }
     }
 }
-fn dtype_is_int(dtype: DType) -> Bool {
-    return ! dtype_is_float(dtype);
 
+fn dtype_is_int(dtype: DType) -> Bool {
+    return !dtype_is_float(dtype);
 }
+
 fn with_same_kind(dtype: DType, other: DType) -> DType {
     // Candle DType::with_same_kind keeps int/float category.
     if dtype_is_float(dtype) {
         return other;
     }
     return dtype;
-
 }
+
 fn main() {
     print("== candle dtype demo ==");
     let dt = DType.F32;
@@ -116,5 +116,4 @@ fn main() {
     let promoted = with_same_kind(DType.F32, DType.F64);
     print("with_same_kind(F32,F64):");
     print(dtype_as_str(promoted));
-
 }

@@ -5,20 +5,20 @@
 
 struct Dataset {
     data: List[Float]
-
 }
+
 fn copy_list(xs: &List[Float]) -> List[Float] {
     let mut out: List[Float] = [];
     for v in xs {
         push(out, v);
     }
     return out;
-
 }
+
 fn list_get(xs: &List[Float], i: Int) -> Float {
     return xs[i];
-
 }
+
 fn list_set(xs: &List[Float], idx: Int, value: Float) -> List[Float] {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -31,12 +31,12 @@ fn list_set(xs: &List[Float], idx: Int, value: Float) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn from_tensor_slices(data: &List[Float]) -> Dataset {
     return Dataset { data: copy_list(data) };
-
 }
+
 fn dataset_take(ds: &Dataset, count: Int) -> Dataset {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -45,8 +45,8 @@ fn dataset_take(ds: &Dataset, count: Int) -> Dataset {
         i = i + 1;
     }
     return Dataset { data: out };
-
 }
+
 fn dataset_skip(ds: &Dataset, count: Int) -> Dataset {
     let mut out: List[Float] = [];
     let mut i = count;
@@ -55,8 +55,8 @@ fn dataset_skip(ds: &Dataset, count: Int) -> Dataset {
         i = i + 1;
     }
     return Dataset { data: out };
-
 }
+
 // Deterministic pseudo-shuffle (linear congruential swap) for reproducibility.
 fn dataset_shuffle(ds: &Dataset, seed: Int) -> Dataset {
     let mut out: List[Float] = [];
@@ -78,13 +78,13 @@ fn dataset_shuffle(ds: &Dataset, seed: Int) -> Dataset {
         }
     }
     return Dataset { data: out };
-
 }
+
 struct Batch {
     data: List[Float]
     size: Int
-
 }
+
 // Returns the k-th batch (0-based) of batch_size.
 fn dataset_batch(ds: &Dataset, batch_size: Int, batch_index: Int) -> Batch {
     let mut out: List[Float] = [];
@@ -96,8 +96,8 @@ fn dataset_batch(ds: &Dataset, batch_size: Int, batch_index: Int) -> Batch {
     }
     let out_len = len(out);
     return Batch { data: out, size: out_len };
-
 }
+
 fn dataset_num_batches(ds: &Dataset, batch_size: Int) -> Int {
     if batch_size <= 0 {
         return 0;
@@ -108,8 +108,8 @@ fn dataset_num_batches(ds: &Dataset, batch_size: Int) -> Int {
         batches = batches + 1;
     }
     return batches;
-
 }
+
 // map-like helpers (no closures)
 fn dataset_map_add(ds: &Dataset, value: Float) -> Dataset {
     let mut out: List[Float] = [];
@@ -117,16 +117,16 @@ fn dataset_map_add(ds: &Dataset, value: Float) -> Dataset {
         push(out, v + value);
     }
     return Dataset { data: out };
-
 }
+
 fn dataset_map_mul(ds: &Dataset, value: Float) -> Dataset {
     let mut out: List[Float] = [];
     for v in ds.data {
         push(out, v * value);
     }
     return Dataset { data: out };
-
 }
+
 fn dataset_filter_gt(ds: &Dataset, threshold: Float) -> Dataset {
     let mut out: List[Float] = [];
     for v in ds.data {
@@ -135,8 +135,8 @@ fn dataset_filter_gt(ds: &Dataset, threshold: Float) -> Dataset {
         }
     }
     return Dataset { data: out };
-
 }
+
 fn dataset_repeat(ds: &Dataset, count: Int) -> Dataset {
     let mut out: List[Float] = [];
     let mut i = 0;
@@ -147,16 +147,16 @@ fn dataset_repeat(ds: &Dataset, count: Int) -> Dataset {
         i = i + 1;
     }
     return Dataset { data: out };
-
 }
+
 fn dataset_reduce_sum(ds: &Dataset) -> Float {
     let mut total = 0.0;
     for v in ds.data {
         total = total + v;
     }
     return total;
-
 }
+
 fn main() {
     let raw = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 7.0, 8.0];
     let ds = from_tensor_slices(&raw);
@@ -188,7 +188,4 @@ fn main() {
     print("repeat(2):");
     let r = dataset_repeat(&t, 2);
     print(r.data);
-
-
-
 }

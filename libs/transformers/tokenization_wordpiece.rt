@@ -8,8 +8,8 @@ struct WordPieceTokenizer {
     unk_token: Str
     unk_token_id: Int
     continuing_subword_prefix: Str
-
 }
+
 fn wordpiece_vocab() -> WordPieceTokenizer {
     let vocab_tokens = ["[PAD]", "[UNK]", "[CLS]", "[SEP]", "[MASK]", "the", "cat", "sat", "on", "mat", "hello", "world", "play", "##ing", "##ed", "un", "##believ", "##able", "good", "dog"];
     let vocab_ids = [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19];
@@ -20,8 +20,8 @@ fn wordpiece_vocab() -> WordPieceTokenizer {
         unk_token_id: 1,
         continuing_subword_prefix: "##",
     }
-
 }
+
 fn wp_lookup(tok: &WordPieceTokenizer, token: Str) -> Int {
     let mut i = 0;
     while i < len(tok.vocab_tokens) {
@@ -31,8 +31,8 @@ fn wp_lookup(tok: &WordPieceTokenizer, token: Str) -> Int {
         i = i + 1;
     }
     return tok.unk_token_id;
-
 }
+
 fn wp_lookup_token(tok: &WordPieceTokenizer, id: Int) -> Str {
     let mut i = 0;
     while i < len(tok.vocab_ids) {
@@ -42,8 +42,8 @@ fn wp_lookup_token(tok: &WordPieceTokenizer, id: Int) -> Str {
         i = i + 1;
     }
     return clone(tok.unk_token);
-
 }
+
 fn wordpiece_tokenize_word(tok: &WordPieceTokenizer, word: Str) -> List[Str] {
     // Simplified: try whole word, then known suffix pieces, else UNK.
     // Real WordPiece does greedy longest-match-first character scanning.
@@ -66,24 +66,24 @@ fn wordpiece_tokenize_word(tok: &WordPieceTokenizer, word: Str) -> List[Str] {
         }
     }
     return out;
-
 }
+
 fn convert_tokens_to_ids(tok: &WordPieceTokenizer, tokens: &List[Str]) -> List[Int] {
     let mut ids: List[Int] = [];
     for t in tokens {
         push(ids, wp_lookup(tok, clone(t)));
     }
     return ids;
-
 }
+
 fn convert_ids_to_tokens(tok: &WordPieceTokenizer, ids: &List[Int]) -> List[Str] {
     let mut out: List[Str] = [];
     for id in ids {
         push(out, wp_lookup_token(tok, id));
     }
     return out;
-
 }
+
 fn encode_words(tok: &WordPieceTokenizer, words: &List[Str]) -> List[Int] {
     // Pre-tokenized input path (mirrors PreTokenizedInput support).
     let mut ids: List[Int] = [];
@@ -96,8 +96,8 @@ fn encode_words(tok: &WordPieceTokenizer, words: &List[Str]) -> List[Int] {
     }
     push(ids, 3); // [SEP]
     return ids;
-
 }
+
 fn decode_ids(tok: &WordPieceTokenizer, ids: &List[Int]) -> Str {
     let mut out = "";
     let mut first = true;
@@ -117,8 +117,8 @@ fn decode_ids(tok: &WordPieceTokenizer, ids: &List[Int]) -> Str {
         }
     }
     return out;
-
 }
+
 fn main() {
     let tok = wordpiece_vocab();
     print("vocab_size:", len(tok.vocab_tokens));
@@ -135,5 +135,4 @@ fn main() {
 
     let unk = wordpiece_tokenize_word(&tok, "xyzzy");
     print("unknown:", unk);
-
 }

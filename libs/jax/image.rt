@@ -6,8 +6,8 @@ enum ResizeMethod {
     Nearest
     Linear
     Lanczos3
-
 }
+
 // --- 1D resize (building block; JAX operates on N-D) ---
 
 fn resize_nearest_1d(xs: &List[Float], out_len: Int) -> List[Float] {
@@ -28,8 +28,8 @@ fn resize_nearest_1d(xs: &List[Float], out_len: Int) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 fn resize_linear_1d(xs: &List[Float], out_len: Int) -> List[Float] {
     // jax.image.resize(..., method='linear') (1D case)
     let mut out: List[Float] = [];
@@ -60,8 +60,8 @@ fn resize_linear_1d(xs: &List[Float], out_len: Int) -> List[Float] {
         i = i + 1;
     }
     return out;
-
 }
+
 // dispatch by method name
 fn resize(xs: &List[Float], out_len: Int, method: Str) -> List[Float] {
     // jax.image.resize
@@ -73,8 +73,8 @@ fn resize(xs: &List[Float], out_len: Int, method: Str) -> List[Float] {
     }
     // fallback
     return resize_linear_1d(xs, out_len);
-
 }
+
 // scale_and_translate (simplified 1D) (jax.image.scale_and_translate)
 fn scale_and_translate(xs: &List[Float], out_len: Int, scale: Float, translation: Float) -> List[Float] {
     let mut out: List[Float] = [];
@@ -102,8 +102,8 @@ fn scale_and_translate(xs: &List[Float], out_len: Int, scale: Float, translation
         i = i + 1;
     }
     return out;
-
 }
+
 // 2D nearest resize for flat row-major image
 fn resize_nearest_2d(xs: &List[Float], in_h: Int, in_w: Int, out_h: Int, out_w: Int) -> List[Float] {
     let mut out: List[Float] = [];
@@ -125,8 +125,8 @@ fn resize_nearest_2d(xs: &List[Float], in_h: Int, in_w: Int, out_h: Int, out_w: 
         y = y + 1;
     }
     return out;
-
 }
+
 fn main() {
     print("=== jax.image (Rutter port) ===");
     let xs = [0.0, 10.0, 20.0, 30.0];

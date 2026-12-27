@@ -30,6 +30,15 @@ ownership of its lists.
 - `langchain/` — LangChain-style prompts, chains, memory, retrievers, and document helpers.
 - `transformers/` — Transformer configuration, attention, activations, generation, and tokenizer helpers.
 
+## Tux: interpreted AI models
+
+`tux/` contains a small model runtime interpreted directly by the Rutter VM, with
+no compilation or native build step. See [docs/TUX.md](../docs/TUX.md).
+
+- `tux/tux_ops.rt` — TuxLang stack interpreter (`tux_run`) with vector, activation, `dot`, `softmax`, `argmax`, and memory instructions.
+- `tux/tux_model.rt` — tiny MLP model written in TuxLang, predicting the next token after `tiny`.
+- `tux/tux_tokenizer.rt` — vocabulary, tokenize, encode, and decode helpers.
+
 ## Run
 
 ```powershell
@@ -38,6 +47,7 @@ ownership of its lists.
 ./target/release/rutter.exe run libs/jax/numpy.rt
 ./target/release/rutter.exe run libs/rttorch/autograd.rt
 ./target/release/rutter.exe check libs/jax/functional.rt
+./target/release/rutter.exe run libs/tux/tux_model.rt
 ```
 
 Run `cargo test --locked` to check and execute every port module.
