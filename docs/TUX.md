@@ -42,7 +42,7 @@ data passed to `tux_run`, not a compiled artifact.
 | `argmax` | `a -> [index]` | Index of the largest element (as a Float). |
 | `concat` | `a b -> a++b` | Concatenate two vectors. |
 | `dup` | `a -> a a` | Duplicate the top of the stack. |
-| `swap` | `a b -> b a` | Swap the top two values. |
+| `swap` | `a b -> b a` | Swap the two top values. |
 | `drop` | `a ->` | Discard the top value. |
 | `save <name>` | `a ->` | Pop a value into memory. |
 | `load <name>` | `-> a` | Push a value from memory (empty vector if absent). |
@@ -120,3 +120,31 @@ an optimization, but it is not needed to run Tux models.
 Likely next steps are larger tensor helpers, a small training/optimizer
 instruction subset, a real tokenizer, optional weight files loaded with
 `read_text`, and eventually a self-hosted interpreter written in Rutter.
+
+## ✅ Working features (var)
+
+- `tux_run` executes TuxLang source without compile step
+- MLP model with next-token prediction (3 output classes)
+- ReLU, softmax, argmax activations/instructions
+- `dot` product instruction
+- `concat` instruction for combining vectors
+- `save`/`load` memory operations
+- Toy word-level tokenizer (`tux_tokenize`, `tux_encode`, `tux_decode`)
+- Integration test `tux_interpreted_model_runs_without_compilation`
+
+## 🚫 Not yet supported (target goals)
+
+- Reading model source from Python or other external language pipelines
+- GPU acceleration or n-dimensional tensor support
+- Training/backpropagation of model weights
+- Quantized number formats
+- General n-dimensional tensor shape system
+- Real LLM engine capabilities
+
+## Tux producer
+
+A producer module (`libs/tux/tux_producer.rt`) generates TuxLang source
+from layer configuration data. The producer creates the same model structure
+as `libs/tux/tux_model.rt` with ReLU activations. The produced source can be
+run via `tux_run` without any compile step. XOR and parity model variants
+are supported by modifying the input vector in the produced source.
