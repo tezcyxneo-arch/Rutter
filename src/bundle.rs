@@ -818,6 +818,28 @@ pub fn write_executable(
         .and_then(|_| out.write_all(&(payload.len() as u64).to_le_bytes()))
         .map_err(|e| format!("Could not finish {}: {}", output.display(), e))?;
     out.flush().map_err(|e| e.to_string())?;
+    drop(out);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = std::fs::metadata(executable)
+            .map(|m| m.permissions().mode())
+            .unwrap_or(0o755);
+        std::fs::set_permissions(output, std::fs::Permissions::from_mode(mode | 0o111))
+            .map_err(|e| format!("Could not make {} executable: {}", output.display(), e))?;
+    }
+    // Appending data invalidates an existing Mach-O code signature on macOS.
+    #[cfg(target_os = "macos")]
+    {
+        let status = std::process::Command::new("codesign")
+            .args(["--force", "--sign", "-"])
+            .arg(output)
+            .status()
+            .map_err(|e| format!("Could not re-sign {}: {}", output.display(), e))?;
+        if !status.success() {
+            return Err(format!("Could not re-sign {}", output.display()));
+        }
+    }
     Ok(payload)
 }
 
