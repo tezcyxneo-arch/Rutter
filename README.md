@@ -65,7 +65,7 @@ Browse [language examples](examples/) for functions, collections, ownership, str
 | `rutter build-c file.rt output.exe` | Native executable through C11 | C compiler and linker |
 | `rutter build-lib file.rt` | C ABI shared library (scalar exports) | C compiler and linker |
 
-`rutter build` does not invoke `rustc` or maintain generated Rust code. It packages the current Rutter VM runtime with the compiled bytecode appended, so the output runs directly in the embedded runtime without parsing or compiling again at startup. Use `rutter run` for the same bytecode without creating a file.
+`rutter build` does not invoke `rustc` or maintain generated Rust code. It packages the current Rutter VM runtime with the compiled bytecode appended, so the output runs directly in the embedded runtime without parsing or compiling again at startup. On macOS, where appending data to a signed Mach-O binary breaks code signing, the output is a self-extracting shell launcher that extracts the unchanged runtime and bytecode into a cache directory and executes them. Use `rutter run` for the same bytecode without creating a file.
 
 For the C backend, from a Windows Developer Command Prompt with MSVC available (the compiler also discovers Visual Studio Build Tools automatically via `vswhere`):
 

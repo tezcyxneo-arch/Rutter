@@ -799,6 +799,67 @@ pub fn decode(bytes: &[u8]) -> Result<Compiled, String> {
     Ok(Compiled { chunks, main })
 }
 
+#[allow(dead_code)]
+fn base64_encode(bytes: &[u8]) -> String {
+    const TABLE: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4 + bytes.len() / 57 + 1);
+    for line in bytes.chunks(57) {
+        for group in line.chunks(3) {
+            let b0 = group[0] as u32;
+            let b1 = *group.get(1).unwrap_or(&0) as u32;
+            let b2 = *group.get(2).unwrap_or(&0) as u32;
+            let n = (b0 << 16) | (b1 << 8) | b2;
+            out.push(TABLE[((n >> 18) & 63) as usize] as char);
+            out.push(TABLE[((n >> 12) & 63) as usize] as char);
+            out.push(if group.len() > 1 {
+                TABLE[((n >> 6) & 63) as usize] as char
+            } else {
+                '='
+            });
+            out.push(if group.len() > 2 {
+                TABLE[(n & 63) as usize] as char
+            } else {
+                '='
+            });
+        }
+        out.push('\n');
+    }
+    out
+}
+
+#[allow(dead_code)]
+fn fnv1a(seed: u64, bytes: &[u8]) -> u64 {
+    let mut hash = seed;
+    for b in bytes {
+        hash ^= *b as u64;
+        hash = hash.wrapping_mul(0x100000001b3);
+    }
+    hash
+}
+
+/// macOS refuses to execute a Mach-O file whose code signature was displaced
+/// by appended data. Emit a small self-extracting shell launcher instead: it
+/// keeps the signed runtime and bytecode payload unchanged as extracted files.
+#[cfg(target_os = "macos")]
+fn write_macos_bundle(executable: &Path, payload: &[u8], output: &Path) -> Result<(), String> {
+    let runtime = std::fs::read(executable)
+        .map_err(|e| format!("Could not open current executable: {}", e))?;
+    let runtime_hash = fnv1a(0xcbf29ce484222325, &runtime);
+    let payload_hash = fnv1a(runtime_hash, payload);
+    let id = format!("{:016x}{:016x}", runtime_hash, payload_hash);
+    let runtime_b64 = base64_encode(&runtime);
+    let payload_b64 = base64_encode(payload);
+    let script = format!(
+        "#!/bin/sh\n# RTRBNDL1\nset -eu\nCACHE=\"${{TMPDIR:-/tmp}}/rutter-bundle-{id}\"\nRUNTIME=\"$CACHE/runtime\"\nPAYLOAD=\"$CACHE/payload\"\nif [ ! -x \"$RUNTIME\" ] || [ ! -f \"$PAYLOAD\" ]; then\n  mkdir -p \"$CACHE\"\n  base64 -D > \"$RUNTIME.tmp.$$\" <<'RTR_RUNTIME_B64'\n{runtime_b64}RTR_RUNTIME_B64\n  chmod 755 \"$RUNTIME.tmp.$$\"\n  mv \"$RUNTIME.tmp.$$\" \"$RUNTIME\"\n  base64 -D > \"$PAYLOAD.tmp.$$\" <<'RTR_PAYLOAD_B64'\n{payload_b64}RTR_PAYLOAD_B64\n  mv \"$PAYLOAD.tmp.$$\" \"$PAYLOAD\"\nfi\nRUTTER_BUNDLE_PAYLOAD=\"$PAYLOAD\" exec \"$RUNTIME\" \"$@\"\n"
+    );
+    let mut out = File::create(output)
+        .map_err(|e| format!("Could not create {}: {}", output.display(), e))?;
+    out.write_all(script.as_bytes())
+        .map_err(|e| format!("Could not write {}: {}", output.display(), e))?;
+    out.flush().map_err(|e| e.to_string())?;
+    Ok(())
+}
+
 /// Writes the current Rutter executable with the compiled program appended.
 pub fn write_executable(
     executable: &Path,
@@ -806,19 +867,23 @@ pub fn write_executable(
     output: &Path,
 ) -> Result<Vec<u8>, String> {
     let payload = encode(compiled);
-    let mut exe =
-        File::open(executable).map_err(|e| format!("Could not open current executable: {}", e))?;
-    let mut out = File::create(output)
-        .map_err(|e| format!("Could not create {}: {}", output.display(), e))?;
-    std::io::copy(&mut exe, &mut out)
-        .map_err(|e| format!("Could not write {}: {}", output.display(), e))?;
-    out.write_all(&payload)
-        .map_err(|e| format!("Could not write {}: {}", output.display(), e))?;
-    out.write_all(MAGIC)
-        .and_then(|_| out.write_all(&(payload.len() as u64).to_le_bytes()))
-        .map_err(|e| format!("Could not finish {}: {}", output.display(), e))?;
-    out.flush().map_err(|e| e.to_string())?;
-    drop(out);
+    #[cfg(target_os = "macos")]
+    write_macos_bundle(executable, &payload, output)?;
+    #[cfg(not(target_os = "macos"))]
+    {
+        let mut exe = File::open(executable)
+            .map_err(|e| format!("Could not open current executable: {}", e))?;
+        let mut out = File::create(output)
+            .map_err(|e| format!("Could not create {}: {}", output.display(), e))?;
+        std::io::copy(&mut exe, &mut out)
+            .map_err(|e| format!("Could not write {}: {}", output.display(), e))?;
+        out.write_all(&payload)
+            .map_err(|e| format!("Could not write {}: {}", output.display(), e))?;
+        out.write_all(MAGIC)
+            .and_then(|_| out.write_all(&(payload.len() as u64).to_le_bytes()))
+            .map_err(|e| format!("Could not finish {}: {}", output.display(), e))?;
+        out.flush().map_err(|e| e.to_string())?;
+    }
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;
@@ -828,23 +893,15 @@ pub fn write_executable(
         std::fs::set_permissions(output, std::fs::Permissions::from_mode(mode | 0o111))
             .map_err(|e| format!("Could not make {} executable: {}", output.display(), e))?;
     }
-    // Appending data invalidates an existing Mach-O code signature on macOS.
-    #[cfg(target_os = "macos")]
-    {
-        let status = std::process::Command::new("codesign")
-            .args(["--force", "--sign", "-"])
-            .arg(output)
-            .status()
-            .map_err(|e| format!("Could not re-sign {}: {}", output.display(), e))?;
-        if !status.success() {
-            return Err(format!("Could not re-sign {}", output.display()));
-        }
-    }
     Ok(payload)
 }
 
 /// Returns `Some` when the running executable contains an embedded program.
 pub fn load_embedded() -> Option<Result<Compiled, String>> {
+    if let Ok(path) = std::env::var("RUTTER_BUNDLE_PAYLOAD") {
+        let bytes = std::fs::read(path).ok()?;
+        return Some(decode(&bytes));
+    }
     let exe = std::env::current_exe().ok()?;
     let mut file = File::open(exe).ok()?;
     let len = file.metadata().ok()?.len();
