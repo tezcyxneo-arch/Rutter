@@ -246,6 +246,9 @@ fn tux_exec_line(line: Str, stack: &mut List[List[Float]], memory: &mut HashMap[
         map_put(memory, name, v);
     } else if op == "load" {
         let name = clone(parts[1]);
+        if !map_has(memory, clone(name)) {
+            panic("tux: load of unknown name");
+        }
         let empty: List[Float] = [];
         let v = map_get_or(memory, name, empty);
         push(stack, v);
