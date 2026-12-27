@@ -1,228 +1,69 @@
-// Tux producer: produces the exact TuxLang source from libs/tux/tux_model.rt.
-// The source is run via tux_run without any compile step.
-// This is the KNOWN-WORKING model for next-token prediction.
+// Tux producer: builds TuxLang source for an MLP of any width and depth.
+// weights[layer][neuron][input], biases[layer][neuron], acts[layer].
+// An activation is "relu", "tanh", "sigmoid" or "none".
 
 use tux_ops
 
-// ---------------------------------------------------------------------------
-// cfg_model_exact: return the exact TuxLang source from libs/tux/tux_model.rt.
-// ---------------------------------------------------------------------------
-fn cfg_model_exact() -> List[Str] {
+fn tux_join_floats(xs: &List[Float]) -> Str {
+    let mut parts: List[Str] = [];
+    for x in xs {
+        push(parts, str(x));
+    }
+    return str_join(parts, " ");
+}
+
+fn tux_produce(input: &List[Float], weights: &List[List[List[Float]]], biases: &List[List[Float]], acts: &List[Str]) -> Str {
     let mut lines: List[Str] = [];
-
-    // Input section
-    push(lines, "vec 0.0 0.0 1.0");
+    push(lines, str_join(["vec", tux_join_floats(input)], " "));
     push(lines, "save x");
-
-    // Hidden layer 1
-    push(lines, "load x");
-    push(lines, "vec 0.1 -0.2 1.5");
-    push(lines, "dot");
-    push(lines, "push 0.05");
-    push(lines, "add");
-    push(lines, "relu");
-    push(lines, "save h0");
-
-    // Hidden layer 2
-    push(lines, "load x");
-    push(lines, "vec 0.0 0.3 -1.0");
-    push(lines, "dot");
-    push(lines, "push 0.05");
-    push(lines, "add");
-    push(lines, "relu");
-    push(lines, "save h1");
-
-    // Hidden layer 3
-    push(lines, "load x");
-    push(lines, "vec -0.4 0.2 0.8");
-    push(lines, "dot");
-    push(lines, "push 0.05");
-    push(lines, "add");
-    push(lines, "relu");
-    push(lines, "save h2");
-
-    // Hidden layer 4
-    push(lines, "load x");
-    push(lines, "vec 0.5 0.1 0.2");
-    push(lines, "dot");
-    push(lines, "push 0.1");
-    push(lines, "add");
-    push(lines, "relu");
-    push(lines, "save h3");
-
-    // Pack hidden activations into one 4-wide vector
-    push(lines, "load h0");
-    push(lines, "load h1");
-    push(lines, "concat");
-    push(lines, "load h2");
-    push(lines, "concat");
-    push(lines, "load h3");
-    push(lines, "concat");
-    push(lines, "save h");
-
-    // Output layer: logits over [model, runs, from]
-    push(lines, "load h");
-    push(lines, "vec -0.5 0.2 -0.3 0.1");
-    push(lines, "dot");
-    push(lines, "push -0.1");
-    push(lines, "add");
-    push(lines, "save l_model");
-
-    push(lines, "load h");
-    push(lines, "vec 0.6 -0.4 0.5 0.3");
-    push(lines, "dot");
-    push(lines, "push 0.2");
-    push(lines, "add");
-    push(lines, "save l_runs");
-
-    push(lines, "load h");
-    push(lines, "vec -0.2 0.5 -0.1 0.4");
-    push(lines, "dot");
-    push(lines, "push 0.0");
-    push(lines, "add");
-    push(lines, "save l_from");
-
-    // Loss / evaluation section
-    push(lines, "load l_model");
-    push(lines, "load l_runs");
-    push(lines, "load l_from");
-    push(lines, "concat");
-    push(lines, "concat");
-    push(lines, "softmax");
-    push(lines, "save probs");
-    push(lines, "load probs");
-    push(lines, "print");
-    push(lines, "dup");
-    push(lines, "argmax");
-
-    return lines;
-}
-
-// ---------------------------------------------------------------------------
-// tux_run_model: produce and run the exact tux_model.rt source via tux_run
-// ---------------------------------------------------------------------------
-fn tux_run_model() {
-    let src_lines: List[Str] = cfg_model_exact();
-    let source: Str = str_join(src_lines, "\n");
-    let out = tux_run(source);
-    // Debug: print output length and first element
-    println("DEBUG: out len=", len(out));
-    if len(out) > 0 {
-        println("DEBUG: out[0] =", out[0]);
-    }
-    // Original tux_model.rt output indexing pattern (from tux_model_demo):
-    //   let probs = out[len(out) - 2];   // second-to-last element
-    //   let next = out[len(out) - 1];   // last element
-    //   let next_id = to_int(next[0]);
-    //   let labels = ["model", "runs", "from"];
-    //   println("next token id:", next_id);
-    //   println("next token:", labels[next_id]);
-    //   println("confidence:", probs[next_id]);
-    
-    // Use the same indexing pattern - this requires len(out) >= 2
-    let probs = out[len(out) - 2];
-    let next = out[len(out) - 1];
-    let next_id: Int = to_int(next[0]);
-    let labels: List[Str] = ["model", "runs", "from"];
-    println("next token id:", next_id);
-    println("next token:", labels[next_id]);
-    println("confidence:", probs[next_id]);
-}
-
-// ---------------------------------------------------------------------------
-// tux_xor_model: run the tux model with XOR-like input
-// ---------------------------------------------------------------------------
-fn tux_xor_model() -> List[List[Float]] {
-    let src_lines: List[Str] = cfg_model_exact();
-    let mut new_src: List[Str] = [];
-    let mut i: Int = 0;
-    while i < len(src_lines) {
-        let line: Str = src_lines[i];
-        let mut new_line: Str = line;
-        if i == 0 {
-            new_line = "vec 1.0 0.0 1.0";
+    let mut l = 0;
+    while l < len(weights) {
+        let layer = weights[l];
+        let bias = biases[l];
+        let act = acts[l];
+        let mut n = 0;
+        while n < len(layer) {
+            let row = layer[n];
+            push(lines, "load x");
+            push(lines, str_join(["vec", tux_join_floats(&row)], " "));
+            push(lines, "dot");
+            push(lines, str_join(["push", str(bias[n])], " "));
+            push(lines, "add");
+            if clone(act) != "none" {
+                push(lines, clone(act));
+            }
+            push(lines, str_join(["save n", str(n)], ""));
+            n += 1;
         }
-        push(new_src, new_line);
-        i += 1;
-    }
-    let source: Str = str_join(new_src, "\n");
-    let out = tux_run(source);
-    return out;
-}
-
-// ---------------------------------------------------------------------------
-// tux_parity_model: 3-bit parity model
-// ---------------------------------------------------------------------------
-fn tux_parity_model() -> Int {
-    let mut full_lines: List[Str] = [];
-    push(full_lines, "vec 1.0 1.0 1.0");
-    push(full_lines, "save x");
-    push(full_lines, "load x");
-    push(full_lines, "vec 0.1 -0.2 1.5");
-    push(full_lines, "dot");
-    push(full_lines, "push 0.05");
-    push(full_lines, "add");
-    push(full_lines, "relu");
-    push(full_lines, "save h0");
-    push(full_lines, "load x");
-    push(full_lines, "vec 0.0 0.3 -1.0");
-    push(full_lines, "dot");
-    push(full_lines, "push 0.05");
-    push(full_lines, "add");
-    push(full_lines, "relu");
-    push(full_lines, "save h1");
-    push(full_lines, "load x");
-    push(full_lines, "vec -0.4 0.2 0.8");
-    push(full_lines, "dot");
-    push(full_lines, "push 0.05");
-    push(full_lines, "add");
-    push(full_lines, "relu");
-    push(full_lines, "save h2");
-    push(full_lines, "load x");
-    push(full_lines, "vec 0.5 0.1 0.2");
-    push(full_lines, "dot");
-    push(full_lines, "push 0.0");
-    push(full_lines, "add");
-    push(full_lines, "relu");
-    push(full_lines, "save h3");
-    push(full_lines, "load h0");
-    push(full_lines, "load h1");
-    push(full_lines, "concat");
-    push(full_lines, "load h2");
-    push(full_lines, "concat");
-    push(full_lines, "load h3");
-    push(full_lines, "concat");
-    push(full_lines, "save h");
-    push(full_lines, "load h");
-    push(full_lines, "vec -0.5 0.2 -0.3 0.1");
-    push(full_lines, "dot");
-    push(full_lines, "push -0.1");
-    push(full_lines, "add");
-    push(full_lines, "save l_model");
-    push(full_lines, "load l_model");
-    push(full_lines, "argmax");
-    let out = tux_run(str_join(full_lines, "\n"));
-    let mut result: Int = 0;
-    if len(out) > 0 && len(out[0]) > 0 {
-        if out[0][0] > 0.5 {
-            result = 1;
+        n = 0;
+        while n < len(layer) {
+            push(lines, str_join(["load n", str(n)], ""));
+            if n > 0 {
+                push(lines, "concat");
+            }
+            n += 1;
         }
+        push(lines, "save x");
+        l += 1;
     }
-    return result;
+    push(lines, "load x");
+    return str_join(lines, "\n");
 }
 
-// ---------------------------------------------------------------------------
-// main: demonstrate all produced models
-// ---------------------------------------------------------------------------
+// Hand-set (not trained) weights that compute XOR exactly.
+fn tux_xor(a: Float, b: Float) -> Float {
+    let input = [a, b];
+    let weights = [[[1.0, 1.0], [1.0, 1.0]], [[1.0, -2.0]]];
+    let biases = [[0.0, -1.0], [0.0]];
+    let acts = ["relu", "none"];
+    let out = tux_run(tux_produce(&input, &weights, &biases, &acts));
+    let top = out[len(out) - 1];
+    return top[0];
+}
+
 fn main() {
-    println("=== Produced MLP Model (tux_model.rt pattern) ===");
-    tux_run_model();
-
-    println("\n=== XOR Model ===");
-    let xor_out = tux_xor_model();
-    println("XOR stack depth:", len(xor_out));
-
-    println("\n=== Parity Model ===");
-    let parity = tux_parity_model();
-    println("Parity result (1=odd, 0=even):", parity);
+    println(tux_xor(0.0, 0.0));
+    println(tux_xor(0.0, 1.0));
+    println(tux_xor(1.0, 0.0));
+    println(tux_xor(1.0, 1.0));
 }

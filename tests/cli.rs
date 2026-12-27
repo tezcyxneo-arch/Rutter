@@ -2397,3 +2397,12 @@ fn tux_interpreted_model_runs_without_compilation() {
     assert!(ops.status.success(), "{}", stderr(&ops));
     assert_eq!(stdout(&ops), "[1.5, 2.0, 2.0]\n[6.0]\nstack depth: 2\n");
 }
+
+#[test]
+fn tux_producer_solves_xor() {
+    let file = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("libs/tux/tux_producer.rt");
+    let out = rutter().arg("run").arg(&file).output().unwrap();
+    assert!(out.status.success(), "{}", stderr(&out));
+    let text = String::from_utf8_lossy(&out.stdout).replace('\r', "");
+    assert_eq!(text, "0.0\n1.0\n1.0\n0.0\n");
+}
