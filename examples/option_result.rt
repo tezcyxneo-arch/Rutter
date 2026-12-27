@@ -1,0 +1,66 @@
+fn parse_div(a: Int, b: Int) -> Result[Int, Str] {
+    if b == 0 {
+        return Result.Err("division by zero");
+    }
+    return Result.Ok(a / b);
+}
+
+fn add_one(value: Option[Int]) -> Option[Int] {
+    match value {
+        Option[Int].Some(n) => {
+            return Option.Some(n + 1);
+        }
+        Option[Int].None => {
+            return Option.None;
+        }
+    }
+}
+
+fn unwrap_or[T](value: Option[T], fallback: T) -> T {
+    match value {
+        Option[T].Some(n) => {
+            return n;
+        }
+        Option[T].None => {
+            return fallback;
+        }
+    }
+}
+
+fn main() {
+    let inferred = Option.Some(4);
+    let empty: Option[Int] = Option.None;
+    println(unwrap_or(inferred, 0));
+    println(unwrap_or(empty, -1));
+    println(unwrap_or(Option.None, 9));
+    println(unwrap_or(add_one(Option.Some(4)), 0));
+    match parse_div(10, 2) {
+        Result[Int, Str].Ok(n) => {
+            println(n);
+        }
+        Result[Int, Str].Err(message) => {
+            println(message);
+        }
+    }
+    match parse_div(10, 0) {
+        Result[Int, Str].Ok(n) => {
+            println(n);
+        }
+        Result[Int, Str].Err(message) => {
+            println(message);
+        }
+    }
+}
+
+test "inferred option constructors" {
+    assert(unwrap_or(Option.None, 7) == 7);
+    assert(unwrap_or(Option.Some(3), 0) == 3);
+    match add_one(Option.None) {
+        Option[Int].Some(n) => {
+            assert(false);
+        }
+        Option[Int].None => {
+            assert(true);
+        }
+    }
+}

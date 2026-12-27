@@ -1942,7 +1942,7 @@ impl<'a> FnChecker<'a> {
             }
             Expr::Index { target, index, pos } => self.check_index(target, index, *pos),
             Expr::Dot { target, name, args, pos } => {
-                self.check_dot_expr_mode(target, name, args.as_deref(), *pos, borrow)
+                self.check_dot_expr_mode(target, name, args.as_deref(), *pos, borrow, expected)
             }
             Expr::StructLit { name, fields, pos } => self.check_struct_lit(name, fields, *pos),
             Expr::Try { expr: inner, pos } => {
@@ -2306,18 +2306,90 @@ impl<'a> FnChecker<'a> {
         args: Option<&[Expr]>,
         pos: Pos,
         borrow: bool,
+        expected: Option<&Type>,
     ) -> Result<Type, Error> {
         // Check for an enum name first (`Color.Red`, `Shape.Circle(3.0)`). If a variable has the same name
         // prefer the variable for field or method access.
         if let Expr::Var(ename, _) = target {
-            if self.lookup(ename).is_none() && self.info.enums.contains_key(ename) {
-                return self.check_enum_construct(ename, name, args.unwrap_or(&[]), pos);
+            if self.lookup(ename).is_none() {
+                if self.info.enums.contains_key(ename) {
+                    return self.check_enum_construct(ename, name, args.unwrap_or(&[]), pos);
+                }
+                if ename == "Option" || ename == "Result" {
+                    return self.check_builtin_option_result_ctor(
+                        ename,
+                        name,
+                        args.unwrap_or(&[]),
+                        pos,
+                        expected,
+                    );
+                }
             }
         }
         match args {
             Some(a) => self.check_method_call(target, name, a, pos),
             None => self.check_field_read(target, name, pos, !borrow),
         }
+    }
+
+    fn check_builtin_option_result_ctor(
+        &mut self,
+        ename: &str,
+        vname: &str,
+        _args: &[Expr],
+        pos: Pos,
+        expected: Option<&Type>,
+    ) -> Result<Type, Error> {
+        // The generics pass normally rewrites `Option.Some(x)`, `Option.None`,
+        // `Result.Ok(x)` and `Result.Err(x)` to a concrete instantiated enum.
+        // Anything still unresolved here has no usable type context; report an
+        // actionable error instead of letting code generation fail later.
+        let Some(Type::Named(expected_name)) = expected else {
+            return Err(Error::at(
+                format!(
+                    "Cannot infer the concrete type of `{}.{}` here; add a type annotation (for example `let x: Option[Int] = ...` or a function return type)",
+                    ename, vname
+                ),
+                pos,
+            ));
+        };
+        let expected_name = expected_name.clone();
+        let Some(def) = self.info.enums.get(&expected_name) else {
+            return Err(Error::at(
+                format!(
+                    "`{}.{}` requires an `{}` expected type; add a type annotation",
+                    ename, vname, ename
+                ),
+                pos,
+            ));
+        };
+        let matches = match ename {
+            "Option" => {
+                def.variants.iter().any(|v| v.0 == "Some")
+                    && def.variants.iter().any(|v| v.0 == "None")
+            }
+            "Result" => {
+                def.variants.iter().any(|v| v.0 == "Ok")
+                    && def.variants.iter().any(|v| v.0 == "Err")
+            }
+            _ => false,
+        };
+        if !matches {
+            return Err(Error::at(
+                format!(
+                    "`{}.{}` cannot be used where `{}` is expected; add a matching `{}` type annotation",
+                    ename, vname, expected_name, ename
+                ),
+                pos,
+            ));
+        }
+        Err(Error::at(
+            format!(
+                "Cannot resolve `{}.{}` to a concrete type here; write the explicit constructor type (for example `Option[Int].Some(...)` or `Result[Int, Str].Ok(...)`)",
+                ename, vname
+            ),
+            pos,
+        ))
     }
 
     fn check_enum_construct(

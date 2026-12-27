@@ -96,8 +96,14 @@ including literals, local bindings, lists, references, `Option`/`Result`
 constructors, and nested calls. Parameter shapes such as `List[T]`, `Option[T]`,
 and `Result[T, E]` guide inference. Calls whose type parameters cannot be
 determined from the arguments still require explicit type arguments. Built-in
-`Option`/`Result` payloads remain limited to scalar types, and trait bounds,
-const generics, closures, and a separate SSA IR remain future work.
+`Option.Some(x)` and `Option.None`, and `Result.Ok(x)` and `Result.Err(x)`,
+resolve to the concrete built-in enum from the expected type (annotation,
+return type, assignment target, call parameter, or container element) or, for
+`Option.Some`, from the payload type. Ambiguous shorthand constructors are
+rejected with a request for an annotation; they are never left unresolved for
+code generation. Built-in `Option`/`Result` payloads remain limited to scalar
+types, and trait bounds, const generics, closures, and a separate SSA IR remain
+future work.
 
 ## Design goals
 

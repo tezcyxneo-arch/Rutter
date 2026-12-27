@@ -42,6 +42,12 @@ fn main() {
 
 The compiler checks types and ownership before execution. Contracts can be checked at runtime and explored over a bounded integer range with `verify`.
 
+`Option` and `Result` are built in: `Option.Some(x)` / `Option.None` and
+`Result.Ok(x)` / `Result.Err(e)` infer their concrete type from the surrounding
+annotation, return type, assignment, call argument, or container element.
+Ambiguous constructors such as a bare `Option.None` require an explicit type
+annotation. See [Option and Result rules](docs/LANGUAGE.md#types).
+
 ```powershell
 .\target\release\rutter.exe test examples/generics.rt
 .\target\release\rutter.exe verify examples/contracts.rt square -2 20

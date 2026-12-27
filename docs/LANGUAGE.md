@@ -24,6 +24,25 @@ User-defined types:
 - `struct` — named product type with typed fields.
 - `enum` — sum type with typed variant payloads.
 
+Built-in result types:
+
+- `Option[T]` — either `Some(T)` or `None`.
+- `Result[T, E]` — either `Ok(T)` or `Err(E)`.
+- `Option`/`Result` payloads currently support `Int`, `Float`, `Bool`, and `Str`.
+- Explicit construction uses the concrete type, for example
+  `Option[Int].Some(3)`, `Option[Int].None`, `Result[Int, Str].Ok(3)`, and
+  `Result[Int, Str].Err("failed")`.
+- The shorthand constructors `Option.Some(x)`, `Option.None`, `Result.Ok(x)`,
+  and `Result.Err(x)` infer the concrete type from context: a `let` annotation,
+  function return type, assignment target, call/method argument, or struct,
+  tuple, list, or `Box` element. `Option.Some(x)` also infers its payload type
+  from `x`.
+- `Option.None`, `Result.Ok(x)`, and `Result.Err(x)` have no payload type
+  inference on their own; using them without a matching expected type is a
+  compile-time error. Add an annotation such as `let x: Option[Int] = Option.None`.
+- `?` propagates `None` from an `Option[T]` or `Err` from a `Result[T, E]` when
+  the enclosing function returns a matching `Option`/`Result` type.
+
 References are parameter/borrow types:
 
 - `&T` — shared borrow.

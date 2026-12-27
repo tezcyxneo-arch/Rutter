@@ -2050,3 +2050,171 @@ fn println_format_placeholder_vm() {
     assert_eq!(String::from_utf8_lossy(&out.stdout), "1\n");
     let _ = fs::remove_dir_all(dir);
 }
+
+#[test]
+fn option_result_implicit_constructors_example() {
+    let run = run_example("option_result.rt");
+    assert!(run.status.success(), "{}", stderr(&run));
+    assert_eq!(stdout(&run), "4\n-1\n9\n5\n5\ndivision by zero\n");
+    let test = rutter()
+        .arg("test")
+        .arg(example("option_result.rt"))
+        .output()
+        .unwrap();
+    assert!(test.status.success(), "{}", stderr(&test));
+    assert!(stdout(&test).contains("1 tests passed"));
+}
+
+#[test]
+fn option_result_implicit_constructors_infer_in_context() {
+    let out = run_source(
+        "option_result_context",
+        r#"
+struct Holder {
+    value: Option[Int],
+}
+
+struct Wrap[T] {
+    value: Option[T],
+}
+
+struct Counter {
+    value: Option[Int],
+}
+
+fn set_value(self: &mut Counter, value: Option[Int]) -> Int {
+    self.value = value;
+    match self.value {
+        Option[Int].Some(n) => { return n; }
+        Option[Int].None => { return -1; }
+    }
+}
+
+fn take_opt(o: Option[Int]) -> Int {
+    match o {
+        Option[Int].Some(n) => { return n; }
+        Option[Int].None => { return -1; }
+    }
+}
+
+fn take_res(r: Result[Int, Str]) -> Int {
+    match r {
+        Result[Int, Str].Ok(n) => { return n; }
+        Result[Int, Str].Err(e) => { return -1; }
+    }
+}
+
+fn unwrap_generic[T](value: Option[T], fallback: T) -> T {
+    match value {
+        Option[T].Some(n) => { return n; }
+        Option[T].None => { return fallback; }
+    }
+}
+
+fn pick_res[T](r: Result[T, Str], fallback: T) -> T {
+    match r {
+        Result[T, Str].Ok(n) => { return n; }
+        Result[T, Str].Err(e) => { return fallback; }
+    }
+}
+
+fn add_one(o: Option[Int]) -> Option[Int] {
+    match o {
+        Option[Int].Some(n) => { return Option.Some(n + 1); }
+        Option[Int].None => { return Option.None; }
+    }
+}
+
+fn main() {
+    let inferred = Option.Some(4);
+    let empty: Option[Int] = Option.None;
+    let mut assigned: Option[Int] = Option.Some(1);
+    assigned = Option.None;
+    let holder = Holder { value: Option.None };
+    let wrapped: Wrap[Int] = Wrap { value: Option.Some(13) };
+    let xs: List[Option[Int]] = [Option.None, Option.Some(14)];
+    let mut counter = Counter { value: Option.Some(1) };
+    let mut values: List[Option[Int]] = [];
+    push(values, Option.None);
+    push(values, Option.Some(3));
+    let boxed: Box[Option[Int]] = box_new(Option.None);
+    print(unwrap_generic(Option.None, 11), unwrap_generic(Option.Some(12), 0));
+    print(take_opt(Option.None), take_opt(Option.Some(3)), take_res(Result.Ok(4)), take_res(Result.Err("e")));
+    print(pick_res[Int](Result.Ok(6), 0), pick_res[Int](Result.Err("x"), 7));
+    print(empty == Option.None, Option.None == Option.Some(2), assigned == Option.None);
+    print(take_opt(holder.value), take_opt(wrapped.value), take_opt(xs[0]), take_opt(xs[1]));
+    print(take_opt(add_one(Option.Some(16))), take_opt(inferred));
+    print(counter.set_value(Option.None), counter.set_value(Option.Some(8)), list_contains(values, Option.None), list_index_of(values, Option.Some(3)));
+    print(take_opt(unbox(boxed)));
+}
+"#,
+    );
+    assert!(out.status.success(), "stderr: {}", stderr(&out));
+    assert_eq!(
+        stdout(&out),
+        "11 12\n-1 3 4 -1\n6 7\ntrue false true\n-1 13 -1 14\n17 4\n-1 8 true 1\n-1\n"
+    );
+}
+
+#[test]
+fn option_result_implicit_constructors_native() {
+    let dir = std::env::temp_dir().join(format!(
+        "rutter_option_result_native_{}",
+        std::process::id()
+    ));
+    fs::create_dir_all(&dir).unwrap();
+    let binary = dir.join(format!("program{}", std::env::consts::EXE_SUFFIX));
+    let build = rutter()
+        .arg("build")
+        .arg(example("option_result.rt"))
+        .arg(&binary)
+        .output()
+        .unwrap();
+    assert!(build.status.success(), "{}", stderr(&build));
+    let native = Command::new(&binary).output().unwrap();
+    let vm = run_example("option_result.rt");
+    assert!(native.status.success(), "{}", stderr(&native));
+    assert_eq!(stdout(&native), stdout(&vm));
+    remove_build_artifacts(&binary);
+    let _ = fs::remove_dir_all(dir);
+}
+
+#[test]
+fn option_result_implicit_constructors_need_type_context() {
+    let cases = [
+        (
+            "none_without_context",
+            "fn main() {\n    let x = Option.None;\n    print(x);\n}\n",
+            "Cannot infer the concrete type of `Option.None`",
+        ),
+        (
+            "ok_without_context",
+            "fn main() {\n    let x = Result.Ok(1);\n    print(x);\n}\n",
+            "Cannot infer the concrete type of `Result.Ok`",
+        ),
+        (
+            "err_without_context",
+            "fn main() {\n    let x = Result.Err(\"e\");\n    print(x);\n}\n",
+            "Cannot infer the concrete type of `Result.Err`",
+        ),
+        (
+            "wrong_payload_type",
+            "fn main() {\n    let x: Option[Int] = Option.Some(\"wrong\");\n    print(x);\n}\n",
+            "expects `Int`, got `Str`",
+        ),
+        (
+            "unsupported_payload",
+            "fn main() {\n    let x = Option.Some([1, 2]);\n    print(x);\n}\n",
+            "Option and Result currently require Int, Float, Bool, or Str",
+        ),
+    ];
+    for (name, source, needle) in cases {
+        let out = run_source(name, source);
+        assert!(!out.status.success(), "{name} unexpectedly compiled");
+        assert!(
+            stderr(&out).contains(needle),
+            "{name} stderr did not contain {needle:?}:\n{}",
+            stderr(&out)
+        );
+    }
+}
